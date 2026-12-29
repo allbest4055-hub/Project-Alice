@@ -193,12 +193,14 @@ inline int run_story(sys::state& state, std::string const& tag, std::string cons
 		return (rng >> 8) % below;
 	};
 	int32_t next_mood = 0;
+	bool at_war = false;
 	auto first_year = state.current_date.to_ymd(state.start_date).year;
 	for(int32_t day = 0; day < years * 365; ++day) {
 		state.current_date += 1;
 		if(day == next_mood) {
 			next_mood = day + 365 + int32_t(roll(365 * 4));
 			auto mood = float(roll(100)) / 10.0f;
+			at_war = roll(4) == 0 || std::getenv("STORY_WAR") != nullptr;
 			for(auto po : state.world.nation_get_province_ownership(us)) {
 				for(auto pl : po.get_province().get_pop_location()) {
 					pop_demographics::set_militancy(state, dcon::pop_id{ pl.get_pop().id }, mood);
@@ -215,9 +217,15 @@ inline int run_story(sys::state& state, std::string const& tag, std::string cons
 				conquest = dcon::province_id{};
 			}
 		}
+		for(auto i : state.world.in_ideology) {
+			if(!i.get_enabled() && i.get_activation_date() && i.get_activation_date() <= state.current_date)
+				i.set_enabled(true);
+		}
+		state.world.nation_set_is_at_war(us, at_war); // wars never end here because nobody fights them, so peace is rolled as well
 		event::update_future_events(state);
 		event::update_events(state);
 		ai::take_ai_decisions(state);
+		watch.check(state);
 		if(day % 30 == 0) {
 			for(uint32_t i = 0; i < seen.size(); ++i) {
 				dcon::free_national_event_id e{ dcon::free_national_event_id::value_base_t(i) };
@@ -226,7 +234,6 @@ inline int run_story(sys::state& state, std::string const& tag, std::string cons
 					printf("%s EVENT %s\n", ymd_of(state).c_str(), text::produce_simple_string(state, state.world.free_national_event_get_name(e)).c_str());
 				}
 			}
-			watch.check(state);
 		}
 	}
 	printf("STORY END %d-%d\n", first_year, first_year + years);
