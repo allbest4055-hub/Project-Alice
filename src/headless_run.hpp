@@ -297,6 +297,7 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 	}
 	state.local_player_nation = us;
 	state.world.nation_set_is_player_controlled(us, stance != 9);
+	state.world.force_create_player_nation(us, state.local_player_id); // commands are checked against this link
 	state.user_settings.autosaves = sys::autosave_frequency::none;
 	state.single_game_tick();
 
