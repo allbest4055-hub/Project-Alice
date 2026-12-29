@@ -201,7 +201,7 @@ inline int run_story(sys::state& state, std::string const& tag, std::string cons
 			auto mood = float(roll(100)) / 10.0f;
 			for(auto po : state.world.nation_get_province_ownership(us)) {
 				for(auto pl : po.get_province().get_pop_location()) {
-					pop_demographics::set_militancy(state, pl.get_pop(), mood);
+					pop_demographics::set_militancy(state, dcon::pop_id{ pl.get_pop().id }, mood);
 					if(day > years * 365 / 2)
 						pop_demographics::set_literacy(state, pl.get_pop(), 0.6f);
 				}
