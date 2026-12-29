@@ -1,0 +1,47 @@
+# Builds a ready to play Windows package of this fork.
+# Actions tab -> "Windows package (front lines)" -> Run workflow, then download the artifact at the bottom of the finished run.
+name: Windows package (front lines)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [frontlines]
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up the Visual C++ environment
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
+
+      # the launcher picks an executable by processor type. The SSE build runs on all of them, so it is packaged under each name
+      - name: Configure
+        run: cmake --preset x64-release-windows-sse -G Ninja -B build
+
+      - name: Build
+        run: cmake --build build --target Alice launch_alice
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory package | Out-Null
+          Get-ChildItem build -Recurse -Include Alice.exe, launch_alice.exe | Copy-Item -Destination package
+          Copy-Item package/Alice.exe package/AliceSSE.exe
+          Copy-Item package/Alice.exe package/Alice512.exe
+          Copy-Item libs/*.dll package
+          Copy-Item assets package/assets -Recurse
+          Copy-Item LICENSE package/LICENSE-ProjectAlice.txt
+          Get-ChildItem package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Project-Alice-Frontlines-Windows
+          path: package
