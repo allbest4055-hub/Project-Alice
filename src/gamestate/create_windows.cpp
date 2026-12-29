@@ -1,3 +1,4 @@
+#include "gui_fronts.hpp"
 #include "create_windows.hpp"
 #include "system_state.hpp"
 #include "gui_templates.hpp"
@@ -189,6 +190,14 @@ void create_in_game_windows(sys::state& state) {
 			auto key = state.lookup_key("alice_battleplanner_control_panel");
 			auto def = state.ui_state.defs_by_name.find(key)->second.definition;
 			auto window = ui::make_element_by_type<ui::battleplanner_control>(state, def);
+			state.ui_state.military_root->add_child_to_front(std::move(window));
+		}
+
+		{
+			auto key = state.lookup_key("alice_front_control_panel");
+			auto def = state.ui_state.defs_by_name.find(key)->second.definition;
+			auto window = ui::make_element_by_type<ui::front_control_window>(state, def);
+			state.ui_state.front_control_window = window.get();
 			state.ui_state.military_root->add_child_to_front(std::move(window));
 		}
 	}

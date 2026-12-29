@@ -6307,6 +6307,142 @@ guiTypes = {
     
     
     windowType = {
+		name = "alice_front_control_panel"
+		position = { 10 10 }
+		size = { 310 560 }
+		moveable = 0
+		Orientation = "upper_left"
+
+        iconType = {
+            name = "background"
+            spriteType = "bg-310-410-border-gold-paper"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        guiButtonType = {
+            name = "alice_front_new_button"
+            position = { 37 10 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_new"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_add_button"
+            position = { 37 41 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_add"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_remove_button"
+            position = { 37 72 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_remove"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_stance_button"
+            position = { 37 103 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_stance_balanced"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_offensive_button"
+            position = { 37 134 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_offensive"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_execute_button"
+            position = { 37 165 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_execute"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_fallback_button"
+            position = { 37 196 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_fallback"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_fall_back_button"
+            position = { 37 227 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_fall_back"
+            buttonFont = "vic_18_black"
+        }
+
+        guiButtonType = {
+            name = "alice_front_delete_button"
+            position = { 37 258 }
+            quadTextureSprite ="GFX_frontend_button_236"
+            buttonText = "alice_front_delete"
+            buttonFont = "vic_18_black"
+        }
+
+        listboxType = 	{
+            name ="alice_front_listbox"
+            position = { 12 293 }
+            size = { 290 100 }
+            Orientation = "UPPER_LEFT"
+            spacing = 0
+            scrollbartype = "standardlistbox_slider"
+            borderSize = { 0 0 }
+        }
+	}
+
+    windowType = {
+        name = "alice_front_entry"
+        position = { 0 0 }
+        Orientation = "upper_left"
+        size = { 280 50 }
+
+        guiButtonType = {
+            name = "alice_front_entry_button"
+            position = { 0 0  }
+            size = { 280 50 }
+            quadTextureSprite ="button-280-50-border-gold-paper"
+            Orientation = "UPPER_LEFT"
+            buttonText = ""
+            buttonFont = "vic_22_black"
+        }
+
+        instantTextBoxType = {
+			name = "alice_front_entry_name"
+			position = { x = 12 y = 6 }
+			font = "Arial16_black"
+			text = ""
+			maxWidth = 256
+			maxHeight = 20
+			fixedsize = yes
+			format = left
+		}
+
+        instantTextBoxType = {
+			name = "alice_front_entry_status"
+			position = { x = 12 y = 26 }
+			font = "Arial12_black"
+			text = ""
+			maxWidth = 256
+			maxHeight = 18
+			fixedsize = yes
+			format = left
+		}
+    }
+
+    windowType = {
 		name = "alice_battleplanner_control_panel"
 		position = { -340 10 }
 		size = { 600 100 }

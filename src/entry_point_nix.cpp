@@ -392,6 +392,20 @@ int main(int argc, char* argv[]) {
 		// headless: network::init gave the rank-1 nation to a local player; nobody plays it, so hand it back to the AI
 		for(auto n : game_state.world.in_nation)
 			n.set_is_player_controlled(false);
+		for(int i = 1; i + 2 < argc; ++i) {
+			if(std::string(argv[i]) == "-watch") {
+				headless::watch.tag = argv[i + 1];
+				headless::watch.prefix = argv[i + 2];
+			}
+		}
+		for(int i = 1; i + 4 < argc; ++i) {
+			if(std::string(argv[i]) == "-story")
+				return headless::run_story(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), uint32_t(std::atoi(argv[i + 4])), i + 5 < argc ? argv[i + 5] : "");
+		}
+		for(int i = 1; i + 3 < argc; ++i) {
+			if(std::string(argv[i]) == "-front-test")
+				return headless::run_front_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), i + 4 < argc ? std::atoi(argv[i + 4]) : 2, i + 5 < argc ? std::atoi(argv[i + 5]) : 0);
+		}
 		if(run_years >= 0) {
 			headless::run(game_state, run_years, dump_dir);
 			return EXIT_SUCCESS;

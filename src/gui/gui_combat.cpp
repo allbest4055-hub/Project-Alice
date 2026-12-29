@@ -1263,6 +1263,9 @@ public:
 			}
 			// else, display the dig-in penalty from targeting the target
 			else {
+				if(reg.get_planning() != 0) {
+					text::add_line(state, contents, "alice_unit_planning", text::variable_type::num, reg.get_planning());
+				}
 				auto target_dig_in = military::get_effective_regiment_dig_in(state, target, attacker_recon);
 				if(target_dig_in != 0) {
 					text::add_line(state, contents, "alice_unit_targeting_dug_in_modifier", text::variable_type::num, -target_dig_in);

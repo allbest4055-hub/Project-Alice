@@ -24,6 +24,7 @@
 #include "effects.hpp"
 #include "advanced_province_buildings.hpp"
 #include "military_templates.hpp"
+#include "fronts.hpp"
 #include "economy_pops.hpp"
 #include "user_interactions.hpp"
 #include "serialization.hpp"
@@ -1009,6 +1010,7 @@ void state::render() { // called to render the frame may (and should) delay retu
 			army_group_update_tasks(item);
 			army_group_update_regiment_status(item);
 		});
+		military::fronts::update_all(*this);
 
 		current_scene.on_game_state_update(*this);
 
@@ -5187,6 +5189,7 @@ void state::single_game_tick() {
 				break;
 			case 13:
 				military::increase_dig_in(*this);
+				military::fronts::update_planning(*this);
 				break;
 			case 14:
 				military::update_blockade_status(*this);

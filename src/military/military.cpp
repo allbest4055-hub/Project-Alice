@@ -5238,6 +5238,10 @@ void add_army_to_battle(sys::state& state, dcon::army_id a, dcon::land_battle_id
 
 		auto reserves = state.world.land_battle_get_reserves(b);
 		uint16_t crossing_flag = crossing_type_to_battle_regiment_type(crossing);
+		auto prepared = [planning = state.world.army_get_planning(a)](battle_regiment r) {
+			r.set_planning(planning);
+			return r;
+		};
 		for(auto reg : state.world.army_get_army_membership(a)) {
 
 			auto type = state.military_definitions.unit_base_definitions[reg.get_regiment().get_type()].type;
@@ -5245,7 +5249,7 @@ void add_army_to_battle(sys::state& state, dcon::army_id a, dcon::land_battle_id
 			case unit_type::infantry:
 			{
 				reserves.push_back(
-						battle_regiment{ reg.get_regiment().id, true, battle_regiment::type_infantry, crossing_flag, 0  });
+						prepared(battle_regiment{ reg.get_regiment().id, true, battle_regiment::type_infantry, crossing_flag, 0 }));
 				auto& atk_infantry = state.world.land_battle_get_attacker_infantry(b);
 				state.world.land_battle_set_attacker_infantry(b, atk_infantry + reg.get_regiment().get_strength());
 				break;
@@ -5253,7 +5257,7 @@ void add_army_to_battle(sys::state& state, dcon::army_id a, dcon::land_battle_id
 			case unit_type::cavalry:
 			{
 				reserves.push_back(
-						battle_regiment{ reg.get_regiment().id, true, battle_regiment::type_cavalry, crossing_flag, 0 });
+						prepared(battle_regiment{ reg.get_regiment().id, true, battle_regiment::type_cavalry, crossing_flag, 0 }));
 				auto& atk_cav = state.world.land_battle_get_attacker_cav(b);
 				state.world.land_battle_set_attacker_cav(b, atk_cav + reg.get_regiment().get_strength());
 				break;
@@ -5262,7 +5266,7 @@ void add_army_to_battle(sys::state& state, dcon::army_id a, dcon::land_battle_id
 			case unit_type::support:
 			{
 				reserves.push_back(
-						battle_regiment{ reg.get_regiment().id, true, battle_regiment::type_support, crossing_flag, 0 });
+						prepared(battle_regiment{ reg.get_regiment().id, true, battle_regiment::type_support, crossing_flag, 0 }));
 				auto& atk_sup = state.world.land_battle_get_attacker_support(b);
 				state.world.land_battle_set_attacker_support(b, atk_sup + reg.get_regiment().get_strength());
 				break;
@@ -7532,7 +7536,8 @@ void land_battle_process_line_damage(sys::state& state, dcon::land_battle_id bat
 			if(target_regiment.regiment) {
 				auto battle_modifiers = (DmgDealerRole == battle_role::attacker ? attacker_battle_mod : defender_battle_mod);
 				auto target_dig_in = get_effective_regiment_dig_in(state, target_regiment, attacker_eff_recon);
-				float unit_modifiers = get_combat_roll_modifier(battle_modifiers + (-target_dig_in) + get_regiment_crossing_modifier(damage_dealer));
+				int32_t planning_bonus = DmgDealerRole == battle_role::attacker ? int32_t(damage_dealer.get_planning()) : 0;
+				float unit_modifiers = get_combat_roll_modifier(battle_modifiers + (-target_dig_in) + planning_bonus + get_regiment_crossing_modifier(damage_dealer));
 				float actual_fort_mod = (DmgDealerRole == battle_role::attacker ? defender_fort_mod : 1.0f);
 
 				bool backline = (DmgDealerLine == battle_line::backline ? true : false);
@@ -8065,6 +8070,26 @@ void update_land_battles(sys::state& state) {
 			state.world.land_battle_set_dice_rolls(b, new_dice);
 			auto attacker_dice = new_dice & 0x0F;
 			auto defender_dice = (new_dice >> 4) & 0x0F;
+			// the attacker's preparations are used up as the battle goes on
+			{
+				for(auto a : state.world.land_battle_get_army_battle_participation(b)) {
+					auto army = a.get_army();
+					if(is_attacker_in_battle(state, army) && army.get_planning() > 0)
+						army.set_planning(uint8_t(army.get_planning() - 1));
+				}
+				auto spend = [](battle_regiment& r) {
+					if(r.regiment && r.get_is_attacking() && r.get_planning() > 0)
+						r.set_planning(uint8_t(r.get_planning() - 1));
+				};
+				auto& att_front = state.world.land_battle_get_attacker_front_line(b);
+				auto& att_back = state.world.land_battle_get_attacker_back_line(b);
+				for(uint8_t i = 0; i < state.world.land_battle_get_combat_width(b); ++i) {
+					spend(att_front[i]);
+					spend(att_back[i]);
+				}
+				for(auto& bat_reg : state.world.land_battle_get_reserves(b))
+					spend(bat_reg);
+			}
 			// if the attacker rolls higher than the defender, remove 1 level of dig-in from each defender army, and each defender unit.
 			if(attacker_dice > defender_dice) {
 				for(auto a : state.world.land_battle_get_army_battle_participation(b)) {

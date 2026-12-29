@@ -2222,3 +2222,34 @@ show_assigned_leaders_tt;Show already-assigned leaders in the leader listbox
 alice_preview_btn_text;PREVIEW
 alice_preview_btn_tooltip;Start the game without any changes being made to the save (no AI activated and no other changes to the gamestate) without the ability to un-pause
 alice_preview_btn_no_mp_tooltip;Preview game is only allowed in single-player
+alice_front_new;New front line
+alice_front_new_tt;Click this, then click an enemy province or one of your own border provinces. The front follows that stretch of border as it moves. Armies you had selected on the map join it at once.
+alice_front_delete;Delete front line
+alice_front_delete_tt;Removes the front line. Its armies stay where they are.
+alice_front_add;Assign selected armies
+alice_front_add_tt;Puts the armies you selected on the main map under this front line. They keep their generals and composition.
+alice_front_remove;Release selected armies
+alice_front_remove_tt;Takes the selected armies off their front line so that you can command them yourself.
+alice_front_offensive;Draw offensive
+alice_front_offensive_tt;Click enemy provinces to add or remove objectives. The front attacks along the arrow to each objective in turn. With no objectives it attacks along the whole line.
+alice_front_fallback;Draw fallback line
+alice_front_fallback_tt;Click your own provinces to add them to or remove them from the fallback line.
+alice_front_stance_tt;Click to change the stance.\nHold: never attack.\nCautious: attack at 2 to 1 or better, after planning is complete.\nBalanced: attack at 1.3 to 1.\nAggressive: attack even when slightly outnumbered, leaving no guard behind.
+alice_front_stance_hold;Stance: Hold
+alice_front_stance_cautious;Stance: Cautious
+alice_front_stance_balanced;Stance: Balanced
+alice_front_stance_aggressive;Stance: Aggressive
+alice_front_execute;Execute plan
+alice_front_halt;Halt offensive
+alice_front_execute_tt;Starts or stops attacking. Armies that wait next to the enemy build up planning, which adds to their combat dice until the battle uses it up.
+alice_front_fall_back;Fall back
+alice_front_return;Return to the front
+alice_front_fall_back_tt;Withdraws every army of this front to the fallback line, or sends them back.
+alice_front_info_strength;Regiments: $x$ ours, $y$ enemy in sight
+alice_front_info_battles;Armies in battle: $x$
+alice_front_info_planning;Planning: $x$
+alice_front_info_no_border;There is no land border with this enemy at the moment
+alice_front_status_holding;Holding - $x$ armies - planning $y$
+alice_front_status_attacking;Attacking - $x$ armies - planning $y$
+alice_front_status_falling_back;Falling back - $x$ armies
+alice_unit_planning;Planning bonus: +$num$

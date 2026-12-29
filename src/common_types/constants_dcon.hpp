@@ -36,7 +36,10 @@ enum class army_group_order : uint8_t {
 	siege,
 	defend,
 	designate_port,
-	none
+	none,
+	front_create,
+	front_offensive,
+	front_fallback
 };
 }
 

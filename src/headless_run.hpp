@@ -8,6 +8,14 @@
 
 #include "commands.hpp"
 #include "economy_stats.hpp"
+#include "demographics.hpp"
+#include "events.hpp"
+#include "ai.hpp"
+#include "demographics_templates.hpp"
+#include "province.hpp"
+#include "fronts.hpp"
+#include "military.hpp"
+#include "nations.hpp"
 
 namespace headless {
 
@@ -26,6 +34,49 @@ inline std::string tag_of(sys::state& state, dcon::nation_id n) {
 	return nations::int_to_tag(
 			state.world.national_identity_get_identifying_int(state.world.nation_get_identity_from_identity_holder(n)));
 }
+
+// -watch TAG PREFIX: with -headless -years, reports once a month when a country flag starting with PREFIX is set or cleared, and the
+// government of that country when it changes
+struct flag_watch {
+	std::string tag;
+	std::string prefix;
+	std::vector<std::string> known;
+	std::string government;
+
+	void check(sys::state& state) {
+		if(tag.empty())
+			return;
+		state.world.for_each_nation([&](dcon::nation_id n) {
+			if(tag_of(state, n) != tag || state.world.nation_get_owned_province_count(n) == 0)
+				return;
+			std::vector<std::string> now;
+			for(uint32_t i = 0; i < state.national_definitions.num_allocated_national_flags; ++i) {
+				dcon::national_flag_id f{ dcon::national_flag_id::value_base_t(i) };
+				if(!state.world.nation_get_flag_variables(n, f))
+					continue;
+				auto name = std::string(state.to_string_view(state.national_definitions.flag_variable_names[f]));
+				if(name.starts_with(prefix))
+					now.push_back(name);
+			}
+			for(auto& f : now) {
+				if(std::find(known.begin(), known.end(), f) == known.end())
+					printf("%s +%s\n", ymd_of(state).c_str(), f.c_str());
+			}
+			for(auto& f : known) {
+				if(std::find(now.begin(), now.end(), f) == now.end())
+					printf("%s -%s\n", ymd_of(state).c_str(), f.c_str());
+			}
+			known = now;
+			auto gov = text::produce_simple_string(state, state.world.government_type_get_name(state.world.nation_get_government_type(n)));
+			auto party = text::produce_simple_string(state, state.world.political_party_get_name(state.world.nation_get_ruling_party(n)));
+			if(gov + " / " + party != government) {
+				government = gov + " / " + party;
+				printf("%s GOV %s\n", ymd_of(state).c_str(), government.c_str());
+			}
+		});
+	}
+};
+inline flag_watch watch;
 
 inline void dump_month(sys::state& state, FILE* nations_csv, FILE* prices_csv, FILE* provinces_csv, std::string const& date) {
 	// province index is Alice's own (land provinces first), not the Vic2 definition.csv number
@@ -89,6 +140,8 @@ inline void run(sys::state& state, int years, std::string const& dump_dir) {
 		command::execute_pending_commands(state);
 		state.single_game_tick();
 		auto ymd = state.current_date.to_ymd(state.start_date);
+		if(ymd.day == 1)
+			watch.check(state);
 		if(ymd.day == 1 && nations_csv) {
 			dump_month(state, nations_csv, prices_csv, provinces_csv, ymd_str(ymd));
 			fflush(nations_csv);
@@ -113,6 +166,249 @@ inline void run(sys::state& state, int years, std::string const& dump_dir) {
 		fclose(prices_csv);
 		fclose(provinces_csv);
 	}
+}
+
+// -headless -story TAG PREFIX YEARS SEED [VICTIM]: runs only events and ai decisions, without the economy or wars, so that long event chains can be
+// played through in minutes. The mood of the country (militancy, war exhaustion) is rolled anew every few years. The starting capital of VICTIM
+// is handed to the country halfway through, for stories that depend on a conquest.
+inline int run_story(sys::state& state, std::string const& tag, std::string const& prefix, int years, uint32_t seed, std::string const& victim) {
+	watch.tag = tag;
+	watch.prefix = prefix;
+	state.game_seed = seed;
+	dcon::nation_id us;
+	dcon::province_id conquest;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(state.world.nation_get_owned_province_count(n) == 0)
+			return;
+		if(tag_of(state, n) == tag)
+			us = n;
+		if(tag_of(state, n) == victim)
+			conquest = state.world.nation_get_capital(n);
+	});
+	std::vector<bool> seen(state.world.free_national_event_size(), false);
+	uint32_t rng = seed * 2654435761u + 1u;
+	auto roll = [&](uint32_t below) {
+		rng = rng * 1664525u + 1013904223u;
+		return (rng >> 8) % below;
+	};
+	int32_t next_mood = 0;
+	auto first_year = state.current_date.to_ymd(state.start_date).year;
+	for(int32_t day = 0; day < years * 365; ++day) {
+		state.current_date += 1;
+		if(day == next_mood) {
+			next_mood = day + 365 + int32_t(roll(365 * 4));
+			auto mood = float(roll(100)) / 10.0f;
+			for(auto po : state.world.nation_get_province_ownership(us)) {
+				for(auto pl : po.get_province().get_pop_location()) {
+					pop_demographics::set_militancy(state, pl.get_pop(), mood);
+					if(day > years * 365 / 2)
+						pop_demographics::set_literacy(state, pl.get_pop(), 0.6f);
+				}
+			}
+			demographics::regenerate_from_pop_data_full(state);
+			state.world.nation_set_war_exhaustion(us, float(roll(30)));
+			state.world.nation_set_infamy(us, 0.0f);
+			state.world.nation_set_treasury(us, 1000000.0f);
+			if(conquest && day > years * 365 / 2) {
+				province::change_province_owner(state, conquest, us);
+				conquest = dcon::province_id{};
+			}
+		}
+		event::update_future_events(state);
+		event::update_events(state);
+		ai::take_ai_decisions(state);
+		if(day % 30 == 0) {
+			for(uint32_t i = 0; i < seen.size(); ++i) {
+				dcon::free_national_event_id e{ dcon::free_national_event_id::value_base_t(i) };
+				if(!seen[i] && state.world.free_national_event_get_has_been_triggered(e)) {
+					seen[i] = true;
+					printf("%s EVENT %s\n", ymd_of(state).c_str(), text::produce_simple_string(state, state.world.free_national_event_get_name(e)).c_str());
+				}
+			}
+			watch.check(state);
+		}
+	}
+	printf("STORY END %d-%d\n", first_year, first_year + years);
+	return 0;
+}
+
+// -headless -front-test ATTACKER DEFENDER DAYS [STANCE 0-3, 9 = leave it to the ai for comparison] [MODE 1 = drive on the capital, 2 = fall back on day 90]: gives ATTACKER to the front line system (nobody else commands it), starts a
+// war, puts every army on a front and prints the state of the front every 10 days. Exits with 1 if the front never did anything.
+inline int run_front_test(sys::state& state, std::string const& attacker, std::string const& defender, int days, int stance, int mode) {
+	auto find_nation = [&](std::string const& tag) {
+		dcon::nation_id result;
+		state.world.for_each_nation([&](dcon::nation_id n) {
+			if(tag_of(state, n) == tag && state.world.nation_get_owned_province_count(n) > 0)
+				result = n;
+		});
+		return result;
+	};
+	auto us = find_nation(attacker);
+	auto them = find_nation(defender);
+	if(!us || !them) {
+		printf("FRONT nation not found\n");
+		return 1;
+	}
+	state.local_player_nation = us;
+	state.world.nation_set_is_player_controlled(us, stance != 9);
+	state.user_settings.autosaves = sys::autosave_frequency::none;
+	state.single_game_tick();
+
+	auto controlled = [&](dcon::nation_id owner, dcon::nation_id controller) {
+		int32_t count = 0;
+		for(auto po : state.world.nation_get_province_ownership(owner)) {
+			if(po.get_province().get_nation_from_province_control() == controller)
+				++count;
+		}
+		return count;
+	};
+
+	if(!military::are_at_war(state, us, them)) {
+		dcon::cb_type_id cb;
+		state.world.for_each_cb_type([&](dcon::cb_type_id t) {
+			if(!cb && (state.world.cb_type_get_type_bits(t) & military::cb_flag::po_annex) != 0)
+				cb = t;
+		});
+		if(!cb)
+			cb = dcon::cb_type_id{ 0 };
+		military::create_war(state, us, them, cb, dcon::state_definition_id{}, dcon::national_identity_id{}, dcon::nation_id{});
+	}
+
+	if(stance == 9) {
+		int32_t peak = 0;
+		for(int d = 0; d < days && military::are_at_war(state, us, them); ++d) {
+			command::execute_pending_commands(state);
+			state.single_game_tick();
+			peak = std::max(peak, controlled(them, us));
+		}
+		printf("FRONT AI COMPARISON peak_occupied=%d own_lost=%d\n", peak, controlled(us, them));
+		return 0;
+	}
+
+	// one front per separate stretch of the border
+	std::vector<dcon::battle_front_id> all_fronts;
+	std::vector<dcon::province_id> covered;
+	for(int32_t i = 0; i < state.province_definitions.first_sea_province.index(); ++i) {
+		dcon::province_id p{ dcon::province_id::value_base_t(i) };
+		if(state.world.province_get_nation_from_province_control(p) != us || std::find(covered.begin(), covered.end(), p) != covered.end())
+			continue;
+		bool touches = false;
+		for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+			auto o = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
+			touches = touches || (o.get_nation_from_province_control() == them && (adj.get_type() & (province::border::impassible_bit | province::border::coastal_bit)) == 0);
+		}
+		if(!touches)
+			continue;
+		dcon::province_id enemy;
+		if(auto f = military::fronts::create_front(state, p); f) {
+			state.world.battle_front_set_target(f, them);
+			auto line = military::fronts::compute_front_line(state, f);
+			covered.insert(covered.end(), line.begin(), line.end());
+			state.world.battle_front_set_stance(f, uint8_t(stance));
+			all_fronts.push_back(f);
+			printf("FRONT %d: %d provinces\n", int(all_fronts.size()), int(line.size()));
+		}
+	}
+	if(all_fronts.empty()) {
+		printf("FRONT no common border\n");
+		return 1;
+	}
+	size_t next = 0;
+	std::vector<dcon::army_id> armies;
+	for(auto a : state.world.nation_get_army_control(us))
+		armies.push_back(a.get_army());
+	for(auto a : armies)
+		military::fronts::add_army(state, all_fronts[next++ % all_fronts.size()], a);
+	printf("FRONT %d armies assigned to %d fronts, stance %d\n", int(armies.size()), int(all_fronts.size()), stance);
+
+	auto capital = state.world.nation_get_capital(them);
+	if(mode == 1) {
+		for(auto f : all_fronts) {
+			military::fronts::toggle_offensive_target(state, f, capital);
+			auto path = military::fronts::compute_offensive_path(state, f, military::fronts::compute_front_line(state, f));
+			printf("FRONT objective: capital, %d provinces away\n", int(path.size()) - 1);
+		}
+	} else if(mode == 2) {
+		for(auto f : all_fronts) {
+			auto line = military::fronts::compute_front_line(state, f);
+			for(auto p : line) {
+				for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+					auto o = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
+					if(o.get_nation_from_province_control() == us && std::find(line.begin(), line.end(), o.id) == line.end()
+							&& !state.world.battle_front_get_fallback_line(f).contains(o.id))
+						military::fronts::toggle_fallback_province(state, f, o);
+				}
+			}
+			printf("FRONT fallback line: %d provinces\n", int(state.world.battle_front_get_fallback_line(f).size()));
+		}
+	}
+
+	int32_t battles_seen = 0;
+	int32_t peak_occupied = 0;
+	float peak_planning = 0.0f;
+	for(int d = 0; d < days; ++d) {
+		if(d == 45) {
+			for(auto f : all_fronts)
+				state.world.battle_front_set_executing(f, true);
+			printf("DAY %d: execute plan\n", d);
+		}
+		if(mode == 2 && d == 90) {
+			for(auto f : all_fronts)
+				military::fronts::toggle_fall_back(state, f);
+			printf("DAY %d: fall back\n", d);
+		}
+		if(mode == 1 && state.world.province_get_nation_from_province_control(capital) == us) {
+			printf("DAY %d: capital taken\n", d);
+			mode = 0;
+		}
+		military::fronts::update_all(state);
+		command::execute_pending_commands(state);
+		state.single_game_tick();
+		int32_t in_battle = 0;
+		for(auto f : all_fronts) {
+			if(state.world.battle_front_is_valid(f)) {
+				auto s = military::fronts::summarize(state, f);
+				in_battle += s.armies_in_battle;
+				peak_planning = std::max(peak_planning, s.average_planning);
+			}
+		}
+		battles_seen += in_battle > 0 ? 1 : 0;
+		auto occupied = controlled(them, us);
+		peak_occupied = std::max(peak_occupied, occupied);
+		if(d % 10 == 0) {
+			int32_t on_line = 0, total = 0, stacked = 0, on_fallback = 0;
+			for(auto f : all_fronts) {
+				if(!state.world.battle_front_is_valid(f))
+					continue;
+				auto line = military::fronts::compute_front_line(state, f);
+				std::vector<dcon::province_id> held;
+				for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
+					++total;
+					auto loc = m.get_army().get_location_from_army_location().id;
+					on_fallback += state.world.battle_front_get_fallback_line(f).contains(loc) ? 1 : 0;
+					if(std::find(line.begin(), line.end(), loc) != line.end()) {
+						++on_line;
+						if(std::find(held.begin(), held.end(), loc) == held.end())
+							held.push_back(loc);
+						else
+							++stacked;
+					}
+				}
+				auto s = military::fronts::summarize(state, f);
+				printf("DAY %d line=%d held=%d armies=%d battle=%d planning=%.0f%% ours=%.1f enemy=%.1f\n", d, s.line_length, int(held.size()), s.armies, s.armies_in_battle,
+						s.average_planning * 100.0f, s.own_strength, s.enemy_strength);
+			}
+			printf("DAY %d TOTAL on_line=%d/%d on_fallback=%d stacked=%d enemy_provinces_taken=%d own_lost=%d at_war=%d\n", d, on_line, total, on_fallback, stacked, occupied, controlled(us, them),
+					int(military::are_at_war(state, us, them)));
+			fflush(stdout);
+		}
+		if(!military::are_at_war(state, us, them)) {
+			printf("DAY %d: war over\n", d);
+			break;
+		}
+	}
+	printf("FRONT RESULT days_with_battles=%d peak_occupied=%d peak_planning=%.0f%%\n", battles_seen, peak_occupied, peak_planning * 100.0f);
+	return battles_seen > 0 || peak_occupied > 0 || stance == 0 ? 0 : 1;
 }
 
 } // namespace headless

@@ -1,3 +1,4 @@
+#include "fronts.hpp"
 #include "game_scene.hpp"
 #include "gui_province_window.hpp"
 #include "gui_console.hpp"
@@ -699,6 +700,24 @@ void military_screen_on_lbutton_up(sys::state& state) {
 	case sys::army_group_order::defend:
 		state.toggle_defensive_position(selected_group, selected_province);
 		return;
+	case sys::army_group_order::front_create:
+		if(auto f = military::fronts::create_front(state, selected_province); f) {
+			state.selected_front = f;
+			state.selected_army_group_order = sys::army_group_order::none;
+			// armies that were selected when the battle planner was opened go straight to the new front
+			for(auto a : state.selected_armies)
+				military::fronts::add_army(state, f, a);
+		}
+		state.game_state_updated.store(true, std::memory_order_release);
+		return;
+	case sys::army_group_order::front_offensive:
+		military::fronts::toggle_offensive_target(state, state.selected_front, selected_province);
+		state.game_state_updated.store(true, std::memory_order_release);
+		return;
+	case sys::army_group_order::front_fallback:
+		military::fronts::toggle_fallback_province(state, state.selected_front, selected_province);
+		state.game_state_updated.store(true, std::memory_order_release);
+		return;
 	default:
 		break;
 	}
@@ -1277,7 +1296,10 @@ void clean_up_basic_game_scene(sys::state& state) {
 }
 
 void update_army_group_selection_ui(sys::state& state) {
+	if(state.selected_front && !state.world.battle_front_is_valid(state.selected_front))
+		state.selected_front = dcon::battle_front_id{};
 	state.ui_state.army_group_window_land->set_visible(state, bool(state.selected_army_group));
+	state.ui_state.front_control_window->set_visible(state, !state.selected_army_group);
 }
 
 void update_unit_selection_ui(sys::state& state) {
@@ -1397,6 +1419,20 @@ void highlight_given_state(sys::state& state, std::vector<uint32_t>& data, dcon:
 }
 
 void highlight_defensive_positions(sys::state& state, std::vector<uint32_t>& data, dcon::province_id selected_province) {
+	if(!state.selected_army_group && state.selected_front && state.world.battle_front_is_valid(state.selected_front)) {
+		// red channel 0 and alpha set: the map shader tints the province with green = towards red, blue = towards blue
+		for(auto& mark : military::fronts::get_map_marks(state, state.selected_front)) {
+			uint32_t color = 0;
+			switch(mark.role) {
+			case military::fronts::map_role::line: color = 0x80FF0000; break;
+			case military::fronts::map_role::enemy: color = 0x6000FF00; break;
+			case military::fronts::map_role::objective: color = 0xD000FF00; break;
+			case military::fronts::map_role::fallback: color = 0x80FFFF00; break;
+			}
+			data[province::to_map_id(mark.province)] = color;
+		}
+		return;
+	}
 	if(state.selected_army_group) {
 
 		for(auto position :	state.world.automated_army_group_get_provinces_defend(state.selected_army_group)) {

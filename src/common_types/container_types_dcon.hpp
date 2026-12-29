@@ -652,6 +652,8 @@ static_assert(sizeof(mobilization_order) ==
 struct battle_regiment {
 	
 	static constexpr uint16_t dig_in_mask = 0x3e0;
+	// attacker's counterpart of dig in
+	static constexpr uint16_t planning_mask = 0x7c00;
 
 	// Crossing works as an enum with only one state being allowed.
 	static constexpr uint16_t crossing_mask = 0x0018;
@@ -712,6 +714,14 @@ struct battle_regiment {
 		flags &= ~dig_in_mask;
 		flags |= (dig_in_mask & (dig_in << 5));
 
+	}
+
+	constexpr uint8_t get_planning() const {
+		return uint8_t((flags & planning_mask) >> 10);
+	}
+	constexpr void set_planning(uint8_t planning) {
+		flags &= ~planning_mask;
+		flags |= (planning_mask & (planning << 10));
 	}
 
 	bool operator==(const battle_regiment& other) const = default;

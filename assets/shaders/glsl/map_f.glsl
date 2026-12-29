@@ -34,6 +34,15 @@ uniform vec3 camera_position;
 uniform float ignore_light;
 uniform int terrain_is_array;
 uniform int map_mode_is_data;
+// Front lines: marked with an empty red channel. Green tints towards red (enemy), blue towards blue (our line), both = yellow.
+vec3 apply_front_tint(vec3 color, vec2 prov_id) {
+	vec4 mark = texture(province_highlight, prov_id);
+	if(mark.r > 0.0 || mark.a <= 0.0)
+		return color;
+	vec3 tint = mark.g > 0.5 ? (mark.b > 0.5 ? vec3(0.95, 0.8, 0.1) : vec3(0.85, 0.1, 0.1)) : vec3(0.15, 0.4, 0.95);
+	return mix(color, tint, mark.a * 0.8);
+}
+
 vec4 gamma_correct(vec4 colour) {
 	return vec4(pow(colour.rgb, vec3(1.f / gamma)), colour.a);
 }
@@ -284,6 +293,7 @@ vec4 get_land_political_modern() {
 	float stripeFactor = texture(stripes_texture, stripe_coord).a;
 	float prov_highlight = texture(province_highlight, prov_id).r * (abs(cos(time * 3.f)) + 1.f);
 	vec3 political = clamp(mix(prov_color, stripe_color, stripeFactor) + vec4(prov_highlight), 0.0, 1.0).rgb;
+	political = apply_front_tint(political, prov_id);
 	RGB political_rgb;
 	political_rgb.r =  political.r;
 	political_rgb.g =  political.g;
@@ -480,6 +490,7 @@ vec4 get_land_political_close() {
 	float stripeFactor = texture(stripes_texture, stripe_coord).a;
 	float prov_highlight = texture(province_highlight, prov_id).r * (abs(cos(time * 3.f)) + 1.f);
 	vec3 political = clamp(mix(prov_color, stripe_color, stripeFactor) + vec4(prov_highlight), 0.0, 1.0).rgb;
+	political = apply_front_tint(political, prov_id);
 	political *= texture(province_fow, prov_id).rgb;
 	political = political - 0.7;
 
@@ -519,6 +530,7 @@ vec4 get_land_political_far() {
 	float stripeFactor = texture(stripes_texture, stripe_coord).a;
 	float prov_highlight = texture(province_highlight, prov_id).r * (abs(cos(time * 3.f)) + 1.f);
 	vec3 political = clamp(mix(prov_color, stripe_color, stripeFactor) + vec4(prov_highlight), 0.0, 1.0).rgb;
+	political = apply_front_tint(political, prov_id);
 	political = political - 0.7;
 
 	// The "foldable map" overlay effect

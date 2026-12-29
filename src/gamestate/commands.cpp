@@ -4450,6 +4450,7 @@ void execute_merge_armies(sys::state& state, dcon::nation_id source, dcon::army_
 		state.world.army_get_dig_in(a),
 		state.world.army_get_dig_in(b)
 	));
+	state.world.army_set_planning(a, std::min(state.world.army_get_planning(a), state.world.army_get_planning(b)));
 
 	auto regs = state.world.army_get_army_membership(b);
 	while(regs.begin() != regs.end()) {

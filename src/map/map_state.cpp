@@ -1,3 +1,4 @@
+#include "fronts.hpp"
 #include "map_state.hpp"
 
 #include <glm/gtx/intersect.hpp>
@@ -248,6 +249,21 @@ void update_unit_arrows(sys::state& state, display_data& map_data) {
 	if (!state.current_scene.renders_units)
 	{
 		return;
+	}
+
+	// planned offensive of the selected front line
+	if(state.current_scene.id == game_scene::scene_id::in_game_military && state.selected_front && state.world.battle_front_is_valid(state.selected_front)) {
+		auto line = military::fronts::compute_front_line(state, state.selected_front);
+		auto path = military::fronts::compute_offensive_path(state, state.selected_front, line);
+		if(path.size() > 1) {
+			auto start = path[0];
+			std::reverse(path.begin(), path.end());
+			path.pop_back();
+			auto old_size = map_data.attack_unit_arrow_vertices.size();
+			map_data.attack_unit_arrow_starts.push_back(GLint(old_size));
+			map::make_province_path(state, map_data.attack_unit_arrow_vertices, start, path, float(map_data.size_x), float(map_data.size_y));
+			map_data.attack_unit_arrow_counts.push_back(GLsizei(map_data.attack_unit_arrow_vertices.size() - old_size));
+		}
 	}
 
 	for(auto selected_army : state.selected_armies) {

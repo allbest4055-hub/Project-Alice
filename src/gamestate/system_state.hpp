@@ -918,6 +918,7 @@ struct alignas(64) state {
 	//army group
 	dcon::automated_army_group_id selected_army_group{};
 	army_group_order selected_army_group_order = army_group_order::none;
+	dcon::battle_front_id selected_front{};
 
 	//current ui
 	game_scene::scene_properties current_scene;

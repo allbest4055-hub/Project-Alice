@@ -2124,6 +2124,98 @@ object {
 }
 
 object {
+	name { battle_front }
+	storage_type{ erasable }
+	size { 200 }
+	tag { local_save }
+	tag{ keep_after_state_reload }
+	tag { mp_checksum_excluded }
+
+	property {
+		name { owner }
+		type { nation_id }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { target }
+		type { nation_id }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { anchor }
+		type { province_id }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { stance }
+		type { uint8_t }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { executing }
+		type { bitfield }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { falling_back }
+		type { bitfield }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { offensive_targets }
+		type { vector_pool{4000}{province_id} }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { fallback_line }
+		type { vector_pool{8000}{province_id} }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+}
+
+relationship{
+	name{ battle_front_membership }
+	tag { local_save }
+	tag{ keep_after_state_reload }
+	tag { mp_checksum_excluded }
+
+	link{
+		object{ army }
+		name{ army }
+		type{ unique }
+	}
+	link{
+		object{ battle_front }
+		name{ front }
+		type{ many }
+		index_storage{ array }
+	}
+}
+
+object {
 	name { automated_army_group }
 	storage_type{ erasable }
 	size { 50 }
@@ -2383,6 +2475,11 @@ object {
 	}
 	property {
 		name{ dig_in }
+		type{ uint8_t }
+		tag{ save }
+	}
+	property {
+		name{ planning }
 		type{ uint8_t }
 		tag{ save }
 	}

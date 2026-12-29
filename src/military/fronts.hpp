@@ -1,0 +1,62 @@
+#pragma once
+#include <vector>
+#include "dcon_generated_ids.hpp"
+#include "system_state_forward.hpp"
+
+// HOI4-style front lines.
+//
+// A battle_front is a purely local (per player) object: it never touches the shared game state directly and only acts by
+// sending ordinary army movement commands, exactly as if the player had clicked them. That keeps it safe in multiplayer.
+// The planning bonus, on the other hand, is a real rule: it lives on the army, is saved, and applies to every nation.
+namespace military::fronts {
+
+enum class stance : uint8_t {
+	hold = 0,       // man the line, never attack
+	cautious = 1,   // attack only with a clear advantage and full planning
+	balanced = 2,   // attack with an advantage
+	aggressive = 3, // attack at even odds or slightly worse
+	count = 4
+};
+
+enum class map_role : uint8_t { line, enemy, objective, fallback };
+struct map_mark {
+	dcon::province_id province;
+	map_role role;
+};
+
+struct front_summary {
+	int32_t armies = 0;
+	int32_t line_length = 0;
+	int32_t armies_in_battle = 0;
+	float average_planning = 0.0f; // 0..1
+	float own_strength = 0.0f;     // in regiments
+	float enemy_strength = 0.0f;   // visible only, in regiments
+};
+
+// order handling (called from the ui thread)
+dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked);
+void delete_front(sys::state& state, dcon::battle_front_id f);
+void add_army(sys::state& state, dcon::battle_front_id f, dcon::army_id a);
+void remove_army(sys::state& state, dcon::army_id a);
+void toggle_offensive_target(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
+void toggle_fallback_province(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
+void cycle_stance(sys::state& state, dcon::battle_front_id f);
+void toggle_execute(sys::state& state, dcon::battle_front_id f);
+void toggle_fall_back(sys::state& state, dcon::battle_front_id f);
+
+// queries
+bool is_hostile_for_front(sys::state& state, dcon::battle_front_id f, dcon::nation_id controller);
+std::vector<dcon::province_id> compute_front_line(sys::state& state, dcon::battle_front_id f);
+// provinces from the line (first) to the next objective (last), empty if there is none
+std::vector<dcon::province_id> compute_offensive_path(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& line);
+front_summary summarize(sys::state& state, dcon::battle_front_id f);
+std::vector<map_mark> get_map_marks(sys::state& state, dcon::battle_front_id f);
+
+// acts at most once per game day, does nothing if the game thread is busy
+void update_all(sys::state& state);
+void update_front(sys::state& state, dcon::battle_front_id f);
+
+// game rule, runs in the daily tick for every army of every nation
+void update_planning(sys::state& state);
+int32_t planning_cap(sys::state const& state);
+}

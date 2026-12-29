@@ -668,6 +668,8 @@
 	LUA_DEFINES_LIST_ELEMENT(alice_ai_war_exhaustion_readiness_limit, 25.000000)                                                   \
 	LUA_DEFINES_LIST_ELEMENT(alice_ai_gather_radius, -0.996000)                                                                    \
 	LUA_DEFINES_LIST_ELEMENT(alice_ai_threat_radius, -0.996000)                                                                    \
+	LUA_DEFINES_LIST_ELEMENT(alice_planning_cap, 4.0) \
+	LUA_DEFINES_LIST_ELEMENT(alice_planning_increase_each_days, 10.0) \
 	LUA_DEFINES_LIST_ELEMENT(alice_ai_threat_overestimate, 1.150000)                                                               \
 	LUA_DEFINES_LIST_ELEMENT(alice_ai_attack_target_radius, -0.996000)                                                             \
 	LUA_DEFINES_LIST_ELEMENT(alice_full_reinforce, 1.000000)                                                             \
