@@ -403,6 +403,8 @@ int main(int argc, char* argv[]) {
 				return headless::run_story(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), uint32_t(std::atoi(argv[i + 4])), i + 5 < argc ? argv[i + 5] : "");
 		}
 		for(int i = 1; i + 3 < argc; ++i) {
+			if(std::string(argv[i]) == "-fire")
+				return headless::run_fire_all(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
 			if(std::string(argv[i]) == "-front-test")
 				return headless::run_front_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), i + 4 < argc ? std::atoi(argv[i + 4]) : 2, i + 5 < argc ? std::atoi(argv[i + 5]) : 0);
 		}

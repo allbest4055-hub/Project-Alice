@@ -52,15 +52,21 @@ public:
 		else
 			return "alice_front_fallback_tt";
 	}
+	static constexpr std::string_view label_key() {
+		if constexpr(order == sys::army_group_order::front_create)
+			return "alice_front_new";
+		else if constexpr(order == sys::army_group_order::front_offensive)
+			return "alice_front_offensive";
+		else
+			return "alice_front_fallback";
+	}
 	void button_action(sys::state& state) noexcept override {
 		state.selected_army_group_order = state.selected_army_group_order == order ? sys::army_group_order::none : order;
 		refresh(state);
 	}
 	void on_update(sys::state& state) noexcept override {
 		disabled = order != sys::army_group_order::front_create && !front_selected(state);
-		std::string_view key = order == sys::army_group_order::front_create ? "alice_front_new"
-			: (order == sys::army_group_order::front_offensive ? "alice_front_offensive" : "alice_front_fallback");
-		auto label = text::produce_simple_string(state, key);
+		auto label = text::produce_simple_string(state, label_key());
 		if(state.selected_army_group_order == order)
 			label = "> " + label + " <";
 		set_button_text(state, label);

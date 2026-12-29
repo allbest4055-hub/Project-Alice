@@ -9,6 +9,7 @@
 #include "commands.hpp"
 #include "economy_stats.hpp"
 #include "demographics.hpp"
+#include "effects.hpp"
 #include "events.hpp"
 #include "ai.hpp"
 #include "demographics_templates.hpp"
@@ -232,6 +233,44 @@ inline int run_story(sys::state& state, std::string const& tag, std::string cons
 	return 0;
 }
 
+// -headless -fire TAG KEYPREFIX YEAR: executes every choice of every event whose title key starts with KEYPREFIX on the country, one after another,
+// runs a game day after each, and prints the resulting government. Finds choices that crash or do not do what they say.
+inline int run_fire_all(sys::state& state, std::string const& tag, std::string const& key_prefix, int year) {
+	watch.tag = tag;
+	watch.prefix = "\x01"; // government only
+	dcon::nation_id us;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(tag_of(state, n) == tag && state.world.nation_get_owned_province_count(n) > 0)
+			us = n;
+	});
+	state.current_date += (year - state.current_date.to_ymd(state.start_date).year) * 365;
+	int32_t count = 0;
+	auto fire = [&](dcon::text_key name, auto const& options) {
+		auto key = std::string(state.to_string_view(name));
+		std::transform(key.begin(), key.end(), key.begin(), [](char ch) { return char(std::tolower(ch)); });
+		if(!key.starts_with(key_prefix))
+			return;
+		for(uint32_t i = 0; i < options.size(); ++i) {
+			if(!event::is_valid_option(options[i]))
+				continue;
+			printf("FIRE %s option %u\n", text::produce_simple_string(state, name).c_str(), i + 1);
+			fflush(stdout);
+			if(options[i].effect)
+				effect::execute(state, options[i].effect, trigger::to_generic(us), trigger::to_generic(us), 0, uint32_t(state.current_date.value), i);
+			for(int32_t d = 0; d < 3; ++d) {
+				command::execute_pending_commands(state);
+				state.single_game_tick();
+			}
+			watch.check(state);
+			++count;
+		}
+	};
+	state.world.for_each_free_national_event([&](dcon::free_national_event_id e) { fire(state.world.free_national_event_get_name(e), state.world.free_national_event_get_options(e)); });
+	state.world.for_each_national_event([&](dcon::national_event_id e) { fire(state.world.national_event_get_name(e), state.world.national_event_get_options(e)); });
+	printf("FIRED %d choices\n", count);
+	return count > 0 ? 0 : 1;
+}
+
 // -headless -front-test ATTACKER DEFENDER DAYS [STANCE 0-3, 9 = leave it to the ai for comparison] [MODE 1 = drive on the capital, 2 = fall back on day 90]: gives ATTACKER to the front line system (nobody else commands it), starts a
 // war, puts every army on a front and prints the state of the front every 10 days. Exits with 1 if the front never did anything.
 inline int run_front_test(sys::state& state, std::string const& attacker, std::string const& defender, int days, int stance, int mode) {
@@ -408,6 +447,35 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 		}
 	}
 	printf("FRONT RESULT days_with_battles=%d peak_occupied=%d peak_planning=%.0f%%\n", battles_seen, peak_occupied, peak_planning * 100.0f);
+
+	// fronts, their orders and army planning must survive a save and load
+	auto describe = [&]() {
+		std::string r;
+		state.world.for_each_battle_front([&](dcon::battle_front_id f) {
+			r += tag_of(state, state.world.battle_front_get_target(f)) + " stance " + std::to_string(state.world.battle_front_get_stance(f)) + " anchor "
+				+ std::to_string(state.world.battle_front_get_anchor(f).id.index()) + " executing " + std::to_string(int(state.world.battle_front_get_executing(f)))
+				+ " targets " + std::to_string(state.world.battle_front_get_offensive_targets(f).size())
+				+ " fallback " + std::to_string(state.world.battle_front_get_fallback_line(f).size()) + " armies";
+			for(auto m : state.world.battle_front_get_battle_front_membership(f))
+				r += " " + std::to_string(m.get_army().id.index()) + ":" + std::to_string(int(m.get_army().get_planning()));
+			r += "; ";
+		});
+		return r;
+	};
+	auto before = describe();
+	sys::write_save_file(state, sys::save_type::normal, "front test", "front_test");
+	for(auto f : all_fronts) {
+		if(state.world.battle_front_is_valid(f))
+			state.world.delete_battle_front(f);
+	}
+	for(auto a : state.world.in_army)
+		a.set_planning(0);
+	printf("FRONT SAVE after wiping: \"%s\"\n", describe().c_str());
+	bool loaded = sys::try_read_save_file(state, NATIVE("front_test.bin")).has_value();
+	auto after = describe();
+	printf("FRONT SAVE loaded=%d identical=%d\n  %s\n", int(loaded), int(before == after), after.c_str());
+	if(!loaded || before != after)
+		return 1;
 	return battles_seen > 0 || peak_occupied > 0 || stance == 0 ? 0 : 1;
 }
 

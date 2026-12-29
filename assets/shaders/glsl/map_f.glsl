@@ -293,7 +293,6 @@ vec4 get_land_political_modern() {
 	float stripeFactor = texture(stripes_texture, stripe_coord).a;
 	float prov_highlight = texture(province_highlight, prov_id).r * (abs(cos(time * 3.f)) + 1.f);
 	vec3 political = clamp(mix(prov_color, stripe_color, stripeFactor) + vec4(prov_highlight), 0.0, 1.0).rgb;
-	political = apply_front_tint(political, prov_id);
 	RGB political_rgb;
 	political_rgb.r =  political.r;
 	political_rgb.g =  political.g;
@@ -490,7 +489,6 @@ vec4 get_land_political_close() {
 	float stripeFactor = texture(stripes_texture, stripe_coord).a;
 	float prov_highlight = texture(province_highlight, prov_id).r * (abs(cos(time * 3.f)) + 1.f);
 	vec3 political = clamp(mix(prov_color, stripe_color, stripeFactor) + vec4(prov_highlight), 0.0, 1.0).rgb;
-	political = apply_front_tint(political, prov_id);
 	political *= texture(province_fow, prov_id).rgb;
 	political = political - 0.7;
 
@@ -530,7 +528,6 @@ vec4 get_land_political_far() {
 	float stripeFactor = texture(stripes_texture, stripe_coord).a;
 	float prov_highlight = texture(province_highlight, prov_id).r * (abs(cos(time * 3.f)) + 1.f);
 	vec3 political = clamp(mix(prov_color, stripe_color, stripeFactor) + vec4(prov_highlight), 0.0, 1.0).rgb;
-	political = apply_front_tint(political, prov_id);
 	political = political - 0.7;
 
 	// The "foldable map" overlay effect
@@ -670,6 +667,7 @@ vec4 get_water() {
 // No province color is used here
 void main() {
 	vec4 terrain = get_land();
+	terrain.rgb = apply_front_tint(terrain.rgb, texture(provinces_texture_sampler, gl_FragCoord.xy / screen_size).xy);
 
 	vec4 water = vec4(0.5f, 0.5f, 0.8f, 1.f);
 	if (int(graphics_mode) > 0) {

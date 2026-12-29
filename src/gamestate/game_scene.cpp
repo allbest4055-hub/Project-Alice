@@ -1300,6 +1300,8 @@ void update_army_group_selection_ui(sys::state& state) {
 		state.selected_front = dcon::battle_front_id{};
 	state.ui_state.army_group_window_land->set_visible(state, bool(state.selected_army_group));
 	state.ui_state.front_control_window->set_visible(state, !state.selected_army_group);
+	if(state.selected_front)
+		state.map_state.unhandled_province_selection = true; // the line moves by itself, so keep its colors up to date
 }
 
 void update_unit_selection_ui(sys::state& state) {

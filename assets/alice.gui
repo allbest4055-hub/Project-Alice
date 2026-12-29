@@ -6421,10 +6421,10 @@ guiTypes = {
 
         instantTextBoxType = {
 			name = "alice_front_entry_name"
-			position = { x = 12 y = 6 }
+			position = { x = 34 y = 10 }
 			font = "Arial16_black"
 			text = ""
-			maxWidth = 256
+			maxWidth = 230
 			maxHeight = 20
 			fixedsize = yes
 			format = left
@@ -6432,10 +6432,10 @@ guiTypes = {
 
         instantTextBoxType = {
 			name = "alice_front_entry_status"
-			position = { x = 12 y = 26 }
+			position = { x = 34 y = 28 }
 			font = "Arial12_black"
 			text = ""
-			maxWidth = 256
+			maxWidth = 230
 			maxHeight = 18
 			fixedsize = yes
 			format = left

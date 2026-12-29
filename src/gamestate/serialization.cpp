@@ -915,11 +915,33 @@ uint8_t* write_handwritten_save_section(uint8_t* ptr_in, sys::state& state, bool
 	return ptr_in;
 }
 
+// What goes into a save file. Front lines belong to the local player only: they are kept in single player saves, but never sent to or
+// loaded by others in multiplayer.
+static dcon::load_record make_save_record(sys::state const& state) {
+	dcon::load_record result = state.world.make_serialize_record_store_save();
+	if(state.network_mode == sys::network_mode_type::single_player) {
+		result.battle_front = true;
+		result.battle_front__index = true;
+		result.battle_front_anchor = true;
+		result.battle_front_executing = true;
+		result.battle_front_fallback_line = true;
+		result.battle_front_falling_back = true;
+		result.battle_front_membership = true;
+		result.battle_front_membership_army = true;
+		result.battle_front_membership_front = true;
+		result.battle_front_offensive_targets = true;
+		result.battle_front_owner = true;
+		result.battle_front_stance = true;
+		result.battle_front_target = true;
+	}
+	return result;
+}
+
 uint8_t* write_save_section(uint8_t* ptr_in, sys::state& state, bool exclude_local_handwritten_fields) {
 	ptr_in = write_handwritten_save_section(ptr_in, state, exclude_local_handwritten_fields);
 
 	// data container contribution
-	dcon::load_record loaded = state.world.make_serialize_record_store_save();
+	dcon::load_record loaded = make_save_record(state);
 	std::byte* start = reinterpret_cast<std::byte*>(ptr_in);
 	state.world.serialize(start, loaded);
 
@@ -978,7 +1000,7 @@ size_t sizeof_save_section(sys::state& state, bool exclude_local_handwritten_fie
 	sz += sizeof_handwritten_save_section(state, exclude_local_handwritten_fields);
 
 	// data container contribution
-	dcon::load_record loaded = state.world.make_serialize_record_store_save();
+	dcon::load_record loaded = make_save_record(state);
 	sz += state.world.serialize_size(loaded);
 
 	return sz;
