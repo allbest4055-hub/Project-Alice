@@ -656,7 +656,7 @@ int32_t gather_nearby(sys::state& state, dcon::battle_front_id f) {
 	for(auto a : state.world.in_army) {
 		if(!a.is_valid() || military::get_effective_unit_commander(state, a) != owner)
 			continue;
-		if(a.get_is_ai_controlled() || a.get_is_rebel_hunter() || a.get_navy_from_army_transport() || a.get_battle_front_membership())
+		if(a.get_is_ai_controlled() || a.get_is_rebel_hunter() || a.get_navy_from_army_transport() || a.get_battle_front_membership().get_front())
 			continue;
 		auto from = a.get_location_from_army_location();
 		dcon::province_id nearest;
