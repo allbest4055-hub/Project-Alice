@@ -685,6 +685,14 @@ void nation_identity_selector_hotkeys(sys::state& state, sys::virtual_key keycod
 	}
 }
 
+// Clicking a province clears the unit selection before the click reaches the planner, so it is remembered when the button goes down
+static std::vector<dcon::army_id> picked_armies;
+
+void military_screen_start_dragging(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod) {
+	picked_armies.assign(state.selected_armies.begin(), state.selected_armies.end());
+	start_dragging(state, x, y, mod);
+}
+
 // the front takes the armies that were picked by hand, or else every free army nearby
 static void make_front_at(sys::state& state, dcon::province_id p) {
 	auto f = military::fronts::create_front(state, p);
@@ -692,11 +700,12 @@ static void make_front_at(sys::state& state, dcon::province_id p) {
 		return;
 	state.selected_front = f;
 	state.selected_army_group_order = sys::army_group_order::none;
-	if(state.selected_armies.empty()) {
+	if(picked_armies.empty()) {
 		military::fronts::gather_nearby(state, f);
 	} else {
-		for(auto a : state.selected_armies)
+		for(auto a : picked_armies)
 			military::fronts::add_army(state, f, a);
+		picked_armies.clear();
 		deselect_armies(state);
 	}
 }
@@ -799,6 +808,8 @@ void military_screen_hotkeys(sys::state& state, sys::virtual_key keycode, sys::k
 				}
 			}
 		}
+	} else {
+		return;
 	}
 	if(keycode == sys::virtual_key::Z && !state.ui_state.ctrl_held_down) { // the key that opened the planner also closes it
 		state.selected_army_group_order = sys::army_group_order::none;

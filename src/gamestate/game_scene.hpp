@@ -40,6 +40,7 @@ void military_screen_on_lbutton_up(sys::state& state);
 void select_units(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
 
 void start_dragging(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
+void military_screen_start_dragging(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
 void military_screen_drag_armies(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
 
 void do_nothing_province_target(sys::state& state,
@@ -186,7 +187,7 @@ inline scene_properties battleplan_editor() { return scene_properties{
 		.rbutton_selected_units = do_nothing_province_target,
 		.rbutton_province = do_nothing_province_target,
 		.allow_drag_selection = true,
-		.on_drag_start = start_dragging,
+		.on_drag_start = military_screen_start_dragging,
 		.drag_selection = military_screen_drag_armies,
 		.lbutton_up = military_screen_on_lbutton_up,
 		.on_province_selected = do_nothing,
