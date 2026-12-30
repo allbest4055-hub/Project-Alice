@@ -827,17 +827,6 @@ void clear_plans(sys::state& state, dcon::battle_front_id f) {
 	state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) & stance_mask));
 }
 
-void toggle_fallback_province(sys::state& state, dcon::battle_front_id f, dcon::province_id p) {
-	if(!f || !is_land(state, p))
-		return;
-	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
-	auto line = state.world.battle_front_get_fallback_line(f);
-	if(line.contains(p))
-		line.remove_unique(p);
-	else if(is_friendly(state, state.world.battle_front_get_owner(f), p))
-		line.push_back(p);
-}
-
 stance get_stance(sys::state const& state, dcon::battle_front_id f) {
 	return stance(state.world.battle_front_get_stance(f) & stance_mask);
 }

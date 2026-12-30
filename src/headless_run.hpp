@@ -397,15 +397,16 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 		}
 	} else if(mode == 2) {
 		for(auto f : all_fronts) {
+			std::vector<dcon::province_id> behind;
 			auto line = military::fronts::compute_front_line(state, f);
 			for(auto p : line) {
 				for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
 					auto o = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
-					if(o.get_nation_from_province_control() == us && std::find(line.begin(), line.end(), o.id) == line.end()
-							&& !state.world.battle_front_get_fallback_line(f).contains(o.id))
-						military::fronts::toggle_fallback_province(state, f, o);
+					if(o.get_nation_from_province_control() == us && std::find(line.begin(), line.end(), o.id) == line.end())
+						behind.push_back(o);
 				}
 			}
+			military::fronts::set_fallback(state, f, behind);
 			printf("FRONT fallback line: %d provinces\n", int(state.world.battle_front_get_fallback_line(f).size()));
 		}
 	}
