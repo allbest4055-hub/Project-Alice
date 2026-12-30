@@ -749,6 +749,10 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 	for(auto a : waiting) {
 		if(under_manual_orders(state, a))
 			continue;
+		if(beach && !is_friendly(state, owner, location_of(state, a))) { // thrown off the beach, but still in enemy land
+			order_move(state, owner, a, beach);
+			continue;
+		}
 		if(location_of(state, a) != port) {
 			if(!order_move(state, owner, a, port))
 				continue; // no way there
@@ -874,8 +878,14 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 		auto here = location_of(state, n);
 		if(here == off_beach && state.world.navy_get_path(n).size() == 0) {
 			for(auto a : aboard) {
-				if(state.world.army_get_navy_from_army_transport(a) == n)
-					order_move(state, owner, a, beach);
+				// Straight onto the beach: added to an empty path, an adjacent province is reached directly. The ordinary search for the
+				// quickest way may prefer another landing place and a march overland.
+				if(state.world.army_get_navy_from_army_transport(a) == n && !is_moving(state, a) && !command::can_move_army(state, owner, a, beach, false).empty()) {
+					command::move_army(state, owner, a, beach, false);
+					auto& record = order_book[a.index()];
+					record.previous = record.latest;
+					record.latest = beach;
+				}
 			}
 		} else if(here == port && hold) {
 			// wait for them
