@@ -1247,7 +1247,7 @@ int32_t raise_troops(sys::state& state, dcon::battle_front_id f, troops const& o
 			return;
 		bool choosy = state.military_definitions.unit_base_definitions[type].primary_culture;
 		for(auto& g : grounds) {
-			while(count > 0 && g.regiments > 0 && (g.accepted || !choosy) && command::can_start_land_unit_construction(state, owner, g.province, g.culture, type, muster)) {
+			while(count > 0 && g.regiments > 0 && (g.accepted || !choosy) && command::can_start_land_unit_construction<false>(state, owner, g.province, g.culture, type, muster)) {
 				command::start_land_unit_construction(state, owner, g.province, g.culture, type, muster);
 				--g.regiments;
 				--count;
