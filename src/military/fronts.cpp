@@ -975,6 +975,8 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 				lift -= size;
 			}
 		}
+		if(force.empty() && !free.empty()) // too big for the ships: the card then tells how many more it takes
+			force.push_back(free[0].second);
 		return force;
 	};
 	if(!port) { // the port with the shortest crossing that the armies can walk to
