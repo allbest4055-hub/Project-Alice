@@ -40,8 +40,13 @@ void military_screen_on_lbutton_up(sys::state& state);
 void select_units(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
 
 void start_dragging(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
-void military_screen_start_dragging(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
-void military_screen_drag_armies(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
+
+// front lines: orders are drawn on the ordinary map, with either mouse button
+void on_rbutton_up(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mod);
+void front_order_mouse_move(sys::state& state, int32_t x, int32_t y);
+void pick_front_tool(sys::state& state, sys::army_group_order tool);
+void select_front(sys::state& state, dcon::battle_front_id f);
+void highlight_front_orders(sys::state& state, std::vector<uint32_t>& data, dcon::province_id selected_province);
 
 void do_nothing_province_target(sys::state& state,
 		dcon::nation_id nation,
@@ -167,6 +172,7 @@ inline scene_properties basic_game() {
 		.clean_up = clean_up_basic_game_scene,
 		.on_game_state_update = update_basic_game_scene,
 		.on_game_state_update_update_ui = update_ui_state_basic,
+		.update_highlight_texture = highlight_front_orders,
 	};
 }
 // same as basic_game but with enforced pause
@@ -186,9 +192,9 @@ inline scene_properties battleplan_editor() { return scene_properties{
 		.renders_units = true,
 		.rbutton_selected_units = do_nothing_province_target,
 		.rbutton_province = do_nothing_province_target,
-		.allow_drag_selection = true,
-		.on_drag_start = military_screen_start_dragging,
-		.drag_selection = military_screen_drag_armies,
+		.allow_drag_selection = false,
+		.on_drag_start = do_nothing_screen,
+		.drag_selection = do_nothing_screen,
 		.lbutton_up = military_screen_on_lbutton_up,
 		.on_province_selected = do_nothing,
 		.keycode_mapping = replace_keycodes_map_movement,

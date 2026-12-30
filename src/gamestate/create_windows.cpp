@@ -192,14 +192,6 @@ void create_in_game_windows(sys::state& state) {
 			auto window = ui::make_element_by_type<ui::battleplanner_control>(state, def);
 			state.ui_state.military_root->add_child_to_front(std::move(window));
 		}
-
-		{
-			auto key = state.lookup_key("alice_front_control_panel");
-			auto def = state.ui_state.defs_by_name.find(key)->second.definition;
-			auto window = ui::make_element_by_type<ui::front_control_window>(state, def);
-			state.ui_state.front_control_window = window.get();
-			state.ui_state.military_root->add_child_to_front(std::move(window));
-		}
 	}
 
 
@@ -318,6 +310,11 @@ void create_in_game_windows(sys::state& state) {
 		state.ui_state.multi_unit_selection_window = mselection.get();
 		mselection->set_visible(state, false);
 		state.ui_state.root->add_child_to_front(std::move(mselection));
+	}
+	{
+		auto new_elm = ui::make_element_by_type<ui::front_bar_window>(state, "alice_front_bar");
+		state.ui_state.front_bar = new_elm.get();
+		state.ui_state.root->add_child_to_front(std::move(new_elm));
 	}
 	{
 		auto new_elm = ui::make_element_by_type<ui::diplomacy_request_window>(state, "defaultdialog");

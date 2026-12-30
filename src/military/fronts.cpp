@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <mutex>
+#include <unordered_map>
 
 #include "ai.hpp"
 #include "commands.hpp"
@@ -19,6 +20,18 @@ namespace {
 
 constexpr float minimum_org_to_attack = 0.5f;
 constexpr float minimum_strength_to_attack = 0.4f; // average regiment strength
+constexpr uint8_t stance_mask = 0x07;
+constexpr uint8_t spearhead_bit = 0x08; // shares the byte with the stance
+constexpr int32_t manual_rest_days = 5;
+
+// What we told each army last. An army on its way to anywhere else was sent there by the player, and the plan leaves it alone until it
+// has arrived and had a few days there. Not saved: after loading, armies on the march simply finish their march first.
+struct order_record {
+	dcon::province_id latest;
+	dcon::province_id previous; // the latest order may still be on its way to the game thread
+	sys::date hands_off_until;
+};
+std::unordered_map<int32_t, order_record> order_book;
 
 template<typename F>
 void for_each_land_neighbor(sys::state const& state, dcon::province_id p, F&& func) {
@@ -126,12 +139,31 @@ dcon::province_id destination(sys::state const& state, dcon::army_id a) {
 }
 
 bool order_move(sys::state& state, dcon::nation_id owner, dcon::army_id a, dcon::province_id to) {
-	if(destination(state, a) == to)
+	if(destination(state, a) == to) {
+		auto& record = order_book[a.index()];
+		record.previous = record.latest;
+		record.latest = to;
 		return true;
+	}
 	if(command::can_move_army(state, owner, a, to, true).empty())
 		return false;
 	command::move_army(state, owner, a, to, true);
+	auto& record = order_book[a.index()];
+	record.previous = record.latest;
+	record.latest = to;
 	return true;
+}
+
+bool under_manual_orders(sys::state& state, dcon::army_id a) {
+	auto it = order_book.find(a.index());
+	if(is_moving(state, a)) {
+		auto to = destination(state, a);
+		if(it != order_book.end() && (it->second.latest == to || it->second.previous == to))
+			return false;
+		order_book[a.index()].hands_off_until = state.current_date + manual_rest_days;
+		return true;
+	}
+	return it != order_book.end() && it->second.hands_off_until && state.current_date < it->second.hands_off_until;
 }
 
 bool contains(std::vector<dcon::province_id> const& v, dcon::province_id p) {
@@ -232,11 +264,16 @@ void clean_up(sys::state& state, dcon::battle_front_id f) {
 	auto targets = state.world.battle_front_get_offensive_targets(f);
 	std::vector<dcon::province_id> done;
 	for(auto p : targets) {
-		if(is_friendly(state, owner, p))
+		auto controller = state.world.province_get_nation_from_province_control(p);
+		if(controller && !is_hostile_for_front(state, f, controller)) // without a controller it is in rebel hands and still to be taken
 			done.push_back(p);
 	}
 	for(auto p : done)
 		targets.remove_unique(p);
+	if(!done.empty() && targets.size() == 0) { // the plan is complete: hold what was won
+		state.world.battle_front_set_executing(f, false);
+		state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) & stance_mask));
+	}
 }
 
 } // namespace
@@ -327,51 +364,80 @@ std::vector<dcon::province_id> compute_front_line(sys::state& state, dcon::battl
 	return result;
 }
 
-std::vector<dcon::province_id> compute_offensive_path(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& line) {
+offensive_plan compute_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& line) {
+	offensive_plan plan;
 	auto targets = state.world.battle_front_get_offensive_targets(f);
 	if(targets.size() == 0 || line.empty())
-		return {};
-	auto goal = targets[0];
+		return plan;
 
-	// breadth first from the objective back towards the line, through hostile land only
-	std::vector<dcon::province_id> queue{ goal };
-	std::vector<dcon::province_id> next_step(state.world.province_size());
-	std::vector<bool> seen(state.world.province_size(), false);
-	seen[goal.index()] = true;
+	// breadth first from the whole line, through hostile land only
+	std::vector<dcon::province_id> queue(line.begin(), line.end());
+	std::vector<dcon::province_id> came_from(state.world.province_size());
+	std::vector<int32_t> steps(state.world.province_size(), -1);
+	for(auto p : line)
+		steps[p.index()] = 0;
 	for(size_t i = 0; i < queue.size(); ++i) {
-		dcon::province_id reached;
 		for_each_land_neighbor(state, queue[i], [&](dcon::province_id o) {
-			if(reached || seen[o.index()])
+			if(steps[o.index()] != -1 || !is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(o)))
 				return;
-			if(contains(line, o)) {
-				next_step[o.index()] = queue[i];
-				reached = o;
-				return;
-			}
-			if(is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(o))) {
-				seen[o.index()] = true;
-				next_step[o.index()] = queue[i];
-				queue.push_back(o);
-			}
+			steps[o.index()] = steps[queue[i].index()] + 1;
+			came_from[o.index()] = queue[i];
+			queue.push_back(o);
 		});
-		if(reached) {
-			std::vector<dcon::province_id> path{ reached };
-			while(path.back() != goal)
-				path.push_back(next_step[path.back().index()]);
-			return path;
-		}
 	}
-	return {};
+
+	std::vector<bool> in_area(state.world.province_size(), false);
+	auto add = [&](dcon::province_id p) {
+		if(!in_area[p.index()]) {
+			in_area[p.index()] = true;
+			plan.area.push_back(p);
+		}
+	};
+	int32_t depth = 0;
+	for(auto t : targets) {
+		if(steps[t.index()] <= 0)
+			continue; // no way there over land
+		depth = std::max(depth, steps[t.index()]);
+		auto p = t;
+		while(steps[p.index()] > 0) {
+			add(p);
+			p = came_from[p.index()];
+		}
+		if(!contains(plan.starts, p))
+			plan.starts.push_back(p);
+	}
+	plan.route = plan.area;
+	if(plan.area.empty() || is_spearhead(state, f))
+		return plan;
+
+	// A line is advanced to on its whole width: take in what lies between the routes. A single objective gets some elbow room.
+	bool single = targets.size() == 1;
+	for(int32_t pass = 0; pass < 3; ++pass) {
+		std::vector<dcon::province_id> more;
+		for(auto p : queue) {
+			if(steps[p.index()] <= 0 || steps[p.index()] > depth || in_area[p.index()])
+				continue;
+			int32_t touching = 0;
+			for_each_land_neighbor(state, p, [&](dcon::province_id o) { touching += in_area[o.index()] ? 1 : 0; });
+			if(touching >= 2 || (single && pass == 0 && touching >= 1 && steps[p.index()] == 1))
+				more.push_back(p);
+		}
+		if(more.empty() || (single && pass > 0))
+			break;
+		for(auto p : more)
+			add(p);
+	}
+	return plan;
 }
 
 void update_front(sys::state& state, dcon::battle_front_id f) {
 	clean_up(state, f);
 	auto owner = state.world.battle_front_get_owner(f);
-	auto front_stance = stance(state.world.battle_front_get_stance(f));
+	auto front_stance = get_stance(state, f);
 
 	std::vector<dcon::army_id> armies; // those that can take orders right now
 	for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
-		if(can_receive_orders(state, m.get_army()))
+		if(can_receive_orders(state, m.get_army()) && !under_manual_orders(state, m.get_army()))
 			armies.push_back(m.get_army());
 	}
 
@@ -402,7 +468,7 @@ void update_front(sys::state& state, dcon::battle_front_id f) {
 	auto target = state.world.battle_front_get_target(f);
 	bool at_war = military::are_at_war(state, owner, target);
 	bool attacking = at_war && state.world.battle_front_get_executing(f) && front_stance != stance::hold;
-	auto path = compute_offensive_path(state, f, line);
+	auto plan = compute_offensive(state, f, line);
 	bool has_objectives = state.world.battle_front_get_offensive_targets(f).size() > 0;
 
 	// Armies busy taking a province stay until it is done.
@@ -455,16 +521,10 @@ void update_front(sys::state& state, dcon::battle_front_id f) {
 					return;
 				float defenders = hostile_value_in(state, owner, o);
 				threat += defenders;
-				if(has_objectives) {
-					// with objectives set, only the corridor towards the next one is attacked
-					bool in_corridor = contains(path, o);
-					if(!in_corridor && path.size() > 1)
-						for_each_land_neighbor(state, path[1], [&](dcon::province_id n) { in_corridor = in_corridor || n == o; });
-					if(!in_corridor)
-						return;
-				}
+				if(has_objectives && !contains(plan.area, o))
+					return;
 				float score = 100.0f / (1.0f + defenders) - 5.0f * float(state.world.province_get_building_level(o, uint8_t(economy::province_building_type::fort)));
-				if(contains(path, o))
+				if(contains(plan.route, o))
 					score += 200.0f;
 				candidates.push_back(candidate{ o, defenders, score });
 			});
@@ -527,11 +587,15 @@ void update_front(sys::state& state, dcon::battle_front_id f) {
 		});
 		pos.weight = 1.0f + pressure / 10.0f;
 		// mass troops where the offensive is supposed to start
-		if(front_stance != stance::hold && !path.empty()) {
-			if(p == path[0])
-				pos.weight *= 4.0f;
-			else
-				for_each_land_neighbor(state, path[0], [&](dcon::province_id o) { pos.weight *= o == p ? 2.0f : 1.0f; });
+		if(front_stance != stance::hold && !plan.empty()) {
+			bool narrow = plan.starts.size() * 3 <= line.size();
+			if(contains(plan.starts, p)) {
+				pos.weight *= is_spearhead(state, f) ? 8.0f : (narrow ? 4.0f : 2.5f);
+			} else if(narrow) {
+				bool beside = false;
+				for_each_land_neighbor(state, p, [&](dcon::province_id o) { beside = beside || contains(plan.starts, o); });
+				pos.weight *= beside ? 2.0f : 1.0f;
+			}
 		}
 		positions.push_back(pos);
 	}
@@ -549,6 +613,8 @@ void update_all(sys::state& state) {
 	std::unique_lock lock{ state.ugly_ui_game_interaction_hack, std::try_to_lock };
 	if(!lock.owns_lock())
 		return;
+	if(last_seed != state.game_seed || state.current_date < last_update)
+		order_book.clear(); // another game was loaded
 	last_update = state.current_date;
 	last_seed = state.game_seed;
 
@@ -709,15 +775,56 @@ bool is_enemy_province(sys::state& state, dcon::province_id p) {
 	return c && military::are_at_war(state, c, state.local_player_nation);
 }
 
-void toggle_offensive_target(sys::state& state, dcon::battle_front_id f, dcon::province_id p) {
-	if(!f || !is_land(state, p))
-		return;
+bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces, bool spearhead) {
+	if(!f || !state.world.battle_front_is_valid(f))
+		return false;
+	std::vector<dcon::province_id> usable;
+	for(auto p : provinces) {
+		if(is_land(state, p) && !contains(usable, p) && is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(p)))
+			usable.push_back(p);
+	}
+	if(usable.empty())
+		return false;
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
 	auto targets = state.world.battle_front_get_offensive_targets(f);
-	if(targets.contains(p))
-		targets.remove_unique(p);
-	else if(is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(p)))
-		targets.push_back(p);
+	targets.clear();
+	if(spearhead) {
+		targets.push_back(usable.back()); // an arrow ends where the mouse was released
+	} else {
+		for(auto p : usable)
+			targets.push_back(p);
+	}
+	state.world.battle_front_set_stance(f, uint8_t((state.world.battle_front_get_stance(f) & stance_mask) | (spearhead ? spearhead_bit : 0)));
+	return true;
+}
+
+bool set_fallback(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces) {
+	if(!f || !state.world.battle_front_is_valid(f))
+		return false;
+	std::vector<dcon::province_id> usable;
+	for(auto p : provinces) {
+		if(is_land(state, p) && !contains(usable, p) && is_friendly(state, state.world.battle_front_get_owner(f), p))
+			usable.push_back(p);
+	}
+	if(usable.empty())
+		return false;
+	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	auto fallback = state.world.battle_front_get_fallback_line(f);
+	fallback.clear();
+	for(auto p : usable)
+		fallback.push_back(p);
+	return true;
+}
+
+void clear_plans(sys::state& state, dcon::battle_front_id f) {
+	if(!f || !state.world.battle_front_is_valid(f))
+		return;
+	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	state.world.battle_front_get_offensive_targets(f).clear();
+	state.world.battle_front_get_fallback_line(f).clear();
+	state.world.battle_front_set_executing(f, false);
+	state.world.battle_front_set_falling_back(f, false);
+	state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) & stance_mask));
 }
 
 void toggle_fallback_province(sys::state& state, dcon::battle_front_id f, dcon::province_id p) {
@@ -731,10 +838,52 @@ void toggle_fallback_province(sys::state& state, dcon::battle_front_id f, dcon::
 		line.push_back(p);
 }
 
+stance get_stance(sys::state const& state, dcon::battle_front_id f) {
+	return stance(state.world.battle_front_get_stance(f) & stance_mask);
+}
+bool is_spearhead(sys::state const& state, dcon::battle_front_id f) {
+	return (state.world.battle_front_get_stance(f) & spearhead_bit) != 0;
+}
+void set_stance(sys::state& state, dcon::battle_front_id f, stance s) {
+	if(f)
+		state.world.battle_front_set_stance(f, uint8_t((state.world.battle_front_get_stance(f) & ~stance_mask) | uint8_t(s)));
+}
 void cycle_stance(sys::state& state, dcon::battle_front_id f) {
 	if(f)
-		state.world.battle_front_set_stance(f, uint8_t((state.world.battle_front_get_stance(f) + 1) % uint8_t(stance::count)));
+		set_stance(state, f, stance((uint8_t(get_stance(state, f)) + 1) % uint8_t(stance::count)));
 }
+
+bool is_ours(sys::state const& state, dcon::battle_front_id f) {
+	return f && state.world.battle_front_is_valid(f) && state.world.battle_front_get_owner(f) == state.local_player_nation;
+}
+std::vector<dcon::battle_front_id> list_fronts(sys::state& state) {
+	std::vector<dcon::battle_front_id> result;
+	state.world.for_each_battle_front([&](dcon::battle_front_id f) {
+		if(is_ours(state, f))
+			result.push_back(f);
+	});
+	return result;
+}
+std::vector<dcon::army_id> list_armies(sys::state& state, dcon::battle_front_id f) {
+	std::vector<dcon::army_id> result;
+	if(is_ours(state, f)) {
+		for(auto m : state.world.battle_front_get_battle_front_membership(f))
+			result.push_back(m.get_army());
+	}
+	return result;
+}
+dcon::battle_front_id front_of(sys::state const& state, dcon::army_id a) {
+	return state.world.army_get_front_from_battle_front_membership(a);
+}
+int32_t color_index(dcon::battle_front_id f) {
+	return f ? f.index() % color_count : 0;
+}
+uint32_t color_rgb(int32_t index) {
+	// far apart from each other and from the map's own greens and browns; the map shader has the same list
+	constexpr uint32_t colors[color_count] = { 0xF2C12E, 0x3FA7F5, 0xF0652F, 0x57D06A, 0xD55CE0, 0x35D6C7, 0xF58FB0, 0xF4F0E4 };
+	return colors[index % color_count];
+}
+
 void toggle_execute(sys::state& state, dcon::battle_front_id f) {
 	if(f) {
 		state.world.battle_front_set_executing(f, !state.world.battle_front_get_executing(f));
@@ -779,26 +928,6 @@ front_summary summarize(sys::state& state, dcon::battle_front_id f) {
 			}
 		});
 	}
-	return result;
-}
-
-std::vector<map_mark> get_map_marks(sys::state& state, dcon::battle_front_id f) {
-	std::vector<map_mark> result;
-	if(!f || !state.world.battle_front_is_valid(f))
-		return result;
-	auto line = compute_front_line(state, f);
-	for(auto p : line) {
-		for_each_land_neighbor(state, p, [&](dcon::province_id o) {
-			if(is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(o)))
-				result.push_back(map_mark{ o, map_role::enemy });
-		});
-	}
-	for(auto p : line)
-		result.push_back(map_mark{ p, map_role::line });
-	for(auto p : state.world.battle_front_get_fallback_line(f))
-		result.push_back(map_mark{ p, map_role::fallback });
-	for(auto p : state.world.battle_front_get_offensive_targets(f))
-		result.push_back(map_mark{ p, map_role::objective });
 	return result;
 }
 

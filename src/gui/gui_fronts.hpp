@@ -3,11 +3,19 @@
 
 namespace ui {
 
-// Front lines panel of the battle planner. Shown whenever no old-style army group is selected.
-class front_control_window : public window_element_base {
+// army cards along the bottom of the map, with the order buttons above them
+class front_bar_window : public window_element_base {
+	static constexpr int32_t card_count = 16;
+	element_base* toolbar = nullptr;
+	element_base* hint = nullptr;
+	element_base* new_card = nullptr;
+	std::vector<element_base*> cards;
+
 public:
 	void on_create(sys::state& state) noexcept override;
+	void on_update(sys::state& state) noexcept override;
 	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept override;
+	bool wanted(sys::state& state) noexcept;
 };
 
 }

@@ -614,6 +614,11 @@ void display_data::create_meshes() {
 	create_unit_arrow_vbo(vbo_array[vo_objective_unit_arrow], objective_unit_arrow_vertices);
 	glBindVertexArray(vao_array[vo_other_objective_unit_arrow]);
 	create_unit_arrow_vbo(vbo_array[vo_other_objective_unit_arrow], other_objective_unit_arrow_vertices);
+	if(front_lines_changed) {
+		glBindVertexArray(vao_array[vo_front_line]);
+		create_unit_arrow_vbo(vbo_array[vo_front_line], front_line_vertices);
+		front_lines_changed = false;
+	}
 	glBindVertexArray(vao_array[vo_text_line]);
 	create_text_line_vbo(vbo_array[vo_text_line]);
 	glBindVertexArray(vao_array[vo_bold_text_line]);
@@ -719,6 +724,9 @@ void display_data::load_shaders(simple_fs::directory& root) {
 	shaders[shader_borders] = create_program(*tlineb_vshader, *tlineb_fshader);
 	shaders[shader_borders_provinces] = create_program(*tlineb_vshader, *tlineb_provinces_fshader);
 	shaders[shader_line_unit_arrow] = create_program(*line_unit_arrow_vshader, *line_unit_arrow_fshader);
+	auto front_line_vshader = try_load_shader(root, NATIVE("assets/shaders/glsl/front_line_v.glsl"));
+	auto front_line_fshader = try_load_shader(root, NATIVE("assets/shaders/glsl/front_line_f.glsl"));
+	shaders[shader_front_line] = create_program(*front_line_vshader, *front_line_fshader);
 	shaders[shader_text_line] = create_program(*text_line_vshader, *text_line_fshader);
 	shaders[shader_drag_box] = create_program(*screen_vshader, *white_color_fshader);
 	shaders[shader_map_standing_object] = create_program(*model3d_vshader, *model3d_fshader);
@@ -1916,6 +1924,19 @@ void display_data::render(
 
 			}
 		}
+	}
+
+	if(!front_line_vertices.empty()) {
+		load_shader(shader_front_line);
+		// lines keep their width on the screen, but grow with the map once the camera is close
+		glUniform1f(shader_uniforms[shader_front_line][uniform_border_width], std::max(1.0f / (screen_size.y * std::max(zoom, 0.1f)), 0.00004f) * std::max(1.0f, screen_size.y / 1080.0f));
+		glBindVertexArray(vao_array[vo_front_line]);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo_array[vo_front_line]);
+		auto culling = glIsEnabled(GL_CULL_FACE);
+		glDisable(GL_CULL_FACE);
+		glMultiDrawArrays(GL_TRIANGLE_STRIP, front_line_starts.data(), front_line_counts.data(), (GLsizei)front_line_counts.size());
+		if(culling)
+			glEnable(GL_CULL_FACE);
 	}
 
 	if(zoom > map::zoom_close) { //only render if close enough
@@ -3136,48 +3157,6 @@ void make_army_path(sys::state& state, std::vector<map::curved_line_vertex>& buf
 }
 
 
-
-// path uses the same layout as army paths: the destination comes first, the next step last
-void make_province_path(sys::state& state, std::vector<map::curved_line_vertex>& buffer, dcon::province_id start_location, std::span<const dcon::province_id> path, float size_x, float size_y) {
-	if(auto ps = path.size(); ps > 0) {
-		auto progress = 0.0f;
-		glm::vec2 current_pos = duplicates::get_army_location(state, start_location);
-		glm::vec2 next_pos = put_in_local(duplicates::get_army_location(state, path[ps - 1]), current_pos, size_x);
-		glm::vec2 prev_perpendicular = glm::normalize(next_pos - current_pos);
-
-		auto start_normal = glm::vec2(-prev_perpendicular.y, prev_perpendicular.x);
-		auto norm_pos = current_pos / glm::vec2(size_x, size_y);
-
-		buffer.emplace_back(norm_pos, +start_normal, glm::vec2{ 0,0 }, glm::vec2(0.0f, 0.0f), progress > 0.0f ? 2.0f : 0.0f);
-		buffer.emplace_back(norm_pos, -start_normal, glm::vec2{ 0,0 }, glm::vec2(0.0f, 1.0f), progress > 0.0f ? 2.0f : 0.0f);
-		for(auto i = ps; i-- > 0;) {
-			glm::vec2 next_perpendicular{ 0.0f, 0.0f };
-			next_pos = put_in_local(duplicates::get_army_location(state, path[i]), current_pos, size_x);
-
-			if(i > 0) {
-				glm::vec2 next_next_pos = put_in_local(duplicates::get_army_location(state, path[i - 1]), next_pos, size_x);
-				glm::vec2 a_per = glm::normalize(next_pos - current_pos);
-				glm::vec2 b_per = glm::normalize(next_pos - next_next_pos);
-				glm::vec2 temp = a_per + b_per;
-				if(glm::length(temp) < 0.00001f) {
-					next_perpendicular = -a_per;
-				} else {
-					next_perpendicular = glm::normalize(glm::vec2{ -temp.y, temp.x });
-					if(glm::dot(a_per, -next_perpendicular) < glm::dot(a_per, next_perpendicular)) {
-						next_perpendicular *= -1.0f;
-					}
-				}
-			} else {
-				next_perpendicular = glm::normalize(current_pos - next_pos);
-			}
-
-			add_bezier_to_buffer(buffer, current_pos, next_pos, prev_perpendicular, next_perpendicular, i == ps - 1 ? progress : 0.0f, i == 0, size_x, size_y, default_num_b_segments);
-
-			prev_perpendicular = -1.0f * next_perpendicular;
-			current_pos = duplicates::get_army_location(state, path[i]);
-		}
-	}
-}
 
 template<concepts::supply_route_type route_type>
 void make_supply_route_path(sys::state& state, std::vector<map::curved_line_vertex>& buffer, route_type r, std::span<const dcon::province_id> path, float size_x, float size_y) {

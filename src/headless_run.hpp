@@ -369,11 +369,31 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 	printf("FRONT %d armies assigned to %d fronts, stance %d\n", int(armies.size()), int(all_fronts.size()), stance);
 
 	auto capital = state.world.nation_get_capital(them);
-	if(mode == 1) {
+	if(mode == 1 || mode == 3) { // 1 = ordinary offensive, 3 = spearhead
 		for(auto f : all_fronts) {
-			military::fronts::toggle_offensive_target(state, f, capital);
-			auto path = military::fronts::compute_offensive_path(state, f, military::fronts::compute_front_line(state, f));
-			printf("FRONT objective: capital, %d provinces away\n", int(path.size()) - 1);
+			military::fronts::set_offensive(state, f, { capital }, mode == 3);
+			auto plan = military::fronts::compute_offensive(state, f, military::fronts::compute_front_line(state, f));
+			printf("FRONT objective: capital, route of %d provinces, area of %d\n", int(plan.route.size()), int(plan.area.size()));
+		}
+	} else if(mode == 4) { // a line: every hostile province two steps behind the border
+		for(auto f : all_fronts) {
+			auto line = military::fronts::compute_front_line(state, f);
+			std::vector<dcon::province_id> first, second;
+			auto grow = [&](std::vector<dcon::province_id> const& from, std::vector<dcon::province_id>& to) {
+				for(auto p : from) {
+					for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+						auto o = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
+						if((adj.get_type() & (province::border::impassible_bit | province::border::coastal_bit)) == 0 && o.get_nation_from_province_control() == them
+								&& std::find(first.begin(), first.end(), o.id) == first.end() && std::find(to.begin(), to.end(), o.id) == to.end())
+							to.push_back(o);
+					}
+				}
+			};
+			grow(line, first);
+			grow(first, second);
+			military::fronts::set_offensive(state, f, second, false);
+			auto plan = military::fronts::compute_offensive(state, f, line);
+			printf("FRONT offensive line: %d provinces, area of %d\n", int(second.size()), int(plan.area.size()));
 		}
 	} else if(mode == 2) {
 		for(auto f : all_fronts) {

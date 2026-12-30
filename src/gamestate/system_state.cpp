@@ -190,7 +190,9 @@ void state::on_lbutton_down(int32_t x, int32_t y, key_modifiers mod) {
 	
 }
 
-void state::on_rbutton_up(int32_t x, int32_t y, key_modifiers mod) { }
+void state::on_rbutton_up(int32_t x, int32_t y, key_modifiers mod) {
+	game_scene::on_rbutton_up(*this, x, y, mod);
+}
 void state::on_mbutton_up(int32_t x, int32_t y, key_modifiers mod) {
 	map_state.on_mbuttom_up(x, y, mod);
 }
@@ -199,6 +201,7 @@ void state::on_lbutton_up(int32_t x, int32_t y, key_modifiers mod) {
 }
 void state::on_mouse_move(int32_t x, int32_t y, key_modifiers mod) {
 	map_state.on_mouse_move(x, y, x_size, y_size, mod);
+	game_scene::front_order_mouse_move(*this, x, y);
 	if(map_state.is_dragging) {
 		if(ui_state.mouse_sensitive_target) {
 			ui_state.mouse_sensitive_target->set_visible(*this, false);

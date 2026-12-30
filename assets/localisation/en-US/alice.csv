@@ -2222,38 +2222,35 @@ show_assigned_leaders_tt;Show already-assigned leaders in the leader listbox
 alice_preview_btn_text;PREVIEW
 alice_preview_btn_tooltip;Start the game without any changes being made to the save (no AI activated and no other changes to the gamestate) without the ability to un-pause
 alice_preview_btn_no_mp_tooltip;Preview game is only allowed in single-player
-alice_front_new;New front line
-alice_front_new_tt;In a war you do not need this button: just click an enemy province. Use it to prepare a front against a neighbor you are not fighting yet: click this, then the neighbor or your own border.
-alice_front_delete;Delete front line
-alice_front_delete_tt;Removes the front line. Its armies stay where they are.
-alice_front_add;Add nearby armies
-alice_front_add_tt;Puts every free army within reach under this front line. To choose for yourself, click an army on the map to add or remove it, or drag a box over several.
-alice_front_remove;Release all armies
-alice_front_remove_tt;Takes all armies off this front line so that you can command them yourself. To release just one, click it on the map.
-alice_front_offensive;Draw offensive
-alice_front_offensive_tt;You do not need this button: with a front selected, just click enemy provinces to set or remove objectives. The front attacks along the arrow to each in turn. With no objectives it attacks along the whole line.
-alice_front_fallback;Draw fallback line
-alice_front_fallback_tt;Click your own provinces to add them to or remove them from the fallback line.
-alice_front_stance_tt;Click to change the stance.\nHold: never attack.\nCautious: attack at 2 to 1 or better, after planning is complete.\nBalanced: attack at 1.3 to 1.\nAggressive: attack even when slightly outnumbered, leaving no guard behind.
-alice_front_stance_hold;Stance: Hold
-alice_front_stance_cautious;Stance: Cautious
-alice_front_stance_balanced;Stance: Balanced
-alice_front_stance_aggressive;Stance: Aggressive
-alice_front_execute;Execute plan
-alice_front_halt;Halt offensive
-alice_front_execute_tt;Starts or stops attacking. Armies that wait next to the enemy build up planning, which adds to their combat dice until the battle uses it up.
-alice_front_fall_back;Fall back
-alice_front_return;Return to the front
-alice_front_fall_back_tt;Withdraws every army of this front to the fallback line, or sends them back.
+alice_front_new;New front (Z)
+alice_front_new_tt;Front line (Z). Click or drag over the enemy border. Units you have selected go to the front; if a front is selected, it moves there with its armies; otherwise every free army nearby joins. You can also prepare a front against a neighbor in peacetime.
+alice_front_offensive_tt;Offensive line (X). Drag across enemy land to draw the line you want to reach. The whole front advances on it and stops there.
+alice_front_spearhead_tt;Spearhead (C). Click or drag to one enemy province. The front masses at one spot and drives straight for it, leaving the flanks alone.
+alice_front_fallback_tt;Fallback line (V). Drag across your own land to draw the line to withdraw to when things go wrong.
+alice_front_execute_tt;Starts or stops the attack. Armies that wait next to the enemy build up planning, which adds to their combat dice until the battle uses it up. Without an offensive line the front attacks wherever it has the advantage.
+alice_front_fall_back_tt;Withdraws the front to its fallback line. Click again to send it back to the border.
+alice_front_stance_tt;How much risk the front takes. Hold: never attacks. Careful: only with full planning and twice the strength. Balanced: with a clear advantage. Rush: at even odds and below. Click to change.
+alice_front_add_tt;Adds every free army within reach to this front.
+alice_front_remove_tt;Takes the selected units off this front, so that you can command them yourself. Click a unit on the map first to release only that one.
+alice_front_delete_tt;Erases the drawn plans. If there are none, removes the front and frees its armies.
+alice_front_card_tt;Click: select this front and its armies. Right click on the map then orders all of them by hand; they return to the plan a few days after they arrive. Ctrl and click: add the selected units to this front.
+alice_front_card_add_tt;Adds the selected units to this front.
+alice_front_stance_hold;Hold
+alice_front_stance_cautious;Careful
+alice_front_stance_balanced;Balanced
+alice_front_stance_aggressive;Rush
+alice_front_status_holding;$x$ armies, $y$
+alice_front_status_attacking;$x$ attack, $y$
+alice_front_status_falling_back;$x$ withdraw
+alice_front_status_empty;no armies
+alice_front_status_no_border;no border
 alice_front_info_strength;Regiments: $x$ ours, $y$ enemy in sight
 alice_front_info_battles;Armies in battle: $x$
 alice_front_info_planning;Planning: $x$
 alice_front_info_no_border;There is no land border with this enemy at the moment
-alice_front_status_holding;Holding - $x$ armies - planning $y$
-alice_front_status_attacking;Attacking - $x$ armies - planning $y$
-alice_front_status_falling_back;Falling back - $x$ armies
-alice_front_hint_1;Click an enemy province: new front
-alice_front_hint_2;Click it again: attack objective
-alice_front_hint_3;Click or box your armies: add them
-alice_front_hint_4;Then press Execute plan. Z closes this.
+alice_front_hint_front;Click or drag over the enemy border to place the front line. Esc cancels.
+alice_front_hint_offensive;Drag across enemy land to draw the line to advance to. Esc cancels.
+alice_front_hint_spearhead;Click the enemy province to drive for. Esc cancels.
+alice_front_hint_fallback;Drag across your own land to draw the line to withdraw to. Esc cancels.
+alice_front_hint_next;Now draw an offensive line (X) or a spearhead (C), then press the green arrow.
 alice_unit_planning;Planning bonus: +$num$

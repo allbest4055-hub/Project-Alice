@@ -18,10 +18,12 @@ enum class stance : uint8_t {
 	count = 4
 };
 
-enum class map_role : uint8_t { line, enemy, objective, fallback };
-struct map_mark {
-	dcon::province_id province;
-	map_role role;
+// what an offensive is going to take, and from where
+struct offensive_plan {
+	std::vector<dcon::province_id> area;   // hostile provinces between the line and the objectives, objectives included
+	std::vector<dcon::province_id> route;  // the shortest ways through that area
+	std::vector<dcon::province_id> starts; // our provinces the attack sets out from
+	bool empty() const { return area.empty(); }
 };
 
 struct front_summary {
@@ -44,8 +46,13 @@ int32_t gather_nearby(sys::state& state, dcon::battle_front_id f);
 // our armies in the province join the front, or leave it if they are all in it already; false if there are none
 bool toggle_armies_in(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
 bool is_enemy_province(sys::state& state, dcon::province_id p);
-void toggle_offensive_target(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
-void toggle_fallback_province(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
+// drawn orders replace the previous one. Provinces that make no sense for the order are skipped; false if none is left.
+bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces, bool spearhead);
+bool set_fallback(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces);
+void clear_plans(sys::state& state, dcon::battle_front_id f);
+void set_stance(sys::state& state, dcon::battle_front_id f, stance s);
+stance get_stance(sys::state const& state, dcon::battle_front_id f);
+bool is_spearhead(sys::state const& state, dcon::battle_front_id f);
 void cycle_stance(sys::state& state, dcon::battle_front_id f);
 void toggle_execute(sys::state& state, dcon::battle_front_id f);
 void toggle_fall_back(sys::state& state, dcon::battle_front_id f);
@@ -53,10 +60,15 @@ void toggle_fall_back(sys::state& state, dcon::battle_front_id f);
 // queries
 bool is_hostile_for_front(sys::state& state, dcon::battle_front_id f, dcon::nation_id controller);
 std::vector<dcon::province_id> compute_front_line(sys::state& state, dcon::battle_front_id f);
-// provinces from the line (first) to the next objective (last), empty if there is none
-std::vector<dcon::province_id> compute_offensive_path(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& line);
+offensive_plan compute_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& line);
+bool is_ours(sys::state const& state, dcon::battle_front_id f); // valid and commanded by the local player
+std::vector<dcon::battle_front_id> list_fronts(sys::state& state); // of the local player, oldest first
+std::vector<dcon::army_id> list_armies(sys::state& state, dcon::battle_front_id f);
+dcon::battle_front_id front_of(sys::state const& state, dcon::army_id a);
+constexpr int32_t color_count = 8;
+int32_t color_index(dcon::battle_front_id f);
+uint32_t color_rgb(int32_t index); // 0xRRGGBB
 front_summary summarize(sys::state& state, dcon::battle_front_id f);
-std::vector<map_mark> get_map_marks(sys::state& state, dcon::battle_front_id f);
 
 // acts at most once per game day, does nothing if the game thread is busy
 void update_all(sys::state& state);

@@ -39,7 +39,8 @@ enum class army_group_order : uint8_t {
 	none,
 	front_create,
 	front_offensive,
-	front_fallback
+	front_fallback,
+	front_spearhead
 };
 }
 

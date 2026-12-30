@@ -244,6 +244,12 @@ public:
 	std::vector<GLint> unit_arrow_starts;
 	std::vector<GLsizei> unit_arrow_counts;
 	//
+	// front lines and battle plans; type is color + 16 * kind, see front_line_f.glsl
+	std::vector<curved_line_vertex> front_line_vertices;
+	std::vector<GLint> front_line_starts;
+	std::vector<GLsizei> front_line_counts;
+	bool front_lines_changed = false;
+
 	std::vector<curved_line_vertex> attack_unit_arrow_vertices;
 	std::vector<GLint> attack_unit_arrow_starts;
 	std::vector<GLsizei> attack_unit_arrow_counts;
@@ -316,7 +322,8 @@ public:
 	static constexpr uint32_t vo_arbitrary_map_triangles = 18;
 	static constexpr uint32_t vo_state_border = 19;
 	static constexpr uint32_t vo_bold_text_line = 20;
-	static constexpr uint32_t vo_count = 21;
+	static constexpr uint32_t vo_front_line = 21;
+	static constexpr uint32_t vo_count = 22;
 	GLuint vao_national_borders_array[map::national_groups_count] = {0};
 	GLuint vbo_national_borders_array[map::national_groups_count] = { 0 };
 	GLuint vao_array[vo_count] = { 0 };
@@ -379,7 +386,8 @@ public:
 	static constexpr uint32_t shader_map_sprite = 13;
 	static constexpr uint32_t shader_textured_triangle = 14;
 	static constexpr uint32_t shader_map_triangle = 15;
-	static constexpr uint32_t shader_count = 16;
+	static constexpr uint32_t shader_front_line = 16;
+	static constexpr uint32_t shader_count = 17;
 	GLuint shaders[shader_count] = { 0 };
 
 	static constexpr uint32_t uniform_offset = 0;
@@ -494,7 +502,6 @@ template<concepts::supply_route_type route_type>
 void make_supply_route_path(sys::state& state, std::vector<map::curved_line_vertex>& buffer, route_type r, std::span<const dcon::province_id> path, float size_x, float size_y);
 
 void make_army_path(sys::state& state, std::vector<map::curved_line_vertex>& buffer, dcon::army_id selected_army, float size_x, float size_y);
-void make_province_path(sys::state& state, std::vector<map::curved_line_vertex>& buffer, dcon::province_id start, std::span<const dcon::province_id> path, float size_x, float size_y);
 void make_army_direction(sys::state& state, std::vector<map::curved_line_vertex>& buffer, dcon::army_id selected_army, float size_x, float size_y);
 
 glm::vec2 put_in_local(glm::vec2 new_point, glm::vec2 base_point, float size_x);

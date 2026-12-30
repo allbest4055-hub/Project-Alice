@@ -221,6 +221,299 @@ void update_supply_route_arrows(sys::state& state, display_data& map_data) {
 	}
 }
 
+namespace front_drawing {
+
+constexpr float kind_line = 0.0f;
+constexpr float kind_offensive = 16.0f;
+constexpr float kind_arrow = 32.0f;
+constexpr float kind_fallback = 48.0f;
+constexpr float kind_draft = 64.0f;
+
+// All points are in map heights: both axes have the same scale, unlike the 0 to 1 coordinates of the map
+struct canvas {
+	display_data& map_data;
+	float ratio; // map width / map height
+
+	glm::vec2 to_vertex(glm::vec2 p) const { return glm::vec2(p.x / ratio, p.y); }
+	void begin() { map_data.front_line_starts.push_back(GLint(map_data.front_line_vertices.size())); }
+	void end() { map_data.front_line_counts.push_back(GLsizei(map_data.front_line_vertices.size() - map_data.front_line_starts.back())); }
+
+	// the province midpoints may lie on the other side of the date line
+	glm::vec2 near_to(glm::vec2 p, glm::vec2 base) const {
+		if(p.x - base.x > ratio * 0.5f)
+			p.x -= ratio;
+		else if(base.x - p.x > ratio * 0.5f)
+			p.x += ratio;
+		return p;
+	}
+
+	static glm::vec2 direction_at(std::vector<glm::vec2> const& points, size_t i) {
+		auto a = points[i > 0 ? i - 1 : 0];
+		auto b = points[std::min(i + 1, points.size() - 1)];
+		auto d = b - a;
+		return glm::length(d) > 0.0000001f ? glm::normalize(d) : glm::vec2(1.0f, 0.0f);
+	}
+
+	// left and right are distances in pixels from the points, positive to the left of the direction of travel
+	void ribbon(std::vector<glm::vec2> const& points, float left, float right, float type) {
+		if(points.size() < 2)
+			return;
+		begin();
+		float length = 0.0f;
+		for(size_t i = 0; i < points.size(); ++i) {
+			if(i > 0)
+				length += glm::distance(points[i - 1], points[i]);
+			auto d = direction_at(points, i);
+			auto n = glm::vec2(-d.y, d.x);
+			map_data.front_line_vertices.emplace_back(to_vertex(points[i]), n * left, d, glm::vec2(length, 0.0f), type);
+			map_data.front_line_vertices.emplace_back(to_vertex(points[i]), n * right, d, glm::vec2(length, 1.0f), type);
+		}
+		end();
+	}
+
+	// a tapered arrow along the points, its size in map heights
+	void arrow(std::vector<glm::vec2> const& points, float half_width, float type) {
+		if(points.size() < 2)
+			return;
+		float total = 0.0f;
+		for(size_t i = 1; i < points.size(); ++i)
+			total += glm::distance(points[i - 1], points[i]);
+		if(total <= 0.0f)
+			return;
+		float head = std::min(half_width * 3.2f, total * 0.45f);
+		float shaft = total - head;
+		float edge = 0.12f; // how much of the width is outline
+		begin();
+		float length = 0.0f;
+		glm::vec2 neck = points[0];
+		glm::vec2 last_direction = direction_at(points, 0);
+		auto emit = [&](glm::vec2 p, glm::vec2 d, float w) {
+			auto n = glm::vec2(-d.y, d.x) * w;
+			map_data.front_line_vertices.emplace_back(to_vertex(p), n, d, glm::vec2(edge * half_width / std::max(w, half_width * 0.3f), 0.0f), type);
+			map_data.front_line_vertices.emplace_back(to_vertex(p), -n, d, glm::vec2(edge * half_width / std::max(w, half_width * 0.3f), 1.0f), type);
+		};
+		for(size_t i = 0; i < points.size(); ++i) {
+			float step = i > 0 ? glm::distance(points[i - 1], points[i]) : 0.0f;
+			if(length + step >= shaft && step > 0.0f) {
+				neck = glm::mix(points[i - 1], points[i], std::clamp((shaft - length) / step, 0.0f, 1.0f));
+				last_direction = glm::normalize(points[i] - points[i - 1]);
+				break;
+			}
+			length += step;
+			neck = points[i];
+			last_direction = direction_at(points, i);
+			emit(points[i], last_direction, half_width * (0.55f + 0.45f * length / total));
+		}
+		emit(neck, last_direction, half_width);
+		end();
+		begin(); // the head points at the very end of the path
+		auto tip = points.back();
+		auto to_tip = tip - neck;
+		auto d = glm::length(to_tip) > 0.0000001f ? glm::normalize(to_tip) : last_direction;
+		auto n = glm::vec2(-d.y, d.x) * half_width * 2.1f;
+		map_data.front_line_vertices.emplace_back(to_vertex(neck), n, d, glm::vec2(0.07f, 0.0f), type);
+		map_data.front_line_vertices.emplace_back(to_vertex(neck), -n, d, glm::vec2(0.07f, 1.0f), type);
+		map_data.front_line_vertices.emplace_back(to_vertex(tip), glm::vec2(0.0f), d, glm::vec2(0.07f, 0.5f), type);
+		end();
+	}
+
+	glm::vec2 mid_point(sys::state const& state, dcon::province_id p) const {
+		auto m = state.world.province_get_mid_point(p);
+		return glm::vec2(m.x, m.y) / float(map_data.size_y);
+	}
+};
+
+// rounds the corners of a line
+std::vector<glm::vec2> smooth(std::vector<glm::vec2> points) {
+	for(int32_t pass = 0; pass < 3 && points.size() > 2; ++pass) {
+		std::vector<glm::vec2> next{ points.front() };
+		for(size_t i = 0; i + 1 < points.size(); ++i) {
+			next.push_back(glm::mix(points[i], points[i + 1], 0.25f));
+			next.push_back(glm::mix(points[i], points[i + 1], 0.75f));
+		}
+		next.push_back(points.back());
+		points = std::move(next);
+	}
+	return points;
+}
+
+// puts scattered points into the order in which a line would visit them
+std::vector<glm::vec2> chain(std::vector<glm::vec2> points) {
+	if(points.size() < 3)
+		return points;
+	// start at one of the two that are furthest apart
+	size_t start = 0;
+	float widest = -1.0f;
+	for(size_t i = 0; i < points.size(); ++i) {
+		for(size_t j = i + 1; j < points.size(); ++j) {
+			if(auto d = glm::distance(points[i], points[j]); d > widest) {
+				widest = d;
+				start = i;
+			}
+		}
+	}
+	std::vector<glm::vec2> result{ points[start] };
+	points.erase(points.begin() + start);
+	while(!points.empty()) {
+		auto it = std::min_element(points.begin(), points.end(), [&](auto const& a, auto const& b) { return glm::distance(a, result.back()) < glm::distance(b, result.back()); });
+		result.push_back(*it);
+		points.erase(it);
+	}
+	return result;
+}
+
+glm::vec2 center_of(std::vector<glm::vec2> const& points) {
+	glm::vec2 total{ 0.0f };
+	for(auto p : points)
+		total += p;
+	return total / float(std::max(size_t(1), points.size()));
+}
+
+void draw_front(sys::state& state, canvas& c, dcon::battle_front_id f, std::vector<std::vector<int32_t>> const& edges_of) {
+	auto color = float(military::fronts::color_index(f));
+	bool selected = state.selected_front == f;
+	auto line = military::fronts::compute_front_line(state, f);
+	if(line.empty())
+		return;
+
+	// the front itself follows the border, on our side of it
+	for(auto p : line) {
+		for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+			if((adj.get_type() & (province::border::impassible_bit | province::border::coastal_bit)) != 0)
+				continue;
+			auto other = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
+			if(!military::fronts::is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(other)))
+				continue;
+			for(auto e : edges_of[adj.id.index()]) {
+				auto& edge = c.map_data.border_edges[e];
+				if(edge.associated_province != p)
+					continue;
+				std::vector<glm::vec2> points;
+				for(int32_t i = 0; i < edge.count; ++i) {
+					auto v = c.map_data.province_border_vertices[edge.offset + i].position;
+					auto point = glm::vec2(v.x * c.ratio, v.y);
+					if(!points.empty())
+						point = c.near_to(point, points.back());
+					if(points.empty() || glm::distance(points.back(), point) > 0.00001f)
+						points.push_back(point);
+				}
+				if(points.size() < 2)
+					continue;
+				auto inside = c.near_to(c.mid_point(state, p), points[0]);
+				float side = 0.0f;
+				for(size_t i = 1; i < points.size(); ++i) {
+					auto a = points[i - 1] - inside;
+					auto b = points[i] - inside;
+					side += a.x * b.y - a.y * b.x;
+				}
+				float width = selected ? 9.0f : 6.0f;
+				float teeth = selected ? 6.0f : 4.0f;
+				// a positive area means that the province lies to the left of the line
+				c.ribbon(points, side > 0.0f ? -teeth : teeth, side > 0.0f ? width : -width, kind_line + color);
+			}
+		}
+	}
+
+	if(auto fallback = state.world.battle_front_get_fallback_line(f); fallback.size() > 0) {
+		std::vector<glm::vec2> points;
+		for(auto p : fallback)
+			points.push_back(points.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), points[0]));
+		if(points.size() == 1) // a single province still needs to show
+			points = { points[0] - glm::vec2(0.002f, 0.0f), points[0] + glm::vec2(0.002f, 0.0f) };
+		c.ribbon(smooth(chain(points)), 4.0f, -4.0f, kind_fallback + color);
+	}
+
+	auto plan = military::fronts::compute_offensive(state, f, line);
+	if(plan.empty())
+		return;
+	std::vector<glm::vec2> from;
+	for(auto p : plan.starts)
+		from.push_back(from.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), from[0]));
+	std::vector<glm::vec2> to;
+	for(auto p : state.world.battle_front_get_offensive_targets(f)) {
+		if(std::find(plan.area.begin(), plan.area.end(), p) != plan.area.end())
+			to.push_back(c.near_to(c.mid_point(state, p), from[0]));
+	}
+	if(to.empty())
+		return;
+
+	bool spearhead = military::fronts::is_spearhead(state, f);
+	if(to.size() > 1)
+		c.ribbon(smooth(chain(to)), 4.0f, -4.0f, kind_offensive + color);
+
+	std::vector<glm::vec2> path;
+	if(spearhead) { // follow the route
+		path.push_back(from[0]);
+		std::vector<glm::vec2> steps;
+		for(auto p : plan.route)
+			steps.push_back(c.near_to(c.mid_point(state, p), from[0]));
+		std::reverse(steps.begin(), steps.end()); // it was collected from the objective backwards
+		path.insert(path.end(), steps.begin(), steps.end());
+		path = smooth(path);
+	} else {
+		auto a = center_of(from);
+		auto b = center_of(to);
+		auto across = b - a;
+		auto bend = (a + b) * 0.5f + glm::vec2(-across.y, across.x) * 0.12f;
+		for(int32_t i = 0; i <= 16; ++i) {
+			float t = float(i) / 16.0f;
+			path.push_back(glm::mix(glm::mix(a, bend, t), glm::mix(bend, b, t), t));
+		}
+	}
+	float length = 0.0f;
+	for(size_t i = 1; i < path.size(); ++i)
+		length += glm::distance(path[i - 1], path[i]);
+	c.arrow(path, std::clamp(length * (spearhead ? 0.05f : 0.09f), 0.0006f, spearhead ? 0.0022f : 0.0045f), kind_arrow + color);
+}
+
+} // namespace front_drawing
+
+void update_front_lines(sys::state& state, display_data& map_data) {
+	static std::vector<std::vector<int32_t>> edges_of; // by adjacency
+	static std::chrono::steady_clock::time_point last_build{};
+	static dcon::battle_front_id last_selected{};
+	static size_t last_draft = 0;
+	static bool showing = false;
+
+	bool visible = state.current_scene.id == game_scene::scene_id::in_game_basic || state.current_scene.id == game_scene::scene_id::in_game_military;
+	auto fronts = visible && state.local_player_nation ? military::fronts::list_fronts(state) : std::vector<dcon::battle_front_id>{};
+	bool drafting = state.drawing_front_order && !state.front_draft.empty();
+	if(fronts.empty() && !drafting && !showing)
+		return;
+
+	auto now = std::chrono::steady_clock::now();
+	bool changed = last_selected != state.selected_front || last_draft != state.front_draft.size() || !visible;
+	if(!changed && now - last_build < std::chrono::milliseconds(200))
+		return;
+	last_build = now;
+	last_selected = state.selected_front;
+	last_draft = state.front_draft.size();
+
+	map_data.front_line_vertices.clear();
+	map_data.front_line_starts.clear();
+	map_data.front_line_counts.clear();
+	map_data.front_lines_changed = true;
+	if(edges_of.size() != state.world.province_adjacency_size()) {
+		edges_of.assign(state.world.province_adjacency_size(), std::vector<int32_t>{});
+		for(size_t i = 0; i < map_data.border_edges.size(); ++i) {
+			if(auto a = map_data.border_edges[i].adj; a)
+				edges_of[a.index()].push_back(int32_t(i));
+		}
+	}
+
+	front_drawing::canvas c{ map_data, float(map_data.size_x) / float(map_data.size_y) };
+	for(auto f : fronts)
+		front_drawing::draw_front(state, c, f, edges_of);
+	if(drafting) {
+		std::vector<glm::vec2> points;
+		for(auto p : state.front_draft)
+			points.push_back(points.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), points[0]));
+		if(points.size() > 1)
+			c.ribbon(front_drawing::smooth(points), 5.0f, -5.0f, front_drawing::kind_draft + float(military::fronts::color_index(state.selected_front)));
+	}
+	showing = !map_data.front_line_vertices.empty();
+}
+
 void update_unit_arrows(sys::state& state, display_data& map_data) {
 	map_data.unit_arrow_vertices.clear();
 	map_data.unit_arrow_counts.clear();
@@ -249,21 +542,6 @@ void update_unit_arrows(sys::state& state, display_data& map_data) {
 	if (!state.current_scene.renders_units)
 	{
 		return;
-	}
-
-	// planned offensive of the selected front line
-	if(state.current_scene.id == game_scene::scene_id::in_game_military && state.selected_front && state.world.battle_front_is_valid(state.selected_front)) {
-		auto line = military::fronts::compute_front_line(state, state.selected_front);
-		auto path = military::fronts::compute_offensive_path(state, state.selected_front, line);
-		if(path.size() > 1) {
-			auto start = path[0];
-			std::reverse(path.begin(), path.end());
-			path.pop_back();
-			auto old_size = map_data.attack_unit_arrow_vertices.size();
-			map_data.attack_unit_arrow_starts.push_back(GLint(old_size));
-			map::make_province_path(state, map_data.attack_unit_arrow_vertices, start, path, float(map_data.size_x), float(map_data.size_y));
-			map_data.attack_unit_arrow_counts.push_back(GLsizei(map_data.attack_unit_arrow_vertices.size() - old_size));
-		}
 	}
 
 	for(auto selected_army : state.selected_armies) {
@@ -2055,6 +2333,7 @@ void map_state::update(sys::state& state) {
 	flow_map::update(state);
 
 	update_unit_arrows(state, map_data);
+	update_front_lines(state, map_data);
 	
 	// Update railroads, only if railroads are being built and we have 'em enabled
 	if(state.user_settings.railroads_enabled && state.sprawl_update_requested.load(std::memory_order::acquire)) {
