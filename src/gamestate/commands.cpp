@@ -4456,7 +4456,7 @@ void execute_merge_armies(sys::state& state, dcon::nation_id source, dcon::army_
 		auto size_a = float(in_a.end() - in_a.begin());
 		auto size_b = float(in_b.end() - in_b.begin());
 		if(size_a + size_b > 0.0f)
-			state.world.army_set_planning(a, (state.world.army_get_planning(a) * size_a + state.world.army_get_planning(b) * size_b) / (size_a + size_b));
+			state.world.army_set_planning(a, uint8_t((float(state.world.army_get_planning(a)) * size_a + float(state.world.army_get_planning(b)) * size_b) / (size_a + size_b) + 0.5f));
 	}
 
 	auto regs = state.world.army_get_army_membership(b);
