@@ -628,6 +628,10 @@ void select_front(sys::state& state, dcon::battle_front_id f) {
 }
 
 void select_unit_of_front(sys::state& state, dcon::army_id a) {
+	if(picked_from_list && state.selected_armies.size() == 1 && state.selected_armies[0] == a) { // once more: go and see
+		state.map_state.center_map_on_province(state, state.world.army_get_location_from_army_location(a));
+		return;
+	}
 	auto f = military::fronts::front_of(state, a);
 	deselect_units(state);
 	state.selected_marshal = 0;
@@ -636,7 +640,6 @@ void select_unit_of_front(sys::state& state, dcon::army_id a) {
 	known_selection = state.selected_armies;
 	selected_by_card = false;
 	picked_from_list = true;
-	state.map_state.center_map_on_province(state, state.world.army_get_location_from_army_location(a));
 	refresh_fronts(state);
 }
 
