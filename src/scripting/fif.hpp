@@ -21,6 +21,7 @@
 
 #ifdef USE_LLVM
 
+#include "llvm-c/ErrorHandling.h"
 #include "llvm-c/Core.h"
 #include "llvm-c/Types.h"
 #include "llvm-c/LLJIT.h"
@@ -36,6 +37,10 @@
 #include "llvm-c/Target.h"
 #include "llvm-c/TargetMachine.h"
 #include "llvm-c/Transforms/PassBuilder.h"
+
+#ifdef _WIN32
+extern "C" __declspec(dllimport) void __stdcall OutputDebugStringA(char const*);
+#endif
 
 #ifdef _WIN64
 #define NATIVE_CC LLVMCallConv::LLVMWin64CallConv
@@ -875,7 +880,13 @@ inline environment::environment() {
 	llvm_target_cpu = LLVMGetHostCPUName();
 	llvm_target_cpu_features = LLVMGetHostCPUFeatures();
 
+#ifdef _WIN32
+	// Each section of the compiled code gets its own VirtualAlloc, which can be anywhere in the address space:
+	// use absolute 64 bit addresses, so that the distance between sections does not matter
+	llvm_target_machine = LLVMCreateTargetMachine(llvm_target, llvm_target_triple, llvm_target_cpu, llvm_target_cpu_features, LLVMCodeGenOptLevel::LLVMCodeGenLevelAggressive, LLVMRelocMode::LLVMRelocStatic, LLVMCodeModel::LLVMCodeModelLarge);
+#else
 	llvm_target_machine = LLVMCreateTargetMachine(llvm_target, llvm_target_triple, llvm_target_cpu, llvm_target_cpu_features, LLVMCodeGenOptLevel::LLVMCodeGenLevelAggressive, LLVMRelocMode::LLVMRelocDefault, LLVMCodeModel::LLVMCodeModelJITDefault);
+#endif
 
 	LLVMSetTarget(llvm_module, llvm_target_triple);
 	llvm_target_data = LLVMCreateTargetDataLayout(llvm_target_machine);
@@ -5197,6 +5208,22 @@ inline void perform_jit(environment& e) {
 	
 	LLVMDisposeBuilder(e.llvm_builder);
 	e.llvm_builder = nullptr;
+
+#ifdef _WIN32
+	// Without nounwind every function gets unwind tables. Those need all sections in ascending order within 4 GB of each other,
+	// which nothing guarantees, and LLVM ends the program when it is not so ("IMAGE_REL_AMD64_ADDR32NB relocation requires an ordered section layout")
+	{
+		auto kind = LLVMGetEnumAttributeKindForName("nounwind", 8);
+		auto no_unwind = LLVMCreateEnumAttribute(e.llvm_context, kind, 0);
+		for(auto f = LLVMGetFirstFunction(e.llvm_module); f; f = LLVMGetNextFunction(f))
+			LLVMAddAttributeAtIndex(f, LLVMAttributeIndex(LLVMAttributeFunctionIndex), no_unwind);
+	}
+	LLVMInstallFatalErrorHandler([](char const* reason) {
+		OutputDebugStringA("\nSCRIPT COMPILER ERROR: ");
+		OutputDebugStringA(reason);
+		OutputDebugStringA("\n");
+	});
+#endif
 
 	// ORC JIT
 	auto jit_builder = LLVMOrcCreateLLJITBuilder();
