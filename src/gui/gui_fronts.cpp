@@ -367,8 +367,8 @@ class front_new_card : public front_button_base {
 public:
 	std::string_view explanation(sys::state& state) noexcept override { return "alice_front_new_tt"; }
 	void button_action(sys::state& state) noexcept override {
-		// a further front, not a new place for the selected one
-		auto units = military::fronts::is_ours(state, state.selected_front) ? std::vector<dcon::army_id>{} : state.selected_armies;
+		// a further front, not a new place for the selected one; units picked on the map move over to it
+		auto units = game_scene::whole_front_selected(state) ? std::vector<dcon::army_id>{} : state.selected_armies;
 		game_scene::select_front(state, dcon::battle_front_id{});
 		state.selected_armies = units;
 		game_scene::pick_front_tool(state, sys::army_group_order::front_create);
