@@ -8,6 +8,7 @@
 #include <unordered_map>
 
 #include "ai.hpp"
+#include "ai_campaign_values.hpp"
 #include "commands.hpp"
 #include "constants.hpp"
 #include "dcon_generated.hpp"
