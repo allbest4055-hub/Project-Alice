@@ -493,6 +493,40 @@ void update_front(sys::state& state, dcon::battle_front_id f) {
 		}
 	}
 
+	// A spearhead does not wait for sieges: whoever can be spared behind the tip drives on to the next province of the route.
+	if(attacking && is_spearhead(state, f) && !plan.route.empty()) {
+		auto route = plan.route;
+		std::reverse(route.begin(), route.end()); // it was collected from the objective backwards
+		for(size_t i = 0; i + 1 < route.size(); ++i) {
+			std::vector<dcon::army_id> here;
+			for(auto a : armies) {
+				if(state.world.army_get_location_from_army_location(a) == route[i] && !is_moving(state, a))
+					here.push_back(a);
+			}
+			if(here.size() < 2)
+				continue;
+			std::sort(here.begin(), here.end(), [&](dcon::army_id a, dcon::army_id b) { return average_org(state, a) > average_org(state, b); });
+			float strength = 0.0f;
+			std::vector<dcon::army_id> onward;
+			for(size_t j = 0; j + 1 < here.size(); ++j) { // the most tired one stays for the siege
+				if(average_org(state, here[j]) < minimum_org_to_attack || average_strength(state, here[j]) < minimum_strength_to_attack)
+					break;
+				onward.push_back(here[j]);
+				strength += attack_value(state, here[j]);
+			}
+			auto next = route[i + 1];
+			if(onward.empty() || strength < hostile_value_in(state, owner, next) * odds_required(front_stance))
+				continue;
+			for(auto a : onward) {
+				if(order_move(state, owner, a, next))
+					armies.erase(std::remove(armies.begin(), armies.end(), a), armies.end());
+			}
+			auto entry = std::find_if(committed.begin(), committed.end(), [&](auto const& c) { return c.first == next; });
+			if(entry == committed.end())
+				committed.emplace_back(next, strength);
+		}
+	}
+
 	if(attacking) {
 		auto required = odds_required(front_stance);
 		for(auto p : line) {
@@ -548,7 +582,9 @@ void update_front(sys::state& state, dcon::battle_front_id f) {
 				size_t may_send = leave_guard && ready.size() > 0 ? ready.size() - 1 : ready.size();
 				float sent = already;
 				std::vector<dcon::army_id> assault;
-				for(size_t i = 0; i < may_send && (sent <= needed * 1.25f || assault.empty()); ++i) {
+				// a spearhead needs a second army to drive on while the first one takes the province
+				size_t at_least = is_spearhead(state, f) && contains(plan.route, c.province) ? 2 : 1;
+				for(size_t i = 0; i < may_send && (sent <= needed * 1.25f || assault.size() < at_least); ++i) {
 					assault.push_back(ready[i]);
 					sent += attack_value(state, ready[i]);
 				}
