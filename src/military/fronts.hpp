@@ -138,6 +138,8 @@ front_summary summarize(sys::state& state, dcon::battle_front_id f);
 
 // acts at most once per game day, does nothing if the game thread is busy
 void update_all(sys::state& state);
+// For the game thread, between two days: at full speed it would leave the planner, which runs with the interface, no moment to give its orders.
+void wait_for_planning(sys::state& state);
 void update_front(sys::state& state, dcon::battle_front_id f);
 
 // game rule, runs in the daily tick for every army of every nation

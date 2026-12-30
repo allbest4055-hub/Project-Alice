@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <mutex>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 
@@ -1822,6 +1823,23 @@ void update_front(sys::state& state, dcon::battle_front_id f) {
 	man_positions(state, owner, on_the_line, positions);
 }
 
+static std::atomic<int32_t> last_day_planned{ -1 };
+
+void wait_for_planning(sys::state& state) {
+	static int32_t given_up_on = -2; // no plans are made while the window is minimized, so do not wait for them every day
+	auto planned = last_day_planned.load(std::memory_order::acquire);
+	auto today = int32_t(state.current_date.value);
+	if(state.world.battle_front_size() == 0 || given_up_on == planned || (planned <= today && today - planned < 2))
+		return;
+	state.game_state_updated.store(true, std::memory_order::release);
+	for(int32_t i = 0; i < 1000; ++i) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		if(last_day_planned.load(std::memory_order::acquire) != planned || state.quit_signaled.load(std::memory_order::acquire))
+			return;
+	}
+	given_up_on = planned;
+}
+
 void update_all(sys::state& state) {
 	static sys::date last_update;
 	static uint32_t last_seed = 0;
@@ -1840,6 +1858,7 @@ void update_all(sys::state& state) {
 	navies_in_use.clear();
 	last_update = state.current_date;
 	last_seed = state.game_seed;
+	last_day_planned.store(int32_t(state.current_date.value), std::memory_order::release);
 
 	std::vector<dcon::battle_front_id> mine;
 	std::vector<dcon::battle_front_id> foreign;

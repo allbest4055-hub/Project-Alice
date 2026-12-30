@@ -5744,8 +5744,11 @@ void state::game_loop() {
 					if(network_mode == sys::network_mode_type::host) {
 						command::advance_tick(*this, local_player_nation);
 					} else {
-						std::lock_guard l{ ugly_ui_game_interaction_hack };
-						single_game_tick();
+						{
+							std::lock_guard l{ ugly_ui_game_interaction_hack };
+							single_game_tick();
+						}
+						military::fronts::wait_for_planning(*this);
 					}
 				} else {
 					std::this_thread::sleep_for(std::chrono::milliseconds(1));

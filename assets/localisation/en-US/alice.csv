@@ -2273,6 +2273,7 @@ alice_front_stance_hold;Hold
 alice_front_stance_cautious;Careful
 alice_front_stance_balanced;Balanced
 alice_front_stance_aggressive;Rush
+alice_front_status_recruits;Armies: $x$, +$num$
 alice_front_status_holding;Armies: $x$, $y$
 alice_front_status_attacking;$x$ attack, $y$
 alice_front_status_falling_back;$x$ withdraw

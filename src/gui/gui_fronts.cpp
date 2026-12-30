@@ -132,10 +132,12 @@ std::string front_status(sys::state& state, dcon::battle_front_id f) {
 	text::substitution_map sub{};
 	text::add_to_substitution_map(sub, text::variable_type::x, int64_t(s.armies));
 	text::add_to_substitution_map(sub, text::variable_type::y, text::fp_percentage{ s.average_planning });
-	auto status = text::resolve_string_substitution(state, key, sub);
-	if(auto coming = military::fronts::recruits_for(state, f).total(); coming > 0)
-		status += " +" + std::to_string(coming);
-	return status;
+	if(auto coming = military::fronts::recruits_for(state, f).total(); coming > 0) { // no room for the preparations as well: the tooltip has them
+		if(key == std::string_view("alice_front_status_holding"))
+			key = "alice_front_status_recruits";
+		text::add_to_substitution_map(sub, text::variable_type::num, int64_t(coming));
+	}
+	return text::resolve_string_substitution(state, key, sub);
 }
 
 // explains itself in a tooltip
