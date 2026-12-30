@@ -11,6 +11,9 @@ jobs:
   package:
     runs-on: windows-latest
     timeout-minutes: 180
+    env:
+      # upstream has a helper that only debug builds use, and warnings are errors here
+      CL: /wd4505
     steps:
       - uses: actions/checkout@v4
 
