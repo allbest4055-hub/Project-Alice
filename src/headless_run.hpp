@@ -278,6 +278,83 @@ inline int run_fire_all(sys::state& state, std::string const& tag, std::string c
 	return count > 0 ? 0 : 1;
 }
 
+// -headless -invasion-test ATTACKER DEFENDER DAYS [NATIVE PORT 0/1]: lands on the defender's coast and prints how it goes. Exits with 1 if nobody got ashore.
+inline int run_invasion_test(sys::state& state, std::string const& attacker, std::string const& defender, int days, int capital_beach) {
+	dcon::nation_id us, them;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(state.world.nation_get_owned_province_count(n) == 0)
+			return;
+		if(tag_of(state, n) == attacker) us = n;
+		if(tag_of(state, n) == defender) them = n;
+	});
+	if(!us || !them) {
+		printf("INVASION nation not found\n");
+		return 1;
+	}
+	state.local_player_nation = us;
+	state.world.nation_set_is_player_controlled(us, true);
+	state.world.force_create_player_nation(us, state.local_player_id);
+	state.user_settings.autosaves = sys::autosave_frequency::none;
+	state.single_game_tick();
+	dcon::cb_type_id cb;
+	state.world.for_each_cb_type([&](dcon::cb_type_id t) {
+		if(!cb && (state.world.cb_type_get_type_bits(t) & military::cb_flag::po_annex) != 0)
+			cb = t;
+	});
+	military::create_war(state, us, them, cb, dcon::state_definition_id{}, dcon::national_identity_id{}, dcon::nation_id{});
+
+	auto capital = state.world.nation_get_capital(them);
+	dcon::province_id beach;
+	float nearest = 1000000.0f;
+	for(auto pc : state.world.nation_get_province_control(them)) {
+		auto p = pc.get_province().id;
+		auto d = p == capital ? 0.0f : province::direct_distance_km(state, p, capital);
+		if(state.world.province_get_is_coast(p) && d < nearest) {
+			nearest = d;
+			beach = p;
+		}
+	}
+	auto name = [&](dcon::province_id p) { return p ? text::produce_simple_string(state, state.world.province_get_name(p)) : std::string("nowhere"); };
+	auto f = military::fronts::create_invasion(state, { beach }, {});
+	if(!f) {
+		printf("INVASION could not be ordered against %s\n", name(beach).c_str());
+		return 1;
+	}
+	auto s = military::fronts::get_invasion_state(state, f);
+	printf("INVASION of %s from %s: %d armies, transports %d, largest army needs %d, route of %d provinces\n", name(beach).c_str(), name(state.world.battle_front_get_anchor(f)).c_str(),
+		s.armies, s.transports, s.transports_needed, int(military::fronts::invasion_route(state, f).size()));
+	static constexpr char const* phases[] = { "gathering", "no ships", "ready", "boarding", "at sea", "landing", "called off" };
+	bool ashore = false;
+	int last_phase = -1;
+	for(int d = 0; d < days; ++d) {
+		if(d == 30)
+			military::fronts::toggle_execute(state, f);
+		if(state.world.battle_front_is_valid(f) && military::fronts::is_invasion(state, f)) {
+			s = military::fronts::get_invasion_state(state, f);
+			if(int(s.phase) != last_phase) {
+				printf("DAY %d: %s, %d of %d in place%s\n", d, phases[int(s.phase)], s.in_place, s.armies, state.world.battle_front_get_executing(f) ? ", go" : "");
+				last_phase = int(s.phase);
+			}
+			ashore = ashore || s.phase == military::fronts::invasion_phase::landing;
+		} else if(last_phase != 99) {
+			printf("DAY %d: the invasion order is complete\n", d);
+			last_phase = 99;
+		}
+		military::fronts::update_all(state);
+		command::execute_pending_commands(state);
+		state.single_game_tick();
+	}
+	for(auto o : military::fronts::list_fronts(state)) {
+		auto sum = military::fronts::summarize(state, o);
+		printf("INVASION at the end: %s front with %d armies, line of %d provinces\n", military::fronts::is_invasion(state, o) ? "invasion" : "land", sum.armies, sum.line_length);
+	}
+	int32_t taken = 0;
+	for(auto po : state.world.nation_get_province_ownership(them))
+		taken += po.get_province().get_nation_from_province_control() == us ? 1 : 0;
+	printf("INVASION RESULT ashore=%d beach_ours=%d provinces_taken=%d at_war=%d\n", int(ashore), int(state.world.province_get_nation_from_province_control(beach) == us), taken, int(military::are_at_war(state, us, them)));
+	return ashore ? 0 : 1;
+}
+
 // -headless -front-test ATTACKER DEFENDER DAYS [STANCE 0-3, 9 = leave it to the ai for comparison] [MODE 1 = drive on the capital, 2 = fall back on day 90]: gives ATTACKER to the front line system (nobody else commands it), starts a
 // war, puts every army on a front and prints the state of the front every 10 days. Exits with 1 if the front never did anything.
 inline int run_front_test(sys::state& state, std::string const& attacker, std::string const& defender, int days, int stance, int mode) {
@@ -409,6 +486,23 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 			military::fronts::set_fallback(state, f, behind);
 			printf("FRONT fallback line: %d provinces\n", int(state.world.battle_front_get_fallback_line(f).size()));
 		}
+	}
+
+	if(mode == 5) { // a field marshal over the first front
+		auto marshal = military::fronts::appoint_marshal(state, all_fronts[0]);
+		all_fronts = military::fronts::fronts_of_marshal(state, marshal);
+		auto leader = military::fronts::marshal_leader(state, marshal);
+		printf("FRONT marshal %d, %d fronts, leader %s\n", marshal, int(all_fronts.size()), leader ? std::string(state.to_string_view(state.world.leader_get_name(leader))).c_str() : "none");
+		std::vector<dcon::province_id> seen;
+		for(auto f : all_fronts) {
+			auto line = military::fronts::compute_front_line(state, f);
+			int doubled = 0;
+			for(auto p : line)
+				doubled += std::find(seen.begin(), seen.end(), p) != seen.end() ? 1 : 0;
+			seen.insert(seen.end(), line.begin(), line.end());
+			printf("FRONT   front %d: %d armies, %d provinces, %d shared with others\n", f.index(), int(military::fronts::list_armies(state, f).size()), int(line.size()), doubled);
+		}
+		military::fronts::set_marshal_offensive(state, marshal, { capital }, false);
 	}
 
 	int32_t battles_seen = 0;

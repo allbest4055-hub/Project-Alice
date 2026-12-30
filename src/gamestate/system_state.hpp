@@ -919,6 +919,7 @@ struct alignas(64) state {
 	dcon::automated_army_group_id selected_army_group{};
 	army_group_order selected_army_group_order = army_group_order::none;
 	dcon::battle_front_id selected_front{};
+	int32_t selected_marshal = 0; // never together with a front
 	std::vector<dcon::province_id> front_draft; // provinces under the order being drawn with the mouse
 	bool drawing_front_order = false;
 

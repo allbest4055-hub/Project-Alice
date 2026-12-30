@@ -35,6 +35,24 @@ struct front_summary {
 	float enemy_strength = 0.0f;   // visible only, in regiments
 };
 
+// how far a naval invasion has come
+enum class invasion_phase : uint8_t {
+	gathering,  // armies or ships are still on their way to the port
+	no_ships,   // not even all our transports together could lift the smallest waiting army
+	ready,      // everything is in place, waiting for the order to go
+	boarding,
+	at_sea,
+	landing,    // ashore, but the beach is not ours yet
+	called_off  // the target is no longer hostile
+};
+struct invasion_state {
+	invasion_phase phase = invasion_phase::gathering;
+	int32_t armies = 0;
+	int32_t in_place = 0;           // at the port, at sea or ashore
+	int32_t transports = 0;         // of the whole navy
+	int32_t transports_needed = 0;  // for the largest army
+};
+
 // order handling (called from the ui thread)
 dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked);
 void delete_front(sys::state& state, dcon::battle_front_id f);
@@ -48,6 +66,29 @@ bool toggle_armies_in(sys::state& state, dcon::battle_front_id f, dcon::province
 bool is_enemy_province(sys::state& state, dcon::province_id p);
 // drawn orders replace the previous one. Provinces that make no sense for the order are skipped; false if none is left.
 bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces, bool spearhead);
+// Clicked: the coast to land on, optionally preceded by the port of our own to sail from. The armies given take part, or without any,
+// as many free ones near the port as the transports can lift in one trip.
+dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::province_id> const& clicked, std::vector<dcon::army_id> const& armies);
+bool is_invasion(sys::state const& state, dcon::battle_front_id f);
+invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f);
+std::vector<dcon::province_id> invasion_route(sys::state& state, dcon::battle_front_id f); // port, sea provinces, beach
+
+// Field marshals command several fronts against the same enemy: the border is divided between their armies, and orders go to all of them.
+constexpr int32_t max_marshals = 7;
+constexpr int32_t max_armies_per_marshal = 5;
+int32_t marshal_of(sys::state const& state, dcon::battle_front_id f); // 0 = none
+std::vector<int32_t> list_marshals(sys::state& state);
+std::vector<dcon::battle_front_id> fronts_of_marshal(sys::state& state, int32_t marshal);
+dcon::leader_id marshal_leader(sys::state& state, int32_t marshal); // the most prestigious general in the group, if there is one
+bool can_have_marshal(sys::state& state, dcon::battle_front_id f);
+// joins the marshal already facing this enemy, or appoints one over all fronts there; a lone front is divided into several
+int32_t appoint_marshal(sys::state& state, dcon::battle_front_id f);
+void leave_marshal(sys::state& state, dcon::battle_front_id f);
+void dismiss_marshal(sys::state& state, int32_t marshal);
+bool set_marshal_offensive(sys::state& state, int32_t marshal, std::vector<dcon::province_id> const& provinces, bool spearhead);
+bool set_marshal_fallback(sys::state& state, int32_t marshal, std::vector<dcon::province_id> const& provinces);
+int32_t gather_for_marshal(sys::state& state, int32_t marshal);
+
 bool set_fallback(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces);
 void clear_plans(sys::state& state, dcon::battle_front_id f);
 void set_stance(sys::state& state, dcon::battle_front_id f, stance s);

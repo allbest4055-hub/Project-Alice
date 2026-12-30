@@ -10,6 +10,7 @@ class front_bar_window : public window_element_base {
 	element_base* hint = nullptr;
 	element_base* new_card = nullptr;
 	std::vector<element_base*> cards;
+	std::vector<element_base*> marshal_cards;
 
 public:
 	void on_create(sys::state& state) noexcept override;

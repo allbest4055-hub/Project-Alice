@@ -40,7 +40,8 @@ enum class army_group_order : uint8_t {
 	front_create,
 	front_offensive,
 	front_fallback,
-	front_spearhead
+	front_spearhead,
+	front_invasion
 };
 }
 

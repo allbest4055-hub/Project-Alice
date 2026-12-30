@@ -2222,6 +2222,26 @@ show_assigned_leaders_tt;Show already-assigned leaders in the leader listbox
 alice_preview_btn_text;PREVIEW
 alice_preview_btn_tooltip;Start the game without any changes being made to the save (no AI activated and no other changes to the gamestate) without the ability to un-pause
 alice_preview_btn_no_mp_tooltip;Preview game is only allowed in single-player
+alice_front_invasion_tt;Naval invasion (B). Click an enemy coast. The armies gather at the nearest port of yours and transports come by themselves; press the green arrow to embark. To choose the port, drag from it to the enemy coast. Units you have selected take part, otherwise as many free armies as your transports can lift. Put warships in the transport fleet if the enemy has a navy.
+alice_front_hint_invasion;Click the enemy coast to land on, or drag there from the port to use. Esc cancels.
+alice_front_hint_embark;Press the green arrow to embark once everybody is in place.
+alice_invasion_gathering;gathering $x$/$y$
+alice_invasion_no_ships;ships $x$ of $y$
+alice_invasion_ready;ready, $y$ armies
+alice_invasion_boarding;boarding $x$/$y$
+alice_invasion_at_sea;at sea, $y$ armies
+alice_invasion_landing;landing $x$/$y$
+alice_invasion_called_off;called off
+alice_invasion_info_from;Sails from $x$
+alice_invasion_info_ships;Transports in the navy: $x$. The largest army needs $y$.
+alice_invasion_info_steps;Once the beach is taken the armies there become an ordinary front. If not everybody fits, the ships come back for the rest.
+alice_marshal_tt;Field marshal. Puts this front and the others against the same enemy under one command. Each army gets its own part of the border, as long as its share of the regiments, and orders to the marshal go to all of them. A single front with at least four armies is divided first.
+alice_marshal_leave_tt;Takes this front away from its field marshal. With the marshal himself selected, dissolves his command; the fronts stay.
+alice_marshal_card_tt;Click: give orders to all these armies at once. A line drawn for the marshal is shared out between them.
+alice_marshal_execute_tt;Starts or stops the attack of every army under this marshal.
+alice_marshal_info_name;Field marshal: $x$, the most prestigious general among these armies
+alice_marshal_nobody;No general
+alice_marshal_status;$x$ fronts, $y$ armies
 alice_front_new;New front (Z)
 alice_front_new_tt;Front line (Z). Click or drag over the enemy border. Units you have selected go to the front; if a front is selected, it moves there with its armies; otherwise every free army nearby joins. You can also prepare a front against a neighbor in peacetime.
 alice_front_offensive_tt;Offensive line (X). Drag across enemy land to draw the line you want to reach. The whole front advances on it and stops there.

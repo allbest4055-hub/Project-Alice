@@ -2,7 +2,7 @@ spriteTypes = {
 	spriteType = {
 		name = "GFX_alice_front_tools"
 		texturefile = "assets\\front_tools.png"
-		noOfFrames = 19
+		noOfFrames = 23
 	}
 	spriteType = {
 		name = "GFX_alice_front_card"
@@ -17,5 +17,10 @@ spriteTypes = {
 	spriteType = {
 		name = "GFX_alice_front_toolbar"
 		texturefile = "assets\\front_toolbar.png"
+	}
+	spriteType = {
+		name = "GFX_alice_marshal_card"
+		texturefile = "assets\\front_marshal_card.png"
+		noOfFrames = 2
 	}
 }

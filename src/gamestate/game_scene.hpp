@@ -46,6 +46,7 @@ void on_rbutton_up(sys::state& state, int32_t x, int32_t y, sys::key_modifiers m
 void front_order_mouse_move(sys::state& state, int32_t x, int32_t y);
 void pick_front_tool(sys::state& state, sys::army_group_order tool);
 void select_front(sys::state& state, dcon::battle_front_id f);
+void select_marshal(sys::state& state, int32_t marshal);
 bool whole_front_selected(sys::state& state); // through its card, rather than by picking units
 void highlight_front_orders(sys::state& state, std::vector<uint32_t>& data, dcon::province_id selected_province);
 
