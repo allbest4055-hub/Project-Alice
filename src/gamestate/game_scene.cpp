@@ -555,6 +555,10 @@ void select_front(sys::state& state, dcon::battle_front_id f) {
 	refresh_fronts(state);
 }
 
+bool whole_front_selected(sys::state& state) {
+	return selected_by_card && state.selected_front;
+}
+
 void front_order_mouse_move(sys::state& state, int32_t x, int32_t y) {
 	if(!state.drawing_front_order)
 		return;
