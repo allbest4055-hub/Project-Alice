@@ -634,6 +634,81 @@ void remove_army(sys::state& state, dcon::army_id a) {
 		state.world.delete_battle_front_membership(old);
 }
 
+void remove_all_armies(sys::state& state, dcon::battle_front_id f) {
+	if(!f)
+		return;
+	std::vector<dcon::army_id> members;
+	for(auto m : state.world.battle_front_get_battle_front_membership(f))
+		members.push_back(m.get_army());
+	for(auto a : members)
+		remove_army(state, a);
+}
+
+int32_t gather_nearby(sys::state& state, dcon::battle_front_id f) {
+	constexpr float reach_km = 1000.0f;
+	if(!f)
+		return 0;
+	auto owner = state.world.battle_front_get_owner(f);
+	auto line = compute_front_line(state, f);
+	if(line.empty())
+		return 0;
+	std::vector<dcon::army_id> found;
+	for(auto a : state.world.in_army) {
+		if(!a.is_valid() || military::get_effective_unit_commander(state, a) != owner)
+			continue;
+		if(a.get_is_ai_controlled() || a.get_is_rebel_hunter() || a.get_navy_from_army_transport() || a.get_battle_front_membership())
+			continue;
+		auto from = a.get_location_from_army_location();
+		dcon::province_id nearest;
+		float distance = reach_km;
+		for(auto p : line) {
+			auto d = from == p ? 0.0f : province::direct_distance_km(state, from, p);
+			if(d < distance) {
+				distance = d;
+				nearest = p;
+			}
+		}
+		if(!nearest)
+			continue;
+		// armies across the sea or behind a closed border stay where they are
+		if(from != nearest && can_receive_orders(state, a) && command::can_move_army(state, owner, a, nearest, true).empty())
+			continue;
+		found.push_back(a);
+	}
+	for(auto a : found)
+		add_army(state, f, a);
+	return int32_t(found.size());
+}
+
+bool toggle_armies_in(sys::state& state, dcon::battle_front_id f, dcon::province_id p) {
+	if(!f || !is_land(state, p))
+		return false;
+	auto owner = state.world.battle_front_get_owner(f);
+	std::vector<dcon::army_id> here;
+	bool all_in = true;
+	for(auto al : state.world.province_get_army_location(p)) {
+		auto a = al.get_army();
+		if(military::get_effective_unit_commander(state, a) != owner || a.get_navy_from_army_transport())
+			continue;
+		here.push_back(a);
+		all_in = all_in && a.get_battle_front_membership().get_front() == f;
+	}
+	for(auto a : here) {
+		if(all_in)
+			remove_army(state, a);
+		else
+			add_army(state, f, a);
+	}
+	return !here.empty();
+}
+
+bool is_enemy_province(sys::state& state, dcon::province_id p) {
+	if(!is_land(state, p))
+		return false;
+	auto c = state.world.province_get_nation_from_province_control(p);
+	return c && military::are_at_war(state, c, state.local_player_nation);
+}
+
 void toggle_offensive_target(sys::state& state, dcon::battle_front_id f, dcon::province_id p) {
 	if(!f || !is_land(state, p))
 		return;

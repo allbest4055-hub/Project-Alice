@@ -6401,6 +6401,50 @@ guiTypes = {
             scrollbartype = "standardlistbox_slider"
             borderSize = { 0 0 }
         }
+
+        instantTextBoxType = {
+			name = "alice_front_hint_1"
+			position = { x = 22 y = 300 }
+			font = "Arial16_black"
+			text = ""
+			maxWidth = 270
+			maxHeight = 20
+			fixedsize = yes
+			format = left
+		}
+
+        instantTextBoxType = {
+			name = "alice_front_hint_2"
+			position = { x = 22 y = 320 }
+			font = "Arial16_black"
+			text = ""
+			maxWidth = 270
+			maxHeight = 20
+			fixedsize = yes
+			format = left
+		}
+
+        instantTextBoxType = {
+			name = "alice_front_hint_3"
+			position = { x = 22 y = 340 }
+			font = "Arial16_black"
+			text = ""
+			maxWidth = 270
+			maxHeight = 20
+			fixedsize = yes
+			format = left
+		}
+
+        instantTextBoxType = {
+			name = "alice_front_hint_4"
+			position = { x = 22 y = 360 }
+			font = "Arial16_black"
+			text = ""
+			maxWidth = 270
+			maxHeight = 20
+			fixedsize = yes
+			format = left
+		}
 	}
 
     windowType = {

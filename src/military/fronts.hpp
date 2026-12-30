@@ -38,6 +38,12 @@ dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked)
 void delete_front(sys::state& state, dcon::battle_front_id f);
 void add_army(sys::state& state, dcon::battle_front_id f, dcon::army_id a);
 void remove_army(sys::state& state, dcon::army_id a);
+void remove_all_armies(sys::state& state, dcon::battle_front_id f);
+// every free army of ours near the line joins the front; returns how many did
+int32_t gather_nearby(sys::state& state, dcon::battle_front_id f);
+// our armies in the province join the front, or leave it if they are all in it already; false if there are none
+bool toggle_armies_in(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
+bool is_enemy_province(sys::state& state, dcon::province_id p);
 void toggle_offensive_target(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
 void toggle_fallback_province(sys::state& state, dcon::battle_front_id f, dcon::province_id p);
 void cycle_stance(sys::state& state, dcon::battle_front_id f);

@@ -89,22 +89,26 @@ class front_add_armies_button : public front_button_base {
 public:
 	std::string_view explanation() noexcept override { return "alice_front_add_tt"; }
 	void button_action(sys::state& state) noexcept override {
-		for(auto a : state.selected_armies)
-			military::fronts::add_army(state, state.selected_front, a);
+		if(state.selected_armies.empty()) {
+			military::fronts::gather_nearby(state, state.selected_front);
+		} else {
+			for(auto a : state.selected_armies)
+				military::fronts::add_army(state, state.selected_front, a);
+			state.selected_armies.clear();
+		}
 		refresh(state);
 	}
-	void on_update(sys::state& state) noexcept override { disabled = !front_selected(state) || state.selected_armies.empty(); }
+	void on_update(sys::state& state) noexcept override { disabled = !front_selected(state); }
 };
 
 class front_remove_armies_button : public front_button_base {
 public:
 	std::string_view explanation() noexcept override { return "alice_front_remove_tt"; }
 	void button_action(sys::state& state) noexcept override {
-		for(auto a : state.selected_armies)
-			military::fronts::remove_army(state, a);
+		military::fronts::remove_all_armies(state, state.selected_front);
 		refresh(state);
 	}
-	void on_update(sys::state& state) noexcept override { disabled = state.selected_armies.empty(); }
+	void on_update(sys::state& state) noexcept override { disabled = !front_selected(state); }
 };
 
 class front_stance_button : public front_button_base {
@@ -212,6 +216,23 @@ public:
 	}
 };
 
+// how to use it, shown until there is a front
+template<int32_t line>
+class front_hint : public simple_text_element_base {
+public:
+	void on_update(sys::state& state) noexcept override {
+		bool any = false;
+		state.world.for_each_battle_front([&](dcon::battle_front_id f) {
+			any = any || state.world.battle_front_get_owner(f) == state.local_player_nation;
+		});
+		static constexpr std::string_view keys[] = { "alice_front_hint_1", "alice_front_hint_2", "alice_front_hint_3", "alice_front_hint_4" };
+		set_text(state, any ? std::string{} : text::produce_simple_string(state, keys[line]));
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type t) noexcept override {
+		return message_result::unseen; // never in the way of the list
+	}
+};
+
 class fronts_list : public listbox_element_base<front_entry, dcon::battle_front_id> {
 public:
 	std::string_view get_row_element_name() override {
@@ -252,6 +273,14 @@ std::unique_ptr<element_base> front_control_window::make_child(sys::state& state
 		return make_element_by_type<front_execute_button>(state, id);
 	if(name == "alice_front_fall_back_button")
 		return make_element_by_type<front_fall_back_button>(state, id);
+	if(name == "alice_front_hint_1")
+		return make_element_by_type<front_hint<0>>(state, id);
+	if(name == "alice_front_hint_2")
+		return make_element_by_type<front_hint<1>>(state, id);
+	if(name == "alice_front_hint_3")
+		return make_element_by_type<front_hint<2>>(state, id);
+	if(name == "alice_front_hint_4")
+		return make_element_by_type<front_hint<3>>(state, id);
 	if(name == "alice_front_listbox")
 		return make_element_by_type<fronts_list>(state, id);
 	return nullptr;
