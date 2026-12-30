@@ -2242,6 +2242,8 @@ alice_marshal_execute_tt;Starts or stops the attack of every army under this mar
 alice_marshal_info_name;Field marshal: $x$, the most prestigious general among these armies
 alice_marshal_nobody;No general
 alice_marshal_status;$x$ fronts, $y$ armies
+alice_invasion_info_danger;The enemy has the stronger navy. Transports without an escort may be sunk with everybody on board.
+alice_front_hint_embark_danger;The enemy navy is stronger than ours and may sink the transports. The green arrow embarks anyway.
 alice_front_new;New front (Z)
 alice_front_new_tt;Front line (Z). Click or drag over the enemy border. Units you have selected go to the front; if a front is selected, it moves there with its armies; otherwise every free army nearby joins. You can also prepare a front against a neighbor in peacetime.
 alice_front_offensive_tt;Offensive line (X). Drag across enemy land to draw the line you want to reach. The whole front advances on it and stops there.

@@ -372,7 +372,7 @@ public:
 		if(!key.empty())
 			set_text(state, text::produce_simple_string(state, key));
 		else if(only_invasion(state) && !state.world.battle_front_get_executing(state.selected_front))
-			set_text(state, text::produce_simple_string(state, "alice_front_hint_embark"));
+			set_text(state, text::produce_simple_string(state, military::fronts::get_invasion_state(state, state.selected_front).outgunned ? "alice_front_hint_embark_danger" : "alice_front_hint_embark"));
 		else if(front_selected(state) && state.world.battle_front_get_offensive_targets(state.selected_front).size() == 0)
 			set_text(state, text::produce_simple_string(state, "alice_front_hint_next"));
 		else
@@ -420,6 +420,8 @@ public:
 			auto i = military::fronts::get_invasion_state(state, f);
 			text::add_line(state, contents, "alice_invasion_info_from", text::variable_type::x, state.world.province_get_name(state.world.battle_front_get_anchor(f)));
 			text::add_line(state, contents, "alice_invasion_info_ships", text::variable_type::x, int64_t(i.transports), text::variable_type::y, int64_t(i.transports_needed));
+			if(i.outgunned)
+				text::add_line(state, contents, "alice_invasion_info_danger");
 			text::add_line(state, contents, "alice_invasion_info_steps");
 			text::add_line_break_to_layout(state, contents);
 			text::add_line(state, contents, "alice_front_card_tt");

@@ -51,6 +51,7 @@ struct invasion_state {
 	int32_t in_place = 0;           // at the port, at sea or ashore
 	int32_t transports = 0;         // of the whole navy
 	int32_t transports_needed = 0;  // for the largest army
+	bool outgunned = false;         // the enemy has the stronger navy
 };
 
 // order handling (called from the ui thread)

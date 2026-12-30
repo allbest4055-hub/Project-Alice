@@ -533,6 +533,13 @@ offensive_plan compute_offensive(sys::state& state, dcon::battle_front_id f, std
 	return plan;
 }
 
+static int32_t armies_in(sys::state& state, dcon::battle_front_id f) {
+	int32_t count = 0;
+	for([[maybe_unused]] auto m : state.world.battle_front_get_battle_front_membership(f))
+		++count;
+	return count;
+}
+
 // ---------------------------------------------------------------- naval invasions
 
 static dcon::province_id sea_off(sys::state const& state, dcon::province_id coast) {
@@ -618,6 +625,8 @@ invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f) {
 	auto beach = targets.size() > 0 ? targets[0] : dcon::province_id{};
 	for(auto n : transport_navies(state, owner))
 		result.transports += military::transport_capacity(state, n);
+	auto target = state.world.battle_front_get_target(f);
+	result.outgunned = target && ai::estimate_naval_strength(state, target) > ai::estimate_naval_strength(state, owner);
 	int32_t smallest = std::numeric_limits<int32_t>::max();
 	int32_t aboard = 0, ashore = 0, sailing = 0;
 	for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
@@ -728,7 +737,7 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 			return;
 		}
 	}
-	if(!beach && aboard.empty()) { // called off with everybody on dry land
+	if((!beach && aboard.empty()) || (armies_in(state, f) == 0 && go)) { // called off with everybody on dry land, or nobody left
 		state.world.delete_battle_front(f);
 		++plan_revision;
 		return;
@@ -986,8 +995,14 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 				continue;
 			auto from = a.get_location_from_army_location();
 			auto distance = from == port ? 0.0f : province::direct_distance_km(state, from, port);
-			if(distance <= 1500.0f && (from == port || !command::can_move_army(state, owner, a, port, true).empty()))
-				free.emplace_back(distance, a.id);
+			if(distance > 1500.0f)
+				continue;
+			if(from != port) {
+				auto way = command::can_move_army(state, owner, a, port, true);
+				if(way.empty() || std::any_of(way.begin(), way.end(), [&](dcon::province_id p) { return is_enemy_province(state, p); }))
+					continue; // no marching through the enemy to get to the ships
+			}
+			free.emplace_back(distance, a.id);
 		}
 		std::sort(free.begin(), free.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
 		for(auto& [distance, a] : free) {
@@ -1051,12 +1066,6 @@ static std::vector<dcon::battle_front_id> fronts_against_same_enemy(sys::state& 
 			result.push_back(o);
 	}
 	return result;
-}
-static int32_t armies_in(sys::state& state, dcon::battle_front_id f) {
-	int32_t count = 0;
-	for([[maybe_unused]] auto m : state.world.battle_front_get_battle_front_membership(f))
-		++count;
-	return count;
 }
 constexpr int32_t armies_to_divide_a_front = 4;
 
