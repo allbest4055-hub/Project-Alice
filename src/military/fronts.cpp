@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <mutex>
+#include <tuple>
 #include <unordered_map>
 
 #include "ai.hpp"
@@ -664,6 +665,23 @@ invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f) {
 	return result;
 }
 
+// The quickest way may lead through the enemy. Then the army goes by a safe one if there is any, step by step.
+static std::vector<dcon::province_id> safe_way(sys::state& state, dcon::nation_id owner, dcon::army_id a, dcon::province_id to) {
+	auto way = command::can_move_army(state, owner, a, to, true);
+	if(std::any_of(way.begin(), way.end(), [&](dcon::province_id p) { return is_enemy_province(state, p); }))
+		way = province::make_safe_land_path(state, location_of(state, a), to, owner);
+	return way;
+}
+static bool order_safe_move(sys::state& state, dcon::nation_id owner, dcon::army_id a, dcon::province_id to) {
+	if(is_moving(state, a))
+		return true; // on a leg of its way already
+	auto quick = command::can_move_army(state, owner, a, to, true);
+	auto way = safe_way(state, owner, a, to);
+	if(way.empty())
+		return false;
+	return order_move(state, owner, a, way == quick ? to : way.back());
+}
+
 // Looks only at where everybody is today, so it carries on by itself after a battle, a loaded game or a change of plan.
 static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 	auto owner = state.world.battle_front_get_owner(f);
@@ -764,7 +782,7 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 			continue;
 		}
 		if(location_of(state, a) != port) {
-			if(!order_move(state, owner, a, port))
+			if(!order_safe_move(state, owner, a, port))
 				continue; // no way there
 			pending.push_back(int32_t(regiment_count(state, a)));
 		} else if(!is_moving(state, a)) {
@@ -936,6 +954,29 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 		return military::get_effective_unit_commander(state, a) == owner && !state.world.army_get_is_ai_controlled(a) && !state.world.army_get_is_rebel_hunter(a)
 			&& !front_of(state, a) && can_receive_orders(state, a) && is_land(state, location_of(state, a));
 	};
+	// the nearest free armies that can reach the port, as many as fit aboard
+	auto assemble = [&](dcon::province_id at) {
+		int32_t lift = whole_lift;
+		std::vector<std::pair<float, dcon::army_id>> free;
+		for(auto a : state.world.in_army) {
+			if(!a.is_valid() || !is_free(a))
+				continue;
+			auto from = a.get_location_from_army_location();
+			auto distance = from == at ? 0.0f : province::direct_distance_km(state, from, at);
+			if(distance <= 1500.0f && (from == at || !safe_way(state, owner, a, at).empty()))
+				free.emplace_back(distance, a.id);
+		}
+		std::sort(free.begin(), free.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+		std::vector<dcon::army_id> force;
+		for(auto& [distance, a] : free) {
+			auto size = int32_t(regiment_count(state, a));
+			if(size <= lift) {
+				force.push_back(a);
+				lift -= size;
+			}
+		}
+		return force;
+	};
 	if(!port) { // the port with the shortest crossing that the armies can walk to
 		std::unordered_map<uint16_t, float> regiments_in; // by landmass
 		if(!armies.empty()) {
@@ -961,15 +1002,28 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 				ports.emplace_back(province::direct_distance_km(state, p, beach), p);
 		}
 		std::sort(ports.begin(), ports.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
-		float shortest = std::numeric_limits<float>::max();
-		for(size_t i = 0; i < ports.size() && i < 12; ++i) {
-			auto path = province::make_naval_unit_path(state, ports[i].second, off_beach, owner);
+		if(ports.size() > 12)
+			ports.resize(12);
+		std::vector<std::tuple<float, dcon::province_id, float>> choices; // length of the crossing, port, regiments that can get there
+		float best_force = 0.0f;
+		for(auto& [distance, p] : ports) {
+			auto path = province::make_naval_unit_path(state, p, off_beach, owner);
 			if(path.empty())
 				continue;
-			auto length = sea_distance(state, path, ports[i].second);
-			if(length < shortest) {
+			float force = 1.0f;
+			if(armies.empty()) {
+				force = 0.0f;
+				for(auto a : assemble(p))
+					force += regiment_count(state, a);
+			}
+			best_force = std::max(best_force, force);
+			choices.emplace_back(sea_distance(state, path, p), p, force);
+		}
+		float shortest = std::numeric_limits<float>::max();
+		for(auto& [length, p, force] : choices) {
+			if(force >= best_force * 0.5f && length < shortest) {
 				shortest = length;
-				port = ports[i].second;
+				port = p;
 			}
 		}
 	}
@@ -987,33 +1041,7 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 		state.world.battle_front_get_offensive_targets(f).push_back(beach);
 		++plan_revision;
 	}
-	auto force = armies;
-	if(force.empty()) {
-		int32_t lift = whole_lift;
-		std::vector<std::pair<float, dcon::army_id>> free;
-		for(auto a : state.world.in_army) {
-			if(!a.is_valid() || !is_free(a))
-				continue;
-			auto from = a.get_location_from_army_location();
-			auto distance = from == port ? 0.0f : province::direct_distance_km(state, from, port);
-			if(distance > 1500.0f)
-				continue;
-			if(from != port) {
-				auto way = command::can_move_army(state, owner, a, port, true);
-				if(way.empty() || std::any_of(way.begin(), way.end(), [&](dcon::province_id p) { return is_enemy_province(state, p); }))
-					continue; // no marching through the enemy to get to the ships
-			}
-			free.emplace_back(distance, a.id);
-		}
-		std::sort(free.begin(), free.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
-		for(auto& [distance, a] : free) {
-			auto size = int32_t(regiment_count(state, a));
-			if(size <= lift) {
-				force.push_back(a);
-				lift -= size;
-			}
-		}
-	}
+	auto force = armies.empty() ? assemble(port) : armies;
 	for(auto a : force)
 		add_army(state, f, a);
 	return f;
