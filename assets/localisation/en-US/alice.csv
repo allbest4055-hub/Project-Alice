@@ -2227,6 +2227,7 @@ alice_front_hint_invasion;Click the enemy coast to land on, or drag there from t
 alice_front_hint_embark;Press the green arrow to embark once everybody is in place.
 alice_invasion_gathering;gathering $x$/$y$
 alice_invasion_no_ships;ships $x$ of $y$
+alice_invasion_awaiting_ships;ships on the way
 alice_invasion_ready;ready, $y$ armies
 alice_invasion_boarding;boarding $x$/$y$
 alice_invasion_at_sea;at sea, $y$ armies

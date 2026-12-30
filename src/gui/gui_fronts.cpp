@@ -93,6 +93,7 @@ std::string invasion_status(sys::state& state, dcon::battle_front_id f) {
 	int64_t x = s.in_place, y = s.armies;
 	switch(s.phase) {
 	case military::fronts::invasion_phase::no_ships: key = "alice_invasion_no_ships"; x = s.transports; y = s.transports_needed; break;
+	case military::fronts::invasion_phase::awaiting_ships: key = "alice_invasion_awaiting_ships"; break;
 	case military::fronts::invasion_phase::ready: key = "alice_invasion_ready"; break;
 	case military::fronts::invasion_phase::boarding: key = "alice_invasion_boarding"; break;
 	case military::fronts::invasion_phase::at_sea: key = "alice_invasion_at_sea"; break;

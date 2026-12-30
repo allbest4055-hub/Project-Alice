@@ -39,6 +39,7 @@ struct front_summary {
 enum class invasion_phase : uint8_t {
 	gathering,  // armies or ships are still on their way to the port
 	no_ships,   // not even all our transports together could lift the smallest waiting army
+	awaiting_ships, // the armies are there, the transports are not
 	ready,      // everything is in place, waiting for the order to go
 	boarding,
 	at_sea,

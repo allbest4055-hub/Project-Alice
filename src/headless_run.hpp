@@ -323,7 +323,7 @@ inline int run_invasion_test(sys::state& state, std::string const& attacker, std
 	auto s = military::fronts::get_invasion_state(state, f);
 	printf("INVASION of %s from %s: %d armies, transports %d, largest army needs %d, route of %d provinces\n", name(beach).c_str(), name(state.world.battle_front_get_anchor(f)).c_str(),
 		s.armies, s.transports, s.transports_needed, int(military::fronts::invasion_route(state, f).size()));
-	static constexpr char const* phases[] = { "gathering", "no ships", "ready", "boarding", "at sea", "landing", "called off" };
+	static constexpr char const* phases[] = { "gathering", "no ships", "awaiting ships", "ready", "boarding", "at sea", "landing", "called off" };
 	bool ashore = false;
 	int last_phase = -1;
 	for(int d = 0; d < days; ++d) {

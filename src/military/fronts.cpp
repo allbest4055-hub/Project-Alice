@@ -625,8 +625,12 @@ invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f) {
 	auto port = state.world.battle_front_get_anchor(f);
 	auto targets = state.world.battle_front_get_offensive_targets(f);
 	auto beach = targets.size() > 0 ? targets[0] : dcon::province_id{};
-	for(auto n : transport_navies(state, owner))
+	int32_t room_at_port = 0;
+	for(auto n : transport_navies(state, owner)) {
 		result.transports += military::transport_capacity(state, n);
+		if(location_of(state, n) == port)
+			room_at_port += military::free_transport_capacity(state, n);
+	}
 	auto target = state.world.battle_front_get_target(f);
 	result.outgunned = target && ai::estimate_naval_strength(state, target) > ai::estimate_naval_strength(state, owner);
 	int32_t smallest = std::numeric_limits<int32_t>::max();
@@ -661,7 +665,8 @@ invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f) {
 	else if(result.armies > 0 && smallest > result.transports)
 		result.phase = invasion_phase::no_ships;
 	else if(result.armies > 0 && result.in_place == result.armies)
-		result.phase = state.world.battle_front_get_executing(f) ? invasion_phase::boarding : invasion_phase::ready;
+		result.phase = room_at_port < smallest ? invasion_phase::awaiting_ships
+			: (state.world.battle_front_get_executing(f) ? invasion_phase::boarding : invasion_phase::ready);
 	return result;
 }
 
