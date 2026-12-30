@@ -54,6 +54,7 @@ void set_stance(sys::state& state, dcon::battle_front_id f, stance s);
 stance get_stance(sys::state const& state, dcon::battle_front_id f);
 bool is_spearhead(sys::state const& state, dcon::battle_front_id f);
 void cycle_stance(sys::state& state, dcon::battle_front_id f);
+bool can_execute(sys::state& state, dcon::battle_front_id f); // only in a war against the front's target
 void toggle_execute(sys::state& state, dcon::battle_front_id f);
 void toggle_fall_back(sys::state& state, dcon::battle_front_id f);
 

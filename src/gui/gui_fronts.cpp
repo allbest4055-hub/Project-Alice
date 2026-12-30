@@ -118,7 +118,7 @@ public:
 		refresh(state);
 	}
 	void on_update(sys::state& state) noexcept override {
-		disabled = !front_selected(state);
+		disabled = !front_selected(state) || !military::fronts::can_execute(state, state.selected_front);
 		frame = !disabled && state.world.battle_front_get_executing(state.selected_front) ? icon_halt : icon_execute;
 	}
 };
@@ -340,9 +340,13 @@ public:
 		auto f = static_cast<front_card*>(parent)->front;
 		if(!military::fronts::is_ours(state, f))
 			return;
+		disabled = false;
 		if(has_recruits_for(state, f) && !military::fronts::is_ours(state, state.selected_front))
 			frame = 2;
-		else
+		else if(!military::fronts::can_execute(state, f)) {
+			disabled = true;
+			frame = 0;
+		} else
 			frame = state.world.battle_front_get_executing(f) ? 1 : 0;
 	}
 };

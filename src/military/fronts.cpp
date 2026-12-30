@@ -433,6 +433,8 @@ offensive_plan compute_offensive(sys::state& state, dcon::battle_front_id f, std
 void update_front(sys::state& state, dcon::battle_front_id f) {
 	clean_up(state, f);
 	auto owner = state.world.battle_front_get_owner(f);
+	if(state.world.battle_front_get_executing(f) && !military::are_at_war(state, owner, state.world.battle_front_get_target(f)))
+		state.world.battle_front_set_executing(f, false); // the attack ends with the war
 	auto front_stance = get_stance(state, f);
 
 	std::vector<dcon::army_id> armies; // those that can take orders right now
@@ -909,8 +911,11 @@ uint32_t color_rgb(int32_t index) {
 	return colors[index % color_count];
 }
 
+bool can_execute(sys::state& state, dcon::battle_front_id f) {
+	return is_ours(state, f) && military::are_at_war(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f));
+}
 void toggle_execute(sys::state& state, dcon::battle_front_id f) {
-	if(f) {
+	if(can_execute(state, f)) {
 		state.world.battle_front_set_executing(f, !state.world.battle_front_get_executing(f));
 		state.world.battle_front_set_falling_back(f, false);
 	}
