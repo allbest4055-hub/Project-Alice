@@ -909,18 +909,35 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 	auto target = state.world.province_get_nation_from_province_control(beach);
 	auto off_beach = sea_off(state, beach);
 
+	int32_t whole_lift = 0;
+	for(auto n : transport_navies(state, owner))
+		whole_lift += military::transport_capacity(state, n);
+	auto is_free = [&](dcon::army_id a) {
+		return military::get_effective_unit_commander(state, a) == owner && !state.world.army_get_is_ai_controlled(a) && !state.world.army_get_is_rebel_hunter(a)
+			&& !front_of(state, a) && can_receive_orders(state, a) && is_land(state, location_of(state, a));
+	};
 	if(!port) { // the port with the shortest crossing that the armies can walk to
-		uint16_t region = 0;
-		for(auto a : armies) {
-			if(is_land(state, location_of(state, a))) {
-				region = state.world.province_get_connected_region_id(location_of(state, a));
-				break;
+		std::unordered_map<uint16_t, float> regiments_in; // by landmass
+		if(!armies.empty()) {
+			for(auto a : armies) {
+				if(is_land(state, location_of(state, a)))
+					regiments_in[state.world.province_get_connected_region_id(location_of(state, a))] += regiment_count(state, a);
+			}
+		} else {
+			for(auto a : state.world.in_army) {
+				if(a.is_valid() && is_free(a))
+					regiments_in[state.world.province_get_connected_region_id(location_of(state, a))] += regiment_count(state, a);
 			}
 		}
+		float most = 1.0f;
+		for(auto& [region, regiments] : regiments_in)
+			most = std::max(most, regiments);
+		auto enough = std::min(most * 0.5f, std::max(1.0f, float(whole_lift))); // a small garrison on a nearby island is no invasion force
 		std::vector<std::pair<float, dcon::province_id>> ports;
 		for(auto pc : state.world.nation_get_province_control(owner)) {
 			auto p = pc.get_province().id;
-			if(good_port(p) && (region == 0 || state.world.province_get_connected_region_id(p) == region))
+			auto it = regiments_in.find(state.world.province_get_connected_region_id(p));
+			if(good_port(p) && it != regiments_in.end() && it->second >= enough)
 				ports.emplace_back(province::direct_distance_km(state, p, beach), p);
 		}
 		std::sort(ports.begin(), ports.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
@@ -952,17 +969,14 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 	}
 	auto force = armies;
 	if(force.empty()) {
-		int32_t lift = 0;
-		for(auto n : transport_navies(state, owner))
-			lift += military::transport_capacity(state, n);
+		int32_t lift = whole_lift;
 		std::vector<std::pair<float, dcon::army_id>> free;
 		for(auto a : state.world.in_army) {
-			if(!a.is_valid() || military::get_effective_unit_commander(state, a) != owner || a.get_is_ai_controlled() || a.get_is_rebel_hunter()
-					|| a.get_navy_from_army_transport() || a.get_battle_front_membership().get_front() || !can_receive_orders(state, a))
+			if(!a.is_valid() || !is_free(a))
 				continue;
 			auto from = a.get_location_from_army_location();
 			auto distance = from == port ? 0.0f : province::direct_distance_km(state, from, port);
-			if(distance <= 1000.0f && (from == port || !command::can_move_army(state, owner, a, port, true).empty()))
+			if(distance <= 1500.0f && (from == port || !command::can_move_army(state, owner, a, port, true).empty()))
 				free.emplace_back(distance, a.id);
 		}
 		std::sort(free.begin(), free.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
