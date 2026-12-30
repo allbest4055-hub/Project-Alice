@@ -530,14 +530,19 @@ void create_window(sys::state& game_state, creation_parameters const& params) {
 		ShowWindow(game_state.win_ptr->hwnd, SW_SHOWNORMAL);
 	}
 
+	OutputDebugStringA("startup: window shown\n");
 	UpdateWindow(game_state.win_ptr->hwnd);
 
+	OutputDebugStringA("startup: sound\n");
 	sound::initialize_sound_system(game_state);
 	sound::start_music(game_state, game_state.user_settings.master_volume * game_state.user_settings.music_volume);
 
 	change_cursor(game_state, cursor_type::busy);
+	OutputDebugStringA("startup: interface\n");
 	game_state.on_create();
+	OutputDebugStringA("startup: done, entering the main loop\n");
 	change_cursor(game_state, cursor_type::normal_cancel_busy);
+	int logged_frames = 0;
 
 	
 
@@ -557,6 +562,8 @@ void create_window(sys::state& game_state, creation_parameters const& params) {
 			// Run game code
 			game_state.render();
 			SwapBuffers(game_state.win_ptr->opengl_window_dc);
+			if(logged_frames < 3)
+				OutputDebugStringA(++logged_frames < 3 ? "startup: frame drawn\n" : "startup: third frame drawn\n");
 		}
 	}
 
@@ -664,6 +671,7 @@ int32_t double_click_ms() {
 void emit_error_message(std::string const& content, bool fatal) {
 	static const char* msg1 = "Project Alice has encountered a fatal error";
 	static const char* msg2 = "Project Alice has encountered the following problems";
+	OutputDebugStringA((std::string("\nMESSAGE: ") + content + "\n").c_str());
 	MessageBoxA(nullptr, content.c_str(), fatal ? msg1 : msg2, MB_OK | (fatal ? MB_ICONERROR : MB_ICONWARNING));
 	if(fatal) {
 		std::exit(EXIT_FAILURE);

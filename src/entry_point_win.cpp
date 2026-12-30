@@ -11,6 +11,8 @@
 
 #include <Windows.h>
 #include <shellapi.h>
+#include <cstdarg>
+#include <cstdlib>
 #include "Objbase.h"
 #include "window.hpp"
 
@@ -23,8 +25,93 @@
 static sys::state game_state; // too big for the stack
 static CRITICAL_SECTION guard_abort_handler;
 
+// Startup and crash log: %LOCALAPPDATA%\Project Alice\alice_log.txt, rewritten on every start.
+// It holds everything sent to OutputDebugString and, for a crash, the call stack as offsets into the executable.
+static HANDLE crash_log = INVALID_HANDLE_VALUE;
+static volatile LONG crash_log_lines = 0;
+
+static void log_text(char const* text, size_t length) {
+	DWORD written = 0;
+	if(crash_log != INVALID_HANDLE_VALUE)
+		WriteFile(crash_log, text, DWORD(length), &written, nullptr);
+}
+static void log_line(char const* format, ...) {
+	char buffer[512];
+	va_list args;
+	va_start(args, format);
+	int length = wvsprintfA(buffer, format, args); // no more than 1024 characters by contract, so callers keep to short lines
+	va_end(args);
+	if(length > 0)
+		log_text(buffer, size_t(length));
+}
+static void log_address(uint64_t address) {
+	HMODULE owner = nullptr;
+	char name[MAX_PATH] = "?";
+	if(GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(address), &owner) && owner)
+		GetModuleFileNameA(owner, name, MAX_PATH);
+	char const* file = name;
+	for(char const* c = name; *c; ++c) {
+		if(*c == '\\')
+			file = c + 1;
+	}
+	uint64_t offset = owner ? address - uint64_t(owner) : address;
+	log_line("    %s+0x%08lx%08lx\r\n", file, uint32_t(offset >> 32), uint32_t(offset));
+}
+static void log_stack(CONTEXT context) {
+	for(int i = 0; i < 48 && context.Rip != 0; ++i) {
+		log_address(context.Rip);
+		DWORD64 image = 0;
+		auto entry = RtlLookupFunctionEntry(context.Rip, &image, nullptr);
+		if(entry) {
+			void* handler_data = nullptr;
+			DWORD64 frame = 0;
+			RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, context.Rip, entry, &context, &handler_data, &frame, nullptr);
+		} else {
+			if(IsBadReadPtr((void const*)(context.Rsp), 8))
+				break;
+			context.Rip = *(DWORD64*)(context.Rsp);
+			context.Rsp += 8;
+		}
+	}
+}
+static LONG CALLBACK log_exceptions(EXCEPTION_POINTERS* info) {
+	auto const& record = *info->ExceptionRecord;
+	if(record.ExceptionCode == 0x40010006 && record.NumberParameters >= 2) { // OutputDebugStringA
+		if(InterlockedIncrement(&crash_log_lines) < 4000 && record.ExceptionInformation[0] > 1)
+			log_text((char const*)(record.ExceptionInformation[1]), size_t(record.ExceptionInformation[0]) - 1);
+	} else if((record.ExceptionCode & 0xF0000000) == 0xC0000000 || record.ExceptionCode == 0xE06D7363) {
+		if(InterlockedIncrement(&crash_log_lines) < 4000) {
+			log_line("\r\nEXCEPTION 0x%08lx in thread %lu, detail 0x%08lx%08lx\r\n", record.ExceptionCode, GetCurrentThreadId(),
+				record.NumberParameters >= 2 ? uint32_t(record.ExceptionInformation[1] >> 32) : 0, record.NumberParameters >= 2 ? uint32_t(record.ExceptionInformation[1]) : 0);
+			log_stack(*info->ContextRecord);
+		}
+	}
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+static void open_crash_log() {
+	wchar_t path[MAX_PATH];
+	DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH - 40);
+	if(length == 0 || length >= MAX_PATH - 40)
+		return;
+	lstrcatW(path, L"\\Project Alice");
+	CreateDirectoryW(path, nullptr);
+	lstrcatW(path, L"\\alice_log.txt");
+	crash_log = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+	ULONG guarantee = 65536; // leave room to report a stack overflow
+	SetThreadStackGuarantee(&guarantee);
+	AddVectoredExceptionHandler(1, log_exceptions);
+	std::atexit([]() { log_line("\r\nthe game closed itself (exit)\r\n"); });
+	log_line("front lines build, " __DATE__ " " __TIME__ "\r\n");
+}
+
 void signal_abort_handler(int) {
 	static bool run_once = false;
+	if(!run_once) {
+		CONTEXT context{};
+		RtlCaptureContext(&context);
+		log_line("\r\nABORT in thread %lu\r\n", GetCurrentThreadId());
+		log_stack(context);
+	}
 
 	EnterCriticalSection(&guard_abort_handler);
 	if(run_once == false) {
@@ -109,6 +196,7 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 #endif
 
 	InitializeCriticalSection(&guard_abort_handler);
+	open_crash_log();
 
 	if(!IsDebuggerPresent()) {
 		EnableCrashingOnCrashes();

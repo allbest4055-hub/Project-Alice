@@ -353,6 +353,9 @@ void initialize_opengl(sys::state& state) {
 	glProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
 	glEnable(GL_LINE_SMOOTH);
 
+#ifdef _WIN32
+	OutputDebugStringA((std::string("graphics: ") + (char const*)(glGetString(GL_VENDOR)) + " / " + (char const*)(glGetString(GL_RENDERER)) + " / " + (char const*)(glGetString(GL_VERSION)) + "\nstartup: shaders\n").c_str());
+#endif
 	load_shaders(state); // create shaders
 	load_global_squares(state); // create various squares to drive the shaders with
 
@@ -363,7 +366,13 @@ void initialize_opengl(sys::state& state) {
 		* state.world.government_flag_size()
 	);
 
+#ifdef _WIN32
+	OutputDebugStringA("startup: map\n");
+#endif
 	state.map_state.load_map(state);
+#ifdef _WIN32
+	OutputDebugStringA("startup: icons\n");
+#endif
 
 	load_special_icons(state);
 
