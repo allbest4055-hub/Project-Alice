@@ -89,6 +89,7 @@ bool is_friendly(sys::state const& state, dcon::nation_id owner, dcon::province_
 	return military::are_on_same_side_in_common_war(state, controller, owner) && !military::are_at_war(state, controller, owner);
 }
 
+} // namespace
 float average_strength(sys::state const& state, dcon::army_id a) {
 	float total = 0.0f;
 	int32_t count = 0;
@@ -108,6 +109,7 @@ float average_org(sys::state const& state, dcon::army_id a) {
 	}
 	return count > 0 ? total / float(count) : 0.0f;
 }
+namespace {
 
 float regiments_equivalent(sys::state const& state, dcon::army_id a) {
 	float total = 0.0f;
@@ -185,6 +187,7 @@ bool order_move(sys::state& state, dcon::nation_id owner, dcon::army_id a, dcon:
 	return true;
 }
 
+} // namespace
 bool under_manual_orders(sys::state& state, dcon::army_id a) {
 	auto it = order_book.find(a.index());
 	if(is_moving(state, a)) {
@@ -196,6 +199,7 @@ bool under_manual_orders(sys::state& state, dcon::army_id a) {
 	}
 	return it != order_book.end() && it->second.hands_off_until && state.current_date < it->second.hands_off_until;
 }
+namespace {
 
 bool contains(std::vector<dcon::province_id> const& v, dcon::province_id p) {
 	return std::find(v.begin(), v.end(), p) != v.end();
@@ -309,11 +313,9 @@ void clean_up(sys::state& state, dcon::battle_front_id f) {
 
 } // namespace
 
-bool is_hostile_for_front(sys::state& state, dcon::battle_front_id f, dcon::nation_id controller) {
-	if(!controller)
+static bool is_hostile(sys::state& state, dcon::nation_id owner, dcon::nation_id target, dcon::nation_id controller) {
+	if(!controller || !target)
 		return false;
-	auto owner = state.world.battle_front_get_owner(f);
-	auto target = state.world.battle_front_get_target(f);
 	if(controller == target)
 		return true;
 	// once the shooting starts, the target's co-belligerents and subjects are part of the same front
@@ -326,9 +328,14 @@ bool is_hostile_for_front(sys::state& state, dcon::battle_front_id f, dcon::nati
 }
 
 // the stretch of border a front faces, before a marshal divides it
-static std::vector<dcon::province_id> compute_whole_line(sys::state& state, dcon::battle_front_id f) {
-	auto owner = state.world.battle_front_get_owner(f);
-	auto anchor = state.world.battle_front_get_anchor(f);
+bool is_hostile_for_front(sys::state& state, dcon::battle_front_id f, dcon::nation_id controller) {
+	return is_hostile(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f), controller);
+}
+
+// the whole stretch of the border with the target that lies nearest to the anchor
+static std::vector<dcon::province_id> compute_whole_line(sys::state& state, dcon::nation_id owner, dcon::nation_id target, dcon::province_id anchor) {
+	if(!target) // an army without orders
+		return {};
 
 	std::vector<dcon::province_id> border;
 	std::vector<std::vector<dcon::province_id>> facing;
@@ -338,7 +345,7 @@ static std::vector<dcon::province_id> compute_whole_line(sys::state& state, dcon
 			continue;
 		std::vector<dcon::province_id> enemies;
 		for_each_land_neighbor(state, p, [&](dcon::province_id o) {
-			if(is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(o)))
+			if(is_hostile(state, owner, target, state.world.province_get_nation_from_province_control(o)))
 				enemies.push_back(o);
 		});
 		if(!enemies.empty()) {
@@ -396,6 +403,9 @@ static std::vector<dcon::province_id> compute_whole_line(sys::state& state, dcon
 	return result;
 }
 
+static std::vector<dcon::province_id> compute_whole_line(sys::state& state, dcon::battle_front_id f) {
+	return compute_whole_line(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f), state.world.battle_front_get_anchor(f));
+}
 static std::vector<dcon::province_id> whole_line(sys::state& state, dcon::battle_front_id f) {
 	auto& cache = whole_line_cache[f.index()];
 	if(!is_fresh(state, cache))
@@ -736,6 +746,22 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 			if(!is_invasion(state, o) && state.world.battle_front_get_target(o) == target && contains(whole_line(state, o), beach))
 				inland = o;
 		}
+		size_t members = 0;
+		for([[maybe_unused]] auto m : state.world.battle_front_get_battle_front_membership(f))
+			++members;
+		if(!inland && members == ashore.size()) { // everybody is across: the army carries on from here
+			targets.clear();
+			state.world.battle_front_set_anchor(f, beach);
+			state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) & ~invasion_bit));
+			state.world.battle_front_set_executing(f, false);
+			if(compute_whole_line(state, f).empty()) { // an island, taken whole
+				state.world.battle_front_set_target(f, dcon::nation_id{});
+				state.world.battle_front_set_anchor(f, dcon::province_id{});
+			}
+			forget_strength(state, f);
+			++plan_revision;
+			return;
+		}
 		if(!inland) {
 			inland = state.world.create_battle_front();
 			state.world.battle_front_set_owner(inland, owner);
@@ -936,7 +962,7 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 	}
 }
 
-dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::province_id> const& clicked, std::vector<dcon::army_id> const& armies) {
+dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::province_id> const& clicked, std::vector<dcon::army_id> const& armies, dcon::battle_front_id existing) {
 	auto owner = state.local_player_nation;
 	if(!owner)
 		return dcon::battle_front_id{};
@@ -1045,10 +1071,15 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 	if(!port || (sea_off(state, port) != off_beach && province::make_naval_unit_path(state, port, off_beach, owner).empty()))
 		return dcon::battle_front_id{};
 
-	dcon::battle_front_id f;
+	if(existing) {
+		leave_marshal(state, existing);
+		clear_plans(state, existing);
+	}
+	dcon::battle_front_id f = existing;
 	{
 		std::lock_guard l{ state.ugly_ui_game_interaction_hack };
-		f = state.world.create_battle_front();
+		if(!f)
+			f = state.world.create_battle_front();
 		state.world.battle_front_set_owner(f, owner);
 		state.world.battle_front_set_target(f, target);
 		state.world.battle_front_set_anchor(f, port);
@@ -1139,6 +1170,14 @@ static dcon::province_id find_muster(sys::state& state, dcon::battle_front_id f)
 		return false;
 	};
 	auto queue = is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : compute_front_line(state, f);
+	if(queue.empty()) { // no orders yet: near the army, or for a new one near the capital
+		for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
+			if(auto p = location_of(state, m.get_army()); is_land(state, p) && !contains(queue, p))
+				queue.push_back(p);
+		}
+		if(queue.empty() && state.world.nation_get_capital(owner))
+			queue.push_back(state.world.nation_get_capital(owner));
+	}
 	std::vector<int32_t> steps(state.world.province_size(), -1);
 	for(auto p : queue)
 		steps[p.index()] = 0;
@@ -1882,37 +1921,103 @@ void update_all(sys::state& state) {
 	}
 }
 
-dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked) {
-	auto owner = state.local_player_nation;
+// whom a click on this province means
+static dcon::nation_id opponent_at(sys::state& state, dcon::nation_id owner, dcon::province_id clicked) {
 	if(!owner || !is_land(state, clicked))
-		return dcon::battle_front_id{};
-
+		return dcon::nation_id{};
 	auto controller = state.world.province_get_nation_from_province_control(clicked);
+	if(controller && !is_friendly(state, owner, clicked))
+		return controller;
+	// one of our own provinces: face whoever is across the border, preferring somebody we are fighting
 	dcon::nation_id target;
-	if(controller && !is_friendly(state, owner, clicked)) {
-		target = controller;
-	} else {
-		// one of our own provinces: face whoever is across the border, preferring somebody we are fighting
-		for_each_land_neighbor(state, clicked, [&](dcon::province_id o) {
-			auto c = state.world.province_get_nation_from_province_control(o);
-			if(!c || is_friendly(state, owner, o))
-				return;
-			if(!target || (military::are_at_war(state, c, owner) && !military::are_at_war(state, target, owner)))
-				target = c;
-		});
-	}
-	if(!target)
-		return dcon::battle_front_id{};
+	for_each_land_neighbor(state, clicked, [&](dcon::province_id o) {
+		auto c = state.world.province_get_nation_from_province_control(o);
+		if(!c || is_friendly(state, owner, o))
+			return;
+		if(!target || (military::are_at_war(state, c, owner) && !military::are_at_war(state, target, owner)))
+			target = c;
+	});
+	return target;
+}
 
+line_preview preview_line(sys::state& state, dcon::province_id clicked) {
+	line_preview result;
+	result.target = opponent_at(state, state.local_player_nation, clicked);
+	result.line = compute_whole_line(state, state.local_player_nation, result.target, clicked);
+	return result;
+}
+
+bool has_line(sys::state const& state, dcon::battle_front_id f) {
+	return f && state.world.battle_front_is_valid(f) && bool(state.world.battle_front_get_target(f));
+}
+
+dcon::battle_front_id create_army(sys::state& state, std::vector<dcon::army_id> const& units) {
+	if(!state.local_player_nation)
+		return dcon::battle_front_id{};
+	dcon::battle_front_id f;
+	{
+		std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+		f = state.world.create_battle_front();
+		state.world.battle_front_set_owner(f, state.local_player_nation);
+		state.world.battle_front_set_stance(f, uint8_t(stance::balanced));
+		++plan_revision;
+	}
+	for(auto a : units)
+		add_army(state, f, a);
+	return f;
+}
+
+bool set_front_line(sys::state& state, dcon::battle_front_id f, dcon::province_id clicked) {
+	if(!is_ours(state, f))
+		return false;
+	auto owner = state.world.battle_front_get_owner(f);
+	auto target = opponent_at(state, owner, clicked);
+	if(!target || compute_whole_line(state, owner, target, clicked).empty()) // no common land border
+		return false;
+	if(target != state.world.battle_front_get_target(f)) {
+		leave_marshal(state, f);
+		clear_plans(state, f);
+	}
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
-	auto f = state.world.create_battle_front();
-	state.world.battle_front_set_owner(f, owner);
+	if(is_invasion(state, f)) {
+		state.world.battle_front_get_offensive_targets(f).clear();
+		state.world.battle_front_set_executing(f, false);
+		state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) & ~invasion_bit));
+	}
 	state.world.battle_front_set_target(f, target);
 	state.world.battle_front_set_anchor(f, clicked);
-	state.world.battle_front_set_stance(f, uint8_t(stance::balanced));
 	++plan_revision;
-	if(compute_whole_line(state, f).empty()) { // no common land border
-		state.world.delete_battle_front(f);
+	return true;
+}
+
+void clear_line(sys::state& state, dcon::battle_front_id f) {
+	if(!f || !state.world.battle_front_is_valid(f))
+		return;
+	leave_marshal(state, f);
+	clear_plans(state, f);
+	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) & ~invasion_bit));
+	state.world.battle_front_set_target(f, dcon::nation_id{});
+	state.world.battle_front_set_anchor(f, dcon::province_id{});
+	++plan_revision;
+}
+
+std::vector<dcon::army_id> list_free_armies(sys::state& state) {
+	std::vector<dcon::army_id> result;
+	if(!state.local_player_nation)
+		return result;
+	for(auto ac : state.world.nation_get_army_control(state.local_player_nation)) {
+		auto a = ac.get_army();
+		if(!front_of(state, a) && !a.get_is_ai_controlled() && !a.get_is_rebel_hunter() && military::get_effective_unit_commander(state, a) == state.local_player_nation)
+			result.push_back(a.id);
+	}
+	return result;
+}
+
+dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked) {
+	auto f = create_army(state, {});
+	if(f && !set_front_line(state, f, clicked)) {
+		delete_front(state, f);
 		return dcon::battle_front_id{};
 	}
 	return f;
@@ -2009,7 +2114,17 @@ static std::vector<dcon::army_id> free_armies_near(sys::state& state, dcon::nati
 int32_t gather_nearby(sys::state& state, dcon::battle_front_id f) {
 	if(!f)
 		return 0;
-	auto found = free_armies_near(state, state.world.battle_front_get_owner(f), is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : compute_front_line(state, f));
+	auto owner = state.world.battle_front_get_owner(f);
+	auto around = is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : compute_front_line(state, f);
+	if(around.empty()) {
+		for(auto a : list_armies(state, f)) {
+			if(auto p = location_of(state, a); is_land(state, p) && !contains(around, p))
+				around.push_back(p);
+		}
+		if(around.empty() && state.world.nation_get_capital(owner))
+			around.push_back(state.world.nation_get_capital(owner));
+	}
+	auto found = free_armies_near(state, owner, around);
 	for(auto a : found)
 		add_army(state, f, a);
 	return int32_t(found.size());
@@ -2160,7 +2275,7 @@ uint32_t color_rgb(int32_t index) {
 }
 
 bool can_execute(sys::state& state, dcon::battle_front_id f) {
-	return is_ours(state, f) && military::are_at_war(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f));
+	return is_ours(state, f) && has_line(state, f) && military::are_at_war(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f));
 }
 void toggle_execute(sys::state& state, dcon::battle_front_id f) {
 	if(can_execute(state, f)) {

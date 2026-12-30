@@ -1,4 +1,5 @@
 #include "fronts.hpp"
+#include "gui_fronts.hpp"
 #include "game_scene.hpp"
 #include "gui_province_window.hpp"
 #include "gui_console.hpp"
@@ -363,6 +364,7 @@ namespace {
 
 // How the current selection came about: through a front's card, or by picking units on the map
 bool selected_by_card = false;
+bool picked_from_list = false; // a single unit, picked from the list of its army
 std::vector<dcon::army_id> known_selection;
 int32_t draft_x = 0;
 int32_t draft_y = 0;
@@ -404,38 +406,48 @@ void begin_front_order(sys::state& state, int32_t x, int32_t y) {
 	add_to_draft(state, x, y);
 }
 
-// Units picked on the map come along. Otherwise the front that is being redrawn keeps its own, and a new one takes every free army nearby.
+// The selected army takes the new line and stays the same army. Units picked on the map that are not a whole army become a new one,
+// and with nothing selected every free unit nearby comes along.
 dcon::battle_front_id make_front(sys::state& state, std::vector<dcon::province_id> const& provinces, bool invasion) {
-	auto old = state.selected_front;
+	auto army = state.selected_front;
 	std::vector<dcon::army_id> units;
 	if(state.selected_marshal == 0)
 		units = state.selected_armies;
-	bool move_old = selected_by_card && military::fronts::is_ours(state, old);
-	if(move_old)
-		units = military::fronts::list_armies(state, old);
-	if(invasion) {
-		auto f = military::fronts::create_invasion(state, provinces, units);
-		if(f && move_old)
-			military::fronts::delete_front(state, old);
-		return f;
+	if(military::fronts::is_ours(state, army)) {
+		auto members = military::fronts::list_armies(state, army);
+		if(selected_by_card || units.size() == members.size() || !military::fronts::has_line(state, army)) {
+			if(invasion)
+				return military::fronts::create_invasion(state, provinces, members, army);
+			for(auto p : provinces) {
+				if(military::fronts::set_front_line(state, army, p)) {
+					if(members.empty())
+						military::fronts::gather_nearby(state, army);
+					return army;
+				}
+			}
+			return dcon::battle_front_id{};
+		}
 	}
+	if(invasion)
+		return military::fronts::create_invasion(state, provinces, units);
 	for(auto p : provinces) {
 		auto f = military::fronts::create_front(state, p);
 		if(!f)
 			continue;
-		if(units.empty()) {
+		if(units.empty())
 			military::fronts::gather_nearby(state, f);
-		} else {
-			for(auto a : units)
-				military::fronts::add_army(state, f, a);
-		}
-		if(move_old) {
-			military::fronts::set_stance(state, f, military::fronts::get_stance(state, old));
-			military::fronts::delete_front(state, old);
-		}
+		for(auto a : units)
+			military::fronts::add_army(state, f, a);
 		return f;
 	}
 	return dcon::battle_front_id{};
+}
+
+// an army that was started and never got units or orders disappears again
+void forget_empty_army(sys::state& state, dcon::battle_front_id f) {
+	if(military::fronts::is_ours(state, f) && !military::fronts::has_line(state, f) && military::fronts::list_armies(state, f).empty()
+			&& military::fronts::recruits_for(state, f).total() == 0)
+		military::fronts::delete_front(state, f);
 }
 
 void finish_front_order(sys::state& state) {
@@ -499,6 +511,8 @@ void follow_unit_selection(sys::state& state) {
 	bool had_units = !known_selection.empty();
 	known_selection = state.selected_armies;
 	selected_by_card = false;
+	picked_from_list = false;
+	auto before = state.selected_front;
 	if(state.selected_armies.empty()) {
 		if(had_units && !front_tool_active(state)) {
 			state.selected_front = dcon::battle_front_id{};
@@ -513,31 +527,45 @@ void follow_unit_selection(sys::state& state) {
 		}
 		state.selected_front = military::fronts::is_ours(state, common) ? common : dcon::battle_front_id{};
 	}
+	if(before != state.selected_front)
+		forget_empty_army(state, before);
 	state.map_state.unhandled_province_selection = true;
 }
 
 // keys as in HOI4; true if the key was meant for the fronts
 bool front_hotkeys(sys::state& state, sys::virtual_key keycode) {
-	if(state.ui_state.edit_target_internal || state.ui_state.ctrl_held_down)
+	if(state.ui_state.edit_target_internal)
 		return false;
 	bool selected = military::fronts::is_ours(state, state.selected_front) || state.selected_marshal != 0;
+	if(state.ui_state.ctrl_held_down) {
+		if(keycode == sys::virtual_key::H && selected) {
+			ui::release_front_units(state);
+			return true;
+		}
+		return false;
+	}
+	bool with_line = state.selected_marshal != 0 || (selected && military::fronts::has_line(state, state.selected_front) && !military::fronts::is_invasion(state, state.selected_front));
 	switch(keycode) {
 	case sys::virtual_key::Z:
 		pick_front_tool(state, sys::army_group_order::front_create);
 		return true;
 	case sys::virtual_key::X:
-		if(selected)
-			pick_front_tool(state, sys::army_group_order::front_offensive);
+		if(with_line)
+			pick_front_tool(state, state.ui_state.shift_held_down ? sys::army_group_order::front_spearhead : sys::army_group_order::front_offensive);
 		return selected;
 	case sys::virtual_key::C:
-		if(selected)
-			pick_front_tool(state, sys::army_group_order::front_spearhead);
+		if(with_line)
+			pick_front_tool(state, sys::army_group_order::front_fallback);
 		return selected;
 	case sys::virtual_key::V:
 		if(selected)
-			pick_front_tool(state, sys::army_group_order::front_fallback);
+			ui::toggle_front_withdrawal(state);
 		return selected;
-	case sys::virtual_key::B:
+	case sys::virtual_key::DELETE_KEY:
+		if(selected)
+			ui::delete_front_orders(state);
+		return selected;
+	case sys::virtual_key::N:
 		// not while a province is open, whose window has its own use for the key
 		if(selected || !state.selected_armies.empty() || state.selected_army_group_order == sys::army_group_order::front_create
 				|| (state.local_player_nation && state.world.nation_get_is_at_war(state.local_player_nation) && !(state.ui_state.province_window && state.ui_state.province_window->is_visible()))) {
@@ -582,7 +610,10 @@ void select_marshal(sys::state& state, int32_t marshal) {
 }
 
 void select_front(sys::state& state, dcon::battle_front_id f) {
+	if(state.selected_front != f)
+		forget_empty_army(state, state.selected_front);
 	deselect_units(state);
+	picked_from_list = false;
 	state.selected_marshal = 0;
 	state.selected_front = f;
 	if(f) {
@@ -594,6 +625,47 @@ void select_front(sys::state& state, dcon::battle_front_id f) {
 	known_selection = state.selected_armies;
 	selected_by_card = bool(f);
 	refresh_fronts(state);
+}
+
+void select_unit_of_front(sys::state& state, dcon::army_id a) {
+	auto f = military::fronts::front_of(state, a);
+	deselect_units(state);
+	state.selected_marshal = 0;
+	state.selected_front = f;
+	state.selected_armies.push_back(a);
+	known_selection = state.selected_armies;
+	selected_by_card = false;
+	picked_from_list = true;
+	state.map_state.center_map_on_province(state, state.world.army_get_location_from_army_location(a));
+	refresh_fronts(state);
+}
+
+bool front_list_open(sys::state& state) {
+	return state.current_scene.id == scene_id::in_game_basic && state.selected_marshal == 0 && military::fronts::is_ours(state, state.selected_front) && (selected_by_card || picked_from_list);
+}
+
+// units picked on the map, or none, become an army of their own; what it should do is the next click
+void start_army(sys::state& state) {
+	auto units = selected_by_card ? std::vector<dcon::army_id>{} : state.selected_armies;
+	std::erase_if(units, [&](dcon::army_id a) { return military::get_effective_unit_commander(state, a) != state.local_player_nation; });
+	drop_front_tool(state);
+	if(auto f = military::fronts::create_army(state, units); f) {
+		select_front(state, f);
+		pick_front_tool(state, sys::army_group_order::front_create);
+	}
+}
+
+void center_on_front(sys::state& state, dcon::battle_front_id f) {
+	auto line = military::fronts::compute_front_line(state, f);
+	dcon::province_id p;
+	if(military::fronts::is_invasion(state, f))
+		p = state.world.battle_front_get_anchor(f);
+	else if(!line.empty())
+		p = line[line.size() / 2];
+	else if(auto units = military::fronts::list_armies(state, f); !units.empty())
+		p = state.world.army_get_location_from_army_location(units[0]);
+	if(p)
+		state.map_state.center_map_on_province(state, p);
 }
 
 bool whole_front_selected(sys::state& state) {

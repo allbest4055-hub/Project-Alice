@@ -315,6 +315,10 @@ void create_in_game_windows(sys::state& state) {
 		auto new_elm = ui::make_element_by_type<ui::front_bar_window>(state, "alice_front_bar");
 		state.ui_state.front_bar = new_elm.get();
 		state.ui_state.root->add_child_to_front(std::move(new_elm));
+		auto list = ui::make_element_by_type<ui::army_list_window>(state, "alice_army_list");
+		state.ui_state.army_list = list.get();
+		list->set_visible(state, false);
+		state.ui_state.root->add_child_to_front(std::move(list));
 	}
 	{
 		auto new_elm = ui::make_element_by_type<ui::diplomacy_request_window>(state, "defaultdialog");

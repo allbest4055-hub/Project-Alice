@@ -55,6 +55,21 @@ struct invasion_state {
 	bool outgunned = false;         // the enemy has the stronger navy
 };
 
+// An army is made of units and may have orders: a front line, or a naval invasion. Without a target it has none and stays where it is.
+dcon::battle_front_id create_army(sys::state& state, std::vector<dcon::army_id> const& units);
+bool has_line(sys::state const& state, dcon::battle_front_id f); // or an invasion
+bool set_front_line(sys::state& state, dcon::battle_front_id f, dcon::province_id clicked); // false if there is no common border
+void clear_line(sys::state& state, dcon::battle_front_id f); // the units stay together
+std::vector<dcon::army_id> list_free_armies(sys::state& state); // units that belong to no army
+struct line_preview {
+	dcon::nation_id target;
+	std::vector<dcon::province_id> line;
+};
+line_preview preview_line(sys::state& state, dcon::province_id clicked); // what set_front_line would choose
+float average_strength(sys::state const& state, dcon::army_id a); // 0..1
+float average_org(sys::state const& state, dcon::army_id a);
+bool under_manual_orders(sys::state& state, dcon::army_id a);
+
 // order handling (called from the ui thread)
 dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked);
 void delete_front(sys::state& state, dcon::battle_front_id f);
@@ -70,7 +85,7 @@ bool is_enemy_province(sys::state& state, dcon::province_id p);
 bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces, bool spearhead);
 // Clicked: the coast to land on, optionally preceded by the port of our own to sail from. The armies given take part, or without any,
 // as many free ones near the port as the transports can lift in one trip.
-dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::province_id> const& clicked, std::vector<dcon::army_id> const& armies);
+dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::province_id> const& clicked, std::vector<dcon::army_id> const& armies, dcon::battle_front_id existing = {});
 bool is_invasion(sys::state const& state, dcon::battle_front_id f);
 invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f);
 std::vector<dcon::province_id> invasion_route(sys::state& state, dcon::battle_front_id f); // port, sea provinces, beach

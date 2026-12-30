@@ -1,16 +1,18 @@
 # Loaded when the game starts, not stored in scenarios: changing it keeps scenarios and saved games valid
+# Written by a script; positions are in pixels
 guiTypes = {
     windowType = {
-		name = "alice_front_bar"
-		position = { -560 -520 }
-		size = { 1120 520 }
-		moveable = 0
-		Orientation = "center_down"
+        name = "alice_front_bar"
+        position = { -560 -640 }
+        size = { 1120 640 }
+        moveable = 0
+        Orientation = "center_down"
 
         windowType = {
             name = "alice_front_toolbar"
             position = { 0 0 }
-            size = { 531 46 }
+            size = { 560 69 }
+            moveable = 0
             Orientation = "UPPER_LEFT"
 
             iconType = {
@@ -20,65 +22,20 @@ guiTypes = {
                 Orientation = "UPPER_LEFT"
             }
 
-            guiButtonType = {
-                name = "alice_front_tool_front"
-                position = { 6 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_offensive"
-                position = { 44 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_spearhead"
-                position = { 82 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_fallback"
-                position = { 120 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_invasion"
-                position = { 158 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_execute"
-                position = { 201 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_withdraw"
-                position = { 239 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
+            instantTextBoxType = {
+                name = "title"
+                position = { x = 10 y = 4 }
+                font = "Arial14"
+                text = ""
+                maxWidth = 540
+                maxHeight = 18
+                fixedsize = yes
+                format = centre
             }
 
             guiButtonType = {
                 name = "alice_front_tool_stance"
-                position = { 282 4 }
+                position = { 27 25 }
                 quadTextureSprite = "GFX_alice_front_tools"
                 buttonText = ""
                 buttonFont = "vic_18"
@@ -86,23 +43,7 @@ guiTypes = {
 
             guiButtonType = {
                 name = "alice_front_tool_recruit"
-                position = { 325 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_gather"
-                position = { 363 4 }
-                quadTextureSprite = "GFX_alice_front_tools"
-                buttonText = ""
-                buttonFont = "vic_18"
-            }
-
-            guiButtonType = {
-                name = "alice_front_tool_release"
-                position = { 401 4 }
+                position = { 65 25 }
                 quadTextureSprite = "GFX_alice_front_tools"
                 buttonText = ""
                 buttonFont = "vic_18"
@@ -110,7 +51,71 @@ guiTypes = {
 
             guiButtonType = {
                 name = "alice_front_tool_marshal"
-                position = { 444 4 }
+                position = { 103 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_invasion"
+                position = { 151 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_front"
+                position = { 199 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_offensive"
+                position = { 237 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_spearhead"
+                position = { 275 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_fallback"
+                position = { 323 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_withdraw"
+                position = { 361 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_gather"
+                position = { 409 25 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_release"
+                position = { 447 25 }
                 quadTextureSprite = "GFX_alice_front_tools"
                 buttonText = ""
                 buttonFont = "vic_18"
@@ -118,17 +123,19 @@ guiTypes = {
 
             guiButtonType = {
                 name = "alice_front_tool_delete"
-                position = { 487 4 }
+                position = { 495 25 }
                 quadTextureSprite = "GFX_alice_front_tools"
                 buttonText = ""
                 buttonFont = "vic_18"
             }
+
         }
 
         windowType = {
             name = "alice_recruit_window"
             position = { 0 0 }
             size = { 340 230 }
+            moveable = 0
             Orientation = "UPPER_LEFT"
 
             iconType = {
@@ -171,7 +178,7 @@ guiTypes = {
                 font = "Arial14"
                 text = ""
                 maxWidth = 250
-                maxHeight = 20
+                maxHeight = 18
                 fixedsize = yes
                 format = left
             }
@@ -198,7 +205,7 @@ guiTypes = {
                 font = "Arial14"
                 text = ""
                 maxWidth = 250
-                maxHeight = 20
+                maxHeight = 18
                 fixedsize = yes
                 format = left
             }
@@ -225,7 +232,7 @@ guiTypes = {
                 font = "Arial14"
                 text = ""
                 maxWidth = 250
-                maxHeight = 20
+                maxHeight = 18
                 fixedsize = yes
                 format = left
             }
@@ -236,7 +243,7 @@ guiTypes = {
                 font = "Arial14"
                 text = ""
                 maxWidth = 312
-                maxHeight = 20
+                maxHeight = 18
                 fixedsize = yes
                 format = left
             }
@@ -247,7 +254,7 @@ guiTypes = {
                 font = "Arial14"
                 text = ""
                 maxWidth = 312
-                maxHeight = 20
+                maxHeight = 18
                 fixedsize = yes
                 format = left
             }
@@ -258,7 +265,7 @@ guiTypes = {
                 font = "Arial14"
                 text = ""
                 maxWidth = 312
-                maxHeight = 20
+                maxHeight = 18
                 fixedsize = yes
                 format = left
             }
@@ -278,33 +285,115 @@ guiTypes = {
                 buttonText = ""
                 buttonFont = "Arial14"
             }
+
         }
 
-        instantTextBoxType = {
-			name = "alice_front_hint"
-			position = { x = 0 y = 0 }
-			font = "Arial16"
-			text = ""
-			maxWidth = 620
-			maxHeight = 22
-			fixedsize = yes
-			format = centre
-		}
+        windowType = {
+            name = "alice_stance_window"
+            position = { 0 0 }
+            size = { 184 72 }
+            moveable = 0
+            Orientation = "UPPER_LEFT"
 
-        guiButtonType = {
+            iconType = {
+                name = "background"
+                spriteType = "GFX_alice_stance_window"
+                position = { 0 0 }
+                Orientation = "UPPER_LEFT"
+            }
+
+            instantTextBoxType = {
+                name = "title"
+                position = { x = 10 y = 4 }
+                font = "Arial14"
+                text = ""
+                maxWidth = 164
+                maxHeight = 18
+                fixedsize = yes
+                format = centre
+            }
+
+            guiButtonType = {
+                name = "hold"
+                position = { 10 26 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "cautious"
+                position = { 52 26 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "balanced"
+                position = { 94 26 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "aggressive"
+                position = { 136 26 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+        }
+
+        windowType = {
             name = "alice_front_new_card"
             position = { 0 0 }
-            quadTextureSprite = "GFX_alice_front_card"
-            buttonText = "alice_front_new"
-            buttonFont = "Arial16"
+            size = { 68 114 }
+            moveable = 0
+            Orientation = "UPPER_LEFT"
+
+            guiButtonType = {
+                name = "button"
+                position = { 0 0 }
+                quadTextureSprite = "GFX_alice_front_new"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            instantTextBoxType = {
+                name = "title"
+                position = { x = 2 y = 72 }
+                font = "Arial12"
+                text = ""
+                maxWidth = 64
+                maxHeight = 18
+                fixedsize = yes
+                format = centre
+            }
+
+            instantTextBoxType = {
+                name = "free"
+                position = { x = 2 y = 90 }
+                font = "Arial12"
+                text = ""
+                maxWidth = 64
+                maxHeight = 18
+                fixedsize = yes
+                format = centre
+            }
+
         }
-	}
+
+    }
 
     windowType = {
         name = "alice_front_card"
         position = { 0 0 }
-        size = { 126 54 }
-        Orientation = "upper_left"
+        size = { 92 114 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
 
         guiButtonType = {
             name = "alice_front_card_button"
@@ -314,42 +403,73 @@ guiTypes = {
             buttonFont = "vic_18"
         }
 
-        instantTextBoxType = {
-			name = "alice_front_card_name"
-			position = { x = 12 y = 6 }
-			font = "Arial14"
-			text = ""
-			maxWidth = 108
-			maxHeight = 18
-			fixedsize = yes
-			format = left
-		}
+        iconType = {
+            name = "alice_front_card_portrait"
+            spriteType = "GFX_alice_front_no_general"
+            position = { 6 21 }
+            Orientation = "UPPER_LEFT"
+        }
 
         instantTextBoxType = {
-			name = "alice_front_card_status"
-			position = { x = 12 y = 28 }
-			font = "Arial12"
-			text = ""
-			maxWidth = 84
-			maxHeight = 18
-			fixedsize = yes
-			format = left
-		}
+            name = "alice_front_card_name"
+            position = { x = 24 y = 3 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 66
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
 
         guiButtonType = {
             name = "alice_front_card_order"
-            position = { 97 25 }
+            position = { 60 22 }
             quadTextureSprite = "GFX_alice_front_card_buttons"
             buttonText = ""
             buttonFont = "vic_18"
         }
+
+        instantTextBoxType = {
+            name = "alice_front_card_count"
+            position = { x = 58 y = 53 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 30
+            maxHeight = 20
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "alice_front_card_coming"
+            position = { x = 56 y = 70 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 34
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "alice_front_card_status"
+            position = { x = 5 y = 97 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 82
+            maxHeight = 16
+            fixedsize = yes
+            format = centre
+        }
+
     }
 
     windowType = {
         name = "alice_marshal_card"
         position = { 0 0 }
-        size = { 126 54 }
-        Orientation = "upper_left"
+        size = { 92 114 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
 
         guiButtonType = {
             name = "alice_marshal_card_button"
@@ -359,35 +479,184 @@ guiTypes = {
             buttonFont = "vic_18"
         }
 
-        instantTextBoxType = {
-			name = "alice_marshal_card_name"
-			position = { x = 24 y = 6 }
-			font = "Arial14"
-			text = ""
-			maxWidth = 98
-			maxHeight = 18
-			fixedsize = yes
-			format = left
-		}
+        iconType = {
+            name = "alice_marshal_card_portrait"
+            spriteType = "GFX_alice_front_no_general"
+            position = { 6 21 }
+            Orientation = "UPPER_LEFT"
+        }
 
         instantTextBoxType = {
-			name = "alice_marshal_card_status"
-			position = { x = 12 y = 28 }
-			font = "Arial12"
-			text = ""
-			maxWidth = 84
-			maxHeight = 18
-			fixedsize = yes
-			format = left
-		}
+            name = "alice_marshal_card_name"
+            position = { x = 6 y = 3 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 80
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
 
         guiButtonType = {
             name = "alice_marshal_card_order"
-            position = { 97 25 }
+            position = { 60 22 }
             quadTextureSprite = "GFX_alice_front_card_buttons"
             buttonText = ""
             buttonFont = "vic_18"
         }
+
+        instantTextBoxType = {
+            name = "alice_marshal_card_status"
+            position = { x = 5 y = 97 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 82
+            maxHeight = 16
+            fixedsize = yes
+            format = centre
+        }
+
+    }
+
+    windowType = {
+        name = "alice_army_list"
+        position = { 0 186 }
+        size = { 310 464 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        iconType = {
+            name = "header"
+            spriteType = "GFX_alice_army_list"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        iconType = {
+            name = "portrait"
+            spriteType = "GFX_alice_front_no_general"
+            position = { 7 7 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "title"
+            position = { x = 66 y = 7 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 196
+            maxHeight = 20
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "general"
+            position = { x = 66 y = 27 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 236
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "size"
+            position = { x = 66 y = 44 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 236
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "planning"
+            position = { x = 66 y = 59 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 236
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "all"
+            position = { 262 6 }
+            quadTextureSprite = "GFX_alice_army_list_all"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "close"
+            position = { 286 6 }
+            quadTextureSprite = "GFX_alice_army_row_remove"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+    }
+
+    windowType = {
+        name = "alice_army_list_row"
+        position = { 0 0 }
+        size = { 310 32 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_army_row"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        instantTextBoxType = {
+            name = "troops"
+            position = { x = 24 y = 7 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 52
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "place"
+            position = { x = 78 y = 7 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 110
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "doing"
+            position = { x = 190 y = 7 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 92
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        guiButtonType = {
+            name = "remove"
+            position = { 286 6 }
+            quadTextureSprite = "GFX_alice_army_row_remove"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
     }
 
 }

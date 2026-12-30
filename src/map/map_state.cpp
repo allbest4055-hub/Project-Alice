@@ -371,33 +371,15 @@ glm::vec2 center_of(std::vector<glm::vec2> const& points) {
 	return total / float(std::max(size_t(1), points.size()));
 }
 
-void draw_front(sys::state& state, canvas& c, dcon::battle_front_id f, std::vector<std::vector<int32_t>> const& edges_of) {
-	auto color = float(military::fronts::color_index(f));
-	bool selected = state.selected_front == f || (state.selected_marshal != 0 && military::fronts::marshal_of(state, f) == state.selected_marshal);
-	if(military::fronts::is_invasion(state, f)) { // a dashed course over the sea that ends in an arrow on the beach
-		auto route = military::fronts::invasion_route(state, f);
-		if(route.size() < 2)
-			return;
-		std::vector<glm::vec2> course;
-		for(auto p : route)
-			course.push_back(course.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), course.back()));
-		course = smooth(course);
-		auto split = course.size() * 2 / 3;
-		c.ribbon(std::vector<glm::vec2>(course.begin(), course.begin() + split + 1), 4.0f, -4.0f, kind_offensive + color);
-		c.arrow(std::vector<glm::vec2>(course.begin() + split, course.end()), c.pixel * (selected ? 11.0f : 8.0f), kind_arrow + color);
-		return;
-	}
-	auto line = military::fronts::compute_front_line(state, f);
-	if(line.empty())
-		return;
-
-	// the front itself follows the border, on our side of it
+// follows the border, on our side of it
+template<typename F>
+void draw_border(sys::state& state, canvas& c, std::vector<dcon::province_id> const& line, std::vector<std::vector<int32_t>> const& edges_of, F&& hostile, float width, float teeth, float type) {
 	for(auto p : line) {
 		for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
 			if((adj.get_type() & (province::border::impassible_bit | province::border::coastal_bit)) != 0)
 				continue;
 			auto other = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
-			if(!military::fronts::is_hostile_for_front(state, f, state.world.province_get_nation_from_province_control(other)))
+			if(!hostile(state.world.province_get_nation_from_province_control(other)))
 				continue;
 			for(auto e : edges_of[adj.id.index()]) {
 				auto& edge = c.map_data.border_edges[e];
@@ -421,13 +403,35 @@ void draw_front(sys::state& state, canvas& c, dcon::battle_front_id f, std::vect
 					auto b = points[i] - inside;
 					side += a.x * b.y - a.y * b.x;
 				}
-				float width = selected ? 9.0f : 6.0f;
-				float teeth = selected ? 6.0f : 4.0f;
 				// a positive area means that the province lies to the left of the line
-				c.ribbon(points, side > 0.0f ? -teeth : teeth, side > 0.0f ? width : -width, kind_line + color);
+				c.ribbon(points, side > 0.0f ? -teeth : teeth, side > 0.0f ? width : -width, type);
 			}
 		}
 	}
+}
+
+void draw_front(sys::state& state, canvas& c, dcon::battle_front_id f, std::vector<std::vector<int32_t>> const& edges_of) {
+	auto color = float(military::fronts::color_index(f));
+	bool selected = state.selected_front == f || (state.selected_marshal != 0 && military::fronts::marshal_of(state, f) == state.selected_marshal);
+	if(military::fronts::is_invasion(state, f)) { // a dashed course over the sea that ends in an arrow on the beach
+		auto route = military::fronts::invasion_route(state, f);
+		if(route.size() < 2)
+			return;
+		std::vector<glm::vec2> course;
+		for(auto p : route)
+			course.push_back(course.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), course.back()));
+		course = smooth(course);
+		auto split = course.size() * 2 / 3;
+		c.ribbon(std::vector<glm::vec2>(course.begin(), course.begin() + split + 1), 4.0f, -4.0f, kind_offensive + color);
+		c.arrow(std::vector<glm::vec2>(course.begin() + split, course.end()), c.pixel * (selected ? 11.0f : 8.0f), kind_arrow + color);
+		return;
+	}
+	auto line = military::fronts::compute_front_line(state, f);
+	if(line.empty())
+		return;
+
+	draw_border(state, c, line, edges_of, [&](dcon::nation_id n) { return military::fronts::is_hostile_for_front(state, f, n); },
+		selected ? 9.0f : 6.0f, selected ? 6.0f : 4.0f, kind_line + color);
 
 	if(auto fallback = state.world.battle_front_get_fallback_line(f); fallback.size() > 0) {
 		std::vector<glm::vec2> points;
@@ -495,13 +499,18 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 	bool visible = state.current_scene.id == game_scene::scene_id::in_game_basic || state.current_scene.id == game_scene::scene_id::in_game_military;
 	auto fronts = visible && state.local_player_nation ? military::fronts::list_fronts(state) : std::vector<dcon::battle_front_id>{};
 	bool drafting = state.drawing_front_order && !state.front_draft.empty();
-	if(fronts.empty() && !drafting && !showing)
+	// while a front line is being placed, the border it would take shows under the mouse
+	static dcon::province_id last_hover{};
+	dcon::province_id hover;
+	if(visible && state.selected_army_group_order == sys::army_group_order::front_create && state.ui_state.under_mouse == nullptr)
+		hover = state.map_state.get_province_under_mouse(state, state.mouse_x_position, state.mouse_y_position, state.x_size, state.y_size);
+	if(fronts.empty() && !drafting && !hover && !showing)
 		return;
 
 	auto now = std::chrono::steady_clock::now();
 	static float last_zoom = 1.0f;
 	auto zoom = std::max(state.map_state.get_zoom(), 0.1f);
-	bool changed = zoom > last_zoom * 1.04f || zoom < last_zoom * 0.96f || last_selected != state.selected_front || last_marshal != state.selected_marshal || last_draft != state.front_draft.size() || !visible;
+	bool changed = zoom > last_zoom * 1.04f || zoom < last_zoom * 0.96f || last_selected != state.selected_front || last_marshal != state.selected_marshal || last_draft != state.front_draft.size() || last_hover != hover || !visible;
 	if(!changed && now - last_build < std::chrono::milliseconds(200))
 		return;
 	last_build = now;
@@ -509,6 +518,7 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 	last_selected = state.selected_front;
 	last_marshal = state.selected_marshal;
 	last_draft = state.front_draft.size();
+	last_hover = hover;
 
 	map_data.front_line_vertices.clear();
 	map_data.front_line_starts.clear();
@@ -525,7 +535,12 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 	front_drawing::canvas c{ map_data, float(map_data.size_x) / float(map_data.size_y), 1.0f / (float(std::max(state.y_size, 1)) * zoom) };
 	for(auto f : fronts)
 		front_drawing::draw_front(state, c, f, edges_of);
-	if(drafting) {
+	if(hover) {
+		auto preview = military::fronts::preview_line(state, hover);
+		front_drawing::draw_border(state, c, preview.line, edges_of, [&](dcon::nation_id n) { return n == preview.target; }, 9.0f, 6.0f,
+			front_drawing::kind_draft + float(military::fronts::color_index(state.selected_front)));
+	}
+	if(drafting && !hover) {
 		std::vector<glm::vec2> points;
 		for(auto p : state.front_draft)
 			points.push_back(points.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), points[0]));

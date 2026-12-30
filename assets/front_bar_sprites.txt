@@ -41,4 +41,33 @@ spriteTypes = {
 		name = "GFX_alice_recruit_go"
 		texturefile = "assets\\front_recruit_go.png"
 	}
+	spriteType = {
+		name = "GFX_alice_stance_window"
+		texturefile = "assets\\front_stance_window.png"
+	}
+	spriteType = {
+		name = "GFX_alice_front_new"
+		texturefile = "assets\\front_new.png"
+	}
+	spriteType = {
+		name = "GFX_alice_front_no_general"
+		texturefile = "assets\\front_no_general.png"
+	}
+	spriteType = {
+		name = "GFX_alice_army_list"
+		texturefile = "assets\\front_army_list.png"
+	}
+	spriteType = {
+		name = "GFX_alice_army_row"
+		texturefile = "assets\\front_army_row.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "GFX_alice_army_row_remove"
+		texturefile = "assets\\front_row_remove.png"
+	}
+	spriteType = {
+		name = "GFX_alice_army_list_all"
+		texturefile = "assets\\front_list_all.png"
+	}
 }

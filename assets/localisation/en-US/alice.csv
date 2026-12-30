@@ -2222,17 +2222,17 @@ show_assigned_leaders_tt;Show already-assigned leaders in the leader listbox
 alice_preview_btn_text;PREVIEW
 alice_preview_btn_tooltip;Start the game without any changes being made to the save (no AI activated and no other changes to the gamestate) without the ability to un-pause
 alice_preview_btn_no_mp_tooltip;Preview game is only allowed in single-player
-alice_front_invasion_tt;Naval invasion (B). Click an enemy coast. The armies gather at the nearest port of yours and transports come by themselves; press the green arrow to embark. To choose the port, drag from it to the enemy coast. Units you have selected take part, otherwise as many free armies as your transports can lift. Put warships in the transport fleet if the enemy has a navy.
-alice_front_hint_invasion;Click the enemy coast to land on, or drag there from the port to use. Esc cancels.
-alice_front_hint_embark;Press the green arrow to embark once everybody is in place.
-alice_invasion_gathering;gathering $x$/$y$
-alice_invasion_no_ships;ships $x$ of $y$
-alice_invasion_awaiting_ships;ships on the way
-alice_invasion_ready;ready, armies: $y$
-alice_invasion_boarding;boarding $x$/$y$
-alice_invasion_at_sea;at sea, armies: $y$
-alice_invasion_landing;landing $x$/$y$
-alice_invasion_called_off;called off
+alice_front_invasion_tt;Naval invasion (N). Click an enemy coast. The army gathers at the nearest port of yours and transports come by themselves. To choose the port, drag from it to the coast.
+alice_front_hint_invasion;Click an enemy coast to land on.
+alice_front_hint_embark;press the green arrow on its card to sail
+alice_invasion_gathering;Gathering $x$/$y$
+alice_invasion_no_ships;Ships $x$/$y$
+alice_invasion_awaiting_ships;Ships coming
+alice_invasion_ready;Ready to sail
+alice_invasion_boarding;Boarding $x$/$y$
+alice_invasion_at_sea;At sea
+alice_invasion_landing;Landing $x$/$y$
+alice_invasion_called_off;Called off
 alice_invasion_info_from;Sails from $x$
 alice_invasion_info_ships;Transports in the navy: $x$. The largest army needs $y$.
 alice_invasion_info_steps;Once the beach is taken the armies there become an ordinary front. If not everybody fits, the ships come back for the rest.
@@ -2242,9 +2242,9 @@ alice_marshal_card_tt;Click: give orders to all these armies at once. A line dra
 alice_marshal_execute_tt;Starts or stops the attack of every army under this marshal.
 alice_marshal_info_name;Field marshal: $x$, the most prestigious general among these armies
 alice_marshal_nobody;No general
-alice_marshal_status;Fronts: $x$, armies: $y$
+alice_marshal_status;Armies: $x$
 alice_invasion_info_danger;The enemy has the stronger navy. Transports without an escort may be sunk with everybody on board.
-alice_front_hint_embark_danger;The enemy navy is stronger than ours and may sink the transports. The green arrow embarks anyway.
+alice_front_hint_embark_danger;the enemy navy is stronger. The green arrow sails anyway
 alice_recruit_tt;Raise troops for this front. The nearest soldiers are recruited, form up a little behind the line and join by themselves.
 alice_recruit_step_tt;Shift and click: five at a time.
 alice_recruit_title;Raise troops for
@@ -2256,36 +2256,65 @@ alice_recruit_go_tt;Starts recruiting. The goods are bought on the market as usu
 alice_recruit_replace;Replace losses
 alice_recruit_replace_tt;Raises destroyed regiments again by itself for as long as this is on, and soldiers are left. Armies you take off the front do not count as losses.
 alice_recruit_replacing;Losses are replaced
-alice_front_new;New front (Z)
-alice_front_new_tt;Front line (Z). Click or drag over the enemy border. Units you have selected go to the front; if a front is selected, it moves there with its armies; otherwise every free army nearby joins. You can also prepare a front against a neighbor in peacetime.
-alice_front_offensive_tt;Offensive line (X). Drag across enemy land to draw the line you want to reach. The whole front advances on it and stops there.
-alice_front_spearhead_tt;Spearhead (C). Click or drag to one enemy province. The front masses at one spot and drives straight for it, leaving the flanks alone.
-alice_front_fallback_tt;Fallback line (V). Drag across your own land to draw the line to withdraw to when things go wrong.
+alice_front_army;Army
+alice_front_free;$x$ free
+alice_front_new_army_tt;Makes an army of the units you have selected. Then click an enemy border to give it a front line. With nothing selected, all free units near that border join. The number shows how many units belong to no army.
+alice_front_stance_title;Attack style
+alice_front_stance_hold_tt;Hold: mans the line and never attacks.
+alice_front_stance_cautious_tt;Careful: attacks only when fully prepared and clearly stronger.
+alice_front_stance_balanced_tt;Balanced: attacks where it is stronger.
+alice_front_stance_aggressive_tt;Rush: attacks even at equal odds.
+alice_front_hint_units;These units belong to no army. New army or Z gives them orders.
+alice_front_hint_no_line;no orders. Place a front line (Z) or an invasion (N).
+alice_front_status_preparing;Preparing
+alice_front_status_ready;Ready
+alice_front_status_no_orders;No orders
+alice_front_status_fighting;Fighting: $x$
+alice_front_info_no_orders;This army has no orders and stays where it is.
+alice_marshal_title;Marshal
+alice_front_row_tt;Click: select this unit alone and go to it. Green: morale. Orange: strength. The numbers are infantry, artillery and cavalry.
+alice_front_row_remove_tt;Takes this unit out of the army.
+alice_front_list_all_tt;Selects the whole army. Again: go to it.
+alice_front_list_close_tt;Close (Esc)
+alice_front_list_size;Units: $x$, regiments: $y$
+alice_front_row_battle;In battle
+alice_front_row_retreat;Retreating
+alice_front_row_sea;At sea
+alice_front_row_hand;Moved by hand
+alice_front_row_marching;Marching
+alice_front_row_siege;Besieging
+alice_front_row_line;On the line
+alice_front_row_waiting;Waiting
+alice_front_new;New army
+alice_front_new_tt;Front line (Z). Move the mouse over a border to see the line and click to place it. The selected army goes there; with nothing selected, a new army of all free units nearby.
+alice_front_offensive_tt;Offensive line (X). Drag across enemy land to where the army should advance.
+alice_front_spearhead_tt;Spearhead (Shift+X). Click an enemy province: the army drives straight for it and leaves the rest alone.
+alice_front_fallback_tt;Fallback line (C). Drag across your own land. The army goes there when you order it to withdraw.
 alice_front_execute_tt;Starts or stops the attack. Armies that wait next to the enemy build up planning, which adds to their combat dice until the battle uses it up. Without an offensive line the front attacks wherever it has the advantage.
-alice_front_fall_back_tt;Withdraws the front to its fallback line. Click again to send it back to the border.
-alice_front_stance_tt;How much risk the front takes. Hold: never attacks. Careful: only with full planning and twice the strength. Balanced: with a clear advantage. Rush: at even odds and below. Click to change.
-alice_front_add_tt;Adds every free army within reach to this front.
-alice_front_remove_tt;Takes the selected units off this front, so that you can command them yourself. Click a unit on the map first to release only that one.
-alice_front_delete_tt;Erases the drawn plans. If there are none, removes the front and frees its armies.
-alice_front_card_tt;Click: select this front and its armies. Right click on the map then orders all of them by hand; they return to the plan a few days after they arrive. Ctrl and click: add the selected units to this front.
-alice_front_card_add_tt;Adds the selected units to this front.
+alice_front_fall_back_tt;Withdraw (V). The army goes back to its fallback line. Again: it returns to the front.
+alice_front_stance_tt;Attack style. Click to choose.
+alice_front_add_tt;Adds all free units nearby to the army.
+alice_front_remove_tt;Takes the selected units out of the army (Ctrl+H).
+alice_front_delete_tt;Deletes orders (Del): first the offensive and fallback lines, then the front line, at last the army itself. The units stay.
+alice_front_card_tt;Click: select the army. Click again: go to it. Right click: add the selected units. Right click on the map moves all its units by hand; they return to the plan after five days.
+alice_front_card_add_tt;Adds the selected units to this army.
 alice_front_stance_hold;Hold
 alice_front_stance_cautious;Careful
 alice_front_stance_balanced;Balanced
 alice_front_stance_aggressive;Rush
 alice_front_status_recruits;Armies: $x$, +$num$
 alice_front_status_holding;Armies: $x$, $y$
-alice_front_status_attacking;$x$ attack, $y$
-alice_front_status_falling_back;$x$ withdraw
-alice_front_status_empty;no armies
-alice_front_status_no_border;no border
+alice_front_status_attacking;Attacking
+alice_front_status_falling_back;Withdrawing
+alice_front_status_empty;No units
+alice_front_status_no_border;No border
 alice_front_info_strength;Regiments: $x$ ours, $y$ enemy in sight
 alice_front_info_battles;Armies in battle: $x$
 alice_front_info_planning;Planning: $x$
 alice_front_info_no_border;There is no land border with this enemy at the moment
-alice_front_hint_front;Click or drag over the enemy border to place the front line. Esc cancels.
-alice_front_hint_offensive;Drag across enemy land to draw the line to advance to. Esc cancels.
-alice_front_hint_spearhead;Click the enemy province to drive for. Esc cancels.
-alice_front_hint_fallback;Drag across your own land to draw the line to withdraw to. Esc cancels.
-alice_front_hint_next;Now draw an offensive line (X) or a spearhead (C), then press the green arrow.
+alice_front_hint_front;Click an enemy border to place the front line. Esc cancels.
+alice_front_hint_offensive;Drag across enemy land to draw the line to advance to.
+alice_front_hint_spearhead;Click the enemy province to drive for.
+alice_front_hint_fallback;Drag across your own land to draw the line to withdraw to.
+alice_front_hint_next;draw where to advance (X or Shift+X)
 alice_unit_planning;Planning bonus: +$num$
