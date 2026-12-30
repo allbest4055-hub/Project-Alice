@@ -678,7 +678,7 @@ public:
 		{
 			auto title = front_title(state, f) + " (" + leader_name(state, army_leader(state, f)) + ")";
 			auto box = text::open_layout_box(contents);
-			text::add_unparsed_text_to_layout_box(state, contents, box, title, text::text_color::yellow);
+			text::add_unparsed_text_to_layout_box(state, contents, box, title);
 			text::close_layout_box(contents, box);
 		}
 		text::add_line(state, contents, "alice_front_info_strength", text::variable_type::x, text::fp_one_place{ s.own_strength }, text::variable_type::y, text::fp_one_place{ s.enemy_strength });
