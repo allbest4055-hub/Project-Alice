@@ -571,7 +571,8 @@ void handle_drag_stop(sys::state& state, int32_t x, int32_t y, sys::key_modifier
 		&& std::abs(y - state.y_drag_start) <= int32_t(std::ceil(state.x_size * 0.0025));
 
 	state.ui_state.scrollbar_timer = 0;
-	if(state.ui_state.under_mouse != nullptr || !state.drag_selecting) {
+	// in the battle planner a box may end on top of a panel, they cover much of the map there
+	if((state.ui_state.under_mouse != nullptr && state.current_scene.id != scene_id::in_game_military) || !state.drag_selecting) {
 		state.drag_selecting = false;
 		if(state.ui_state.edit_target_internal == nullptr)
 			window::change_cursor(state, window::cursor_type::normal);
