@@ -1,3 +1,4 @@
+#include "game_scene.hpp"
 #include "map_tooltip.hpp"
 #include "demographics.hpp"
 #include "rebels.hpp"
