@@ -1,0 +1,21 @@
+spriteTypes = {
+	spriteType = {
+		name = "GFX_alice_front_tools"
+		texturefile = "assets\\front_tools.png"
+		noOfFrames = 19
+	}
+	spriteType = {
+		name = "GFX_alice_front_card"
+		texturefile = "assets\\front_card.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "GFX_alice_front_card_buttons"
+		texturefile = "assets\\front_card_buttons.png"
+		noOfFrames = 3
+	}
+	spriteType = {
+		name = "GFX_alice_front_toolbar"
+		texturefile = "assets\\front_toolbar.png"
+	}
+}

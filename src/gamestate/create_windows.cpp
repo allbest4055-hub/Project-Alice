@@ -311,7 +311,7 @@ void create_in_game_windows(sys::state& state) {
 		mselection->set_visible(state, false);
 		state.ui_state.root->add_child_to_front(std::move(mselection));
 	}
-	{
+	if(state.ui_state.defs_by_name.find(state.lookup_key("alice_front_card")) != state.ui_state.defs_by_name.end()) { // a scenario made before there was a front bar does not know it
 		auto new_elm = ui::make_element_by_type<ui::front_bar_window>(state, "alice_front_bar");
 		state.ui_state.front_bar = new_elm.get();
 		state.ui_state.root->add_child_to_front(std::move(new_elm));

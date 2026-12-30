@@ -1,0 +1,169 @@
+# Loaded when the game starts, not stored in scenarios: changing it keeps scenarios and saved games valid
+guiTypes = {
+    windowType = {
+		name = "alice_front_bar"
+		position = { -560 -260 }
+		size = { 1120 260 }
+		moveable = 0
+		Orientation = "center_down"
+
+        windowType = {
+            name = "alice_front_toolbar"
+            position = { 0 0 }
+            size = { 412 46 }
+            Orientation = "UPPER_LEFT"
+
+            iconType = {
+                name = "background"
+                spriteType = "GFX_alice_front_toolbar"
+                position = { 0 0 }
+                Orientation = "UPPER_LEFT"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_front"
+                position = { 6 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_offensive"
+                position = { 44 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_spearhead"
+                position = { 82 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_fallback"
+                position = { 120 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_execute"
+                position = { 163 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_withdraw"
+                position = { 201 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_stance"
+                position = { 244 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_gather"
+                position = { 287 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_release"
+                position = { 325 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+
+            guiButtonType = {
+                name = "alice_front_tool_delete"
+                position = { 368 4 }
+                quadTextureSprite = "GFX_alice_front_tools"
+                buttonText = ""
+                buttonFont = "vic_18"
+            }
+        }
+
+        instantTextBoxType = {
+			name = "alice_front_hint"
+			position = { x = 0 y = 0 }
+			font = "Arial16"
+			text = ""
+			maxWidth = 620
+			maxHeight = 22
+			fixedsize = yes
+			format = centre
+		}
+
+        guiButtonType = {
+            name = "alice_front_new_card"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_front_card"
+            buttonText = "alice_front_new"
+            buttonFont = "Arial16"
+        }
+	}
+
+    windowType = {
+        name = "alice_front_card"
+        position = { 0 0 }
+        size = { 126 54 }
+        Orientation = "upper_left"
+
+        guiButtonType = {
+            name = "alice_front_card_button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_front_card"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        instantTextBoxType = {
+			name = "alice_front_card_name"
+			position = { x = 12 y = 6 }
+			font = "Arial14"
+			text = ""
+			maxWidth = 108
+			maxHeight = 18
+			fixedsize = yes
+			format = left
+		}
+
+        instantTextBoxType = {
+			name = "alice_front_card_status"
+			position = { x = 12 y = 28 }
+			font = "Arial12"
+			text = ""
+			maxWidth = 84
+			maxHeight = 18
+			fixedsize = yes
+			format = left
+		}
+
+        guiButtonType = {
+            name = "alice_front_card_order"
+            position = { 97 25 }
+            quadTextureSprite = "GFX_alice_front_card_buttons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+    }
+
+}

@@ -4,25 +4,6 @@ spriteTypes = {
 		texturefile = "assets\\alice_unit_bottom_bg.dds"
 	}
 	spriteType = {
-		name = "GFX_alice_front_tools"
-		texturefile = "assets\\front_tools.png"
-		noOfFrames = 19
-	}
-	spriteType = {
-		name = "GFX_alice_front_card"
-		texturefile = "assets\\front_card.png"
-		noOfFrames = 2
-	}
-	spriteType = {
-		name = "GFX_alice_front_card_buttons"
-		texturefile = "assets\\front_card_buttons.png"
-		noOfFrames = 3
-	}
-	spriteType = {
-		name = "GFX_alice_front_toolbar"
-		texturefile = "assets\\front_toolbar.png"
-	}
-	spriteType = {
 		name = "GFX_supply_prio_buttons"
 		texturefile = "assets\\supply_prio_buttons.dds"
 		noOfFrames = 3
