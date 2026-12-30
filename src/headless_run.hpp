@@ -424,7 +424,7 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 				military::fronts::toggle_fall_back(state, f);
 			printf("DAY %d: fall back\n", d);
 		}
-		if(mode == 1 && state.world.province_get_nation_from_province_control(capital) == us) {
+		if((mode == 1 || mode == 3) && state.world.province_get_nation_from_province_control(capital) == us) {
 			printf("DAY %d: capital taken\n", d);
 			mode = 0;
 		}

@@ -255,7 +255,7 @@ public:
 			set_text(state, "");
 	}
 	void render(sys::state& state, int32_t x, int32_t y) noexcept override {
-		if(!stored_text.empty())
+		if(!cached_text.empty())
 			ogl::render_alpha_colored_rect(state, float(x), float(y), float(base_data.size.x), float(base_data.size.y), 0.05f, 0.07f, 0.05f, 0.75f);
 		simple_text_element_base::render(state, x, y);
 	}
