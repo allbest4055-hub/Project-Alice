@@ -538,7 +538,9 @@ bool front_hotkeys(sys::state& state, sys::virtual_key keycode) {
 			pick_front_tool(state, sys::army_group_order::front_fallback);
 		return selected;
 	case sys::virtual_key::B:
-		if(selected || !state.selected_armies.empty() || state.selected_army_group_order == sys::army_group_order::front_create) {
+		// not while a province is open, whose window has its own use for the key
+		if(selected || !state.selected_armies.empty() || state.selected_army_group_order == sys::army_group_order::front_create
+				|| (state.local_player_nation && state.world.nation_get_is_at_war(state.local_player_nation) && !(state.ui_state.province_window && state.ui_state.province_window->is_visible()))) {
 			pick_front_tool(state, sys::army_group_order::front_invasion);
 			return true;
 		}

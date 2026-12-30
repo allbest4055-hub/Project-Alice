@@ -1189,7 +1189,8 @@ void dismiss_marshal(sys::state& state, int32_t marshal) {
 		put_under_marshal(state, f, 0);
 }
 
-// the part of a drawn line that lies before this army: every province goes to the army whose sector is nearest
+// Divides a drawn line between the armies, side by side in the order in which they stand and in proportion to their size. With fewer
+// provinces than armies, each province goes to the nearest army and the others help with the one closest to them.
 static std::vector<std::vector<dcon::province_id>> share_out(sys::state& state, std::vector<dcon::battle_front_id> const& fronts, std::vector<dcon::province_id> const& provinces) {
 	std::vector<std::vector<dcon::province_id>> shares(fronts.size());
 	auto distance_to = [&](size_t i, dcon::province_id p) {
@@ -1198,6 +1199,47 @@ static std::vector<std::vector<dcon::province_id>> share_out(sys::state& state, 
 			nearest = std::min(nearest, l == p ? 0.0f : province::direct_distance_km(state, l, p));
 		return nearest;
 	};
+	if(provinces.size() >= fronts.size() && fronts.size() > 1) {
+		std::vector<dcon::province_id> border;
+		for(auto f : fronts) {
+			for(auto p : compute_front_line(state, f))
+				border.push_back(p);
+		}
+		if(!border.empty()) {
+			line_axis along_border(state, border);
+			std::vector<std::pair<float, size_t>> order;
+			float total = 0.0f;
+			std::vector<float> size(fronts.size(), 1.0f);
+			for(size_t i = 0; i < fronts.size(); ++i) {
+				auto line = compute_front_line(state, fronts[i]);
+				float middle = 0.0f;
+				for(auto p : line)
+					middle += along_border(state, p) / float(line.size());
+				order.emplace_back(middle, i);
+				for(auto m : state.world.battle_front_get_battle_front_membership(fronts[i]))
+					size[i] += regiment_count(state, m.get_army());
+				total += size[i];
+			}
+			std::sort(order.begin(), order.end());
+			auto sorted = provinces;
+			line_axis along_line(state, sorted);
+			std::sort(sorted.begin(), sorted.end(), [&](dcon::province_id a, dcon::province_id b) { return along_line(state, a) < along_line(state, b); });
+			// both run from one end to the other, but not necessarily from the same one
+			if(distance_to(order.front().second, sorted.back()) + distance_to(order.back().second, sorted.front())
+					< distance_to(order.front().second, sorted.front()) + distance_to(order.back().second, sorted.back()))
+				std::reverse(sorted.begin(), sorted.end());
+			size_t next = 0;
+			float before = 0.0f;
+			for(size_t k = 0; k < order.size(); ++k) {
+				before += size[order[k].second];
+				auto still_to_come = order.size() - k - 1;
+				auto end = k + 1 == order.size() ? sorted.size() : std::clamp(size_t(before / total * float(sorted.size()) + 0.5f), next + 1, sorted.size() - still_to_come);
+				shares[order[k].second].assign(sorted.begin() + next, sorted.begin() + end);
+				next = end;
+			}
+			return shares;
+		}
+	}
 	for(auto p : provinces) {
 		size_t best = 0;
 		float best_distance = std::numeric_limits<float>::max();
