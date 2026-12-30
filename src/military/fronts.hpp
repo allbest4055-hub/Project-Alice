@@ -66,6 +66,7 @@ struct line_preview {
 	std::vector<dcon::province_id> line;
 };
 line_preview preview_line(sys::state& state, dcon::province_id clicked); // what set_front_line would choose
+bool faces(sys::state& state, line_preview const& preview, dcon::nation_id controller); // whether the line would run along this nation's land
 float average_strength(sys::state const& state, dcon::army_id a); // 0..1
 float average_org(sys::state const& state, dcon::army_id a);
 bool under_manual_orders(sys::state& state, dcon::army_id a);

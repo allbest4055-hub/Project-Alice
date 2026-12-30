@@ -429,7 +429,7 @@ public:
 		case sys::army_group_order::front_invasion: key = "alice_front_hint_invasion"; break;
 		default: break;
 		}
-		auto who = state.selected_marshal != 0 ? marshal_name(state, state.selected_marshal) : (front_selected(state) ? front_title(state, state.selected_front) : std::string());
+		auto who = state.selected_marshal != 0 ? text::produce_simple_string(state, "alice_marshal_title") + " " + marshal_name(state, state.selected_marshal) : (front_selected(state) ? front_title(state, state.selected_front) : std::string());
 		if(key.empty()) {
 			auto f = state.selected_front;
 			if(commanded(state).empty())
@@ -971,7 +971,7 @@ public:
 				default: ++artillery; break;
 				}
 			}
-			set_text(state, std::to_string(infantry) + "/" + std::to_string(artillery) + "/" + std::to_string(cavalry));
+			set_text(state, std::to_string(infantry) + "/" + std::to_string(cavalry) + "/" + std::to_string(artillery));
 		} else if constexpr(part == row_part::place) {
 			set_text(state, text::produce_simple_string(state, state.world.province_get_name(state.world.army_get_location_from_army_location(a))));
 		} else {

@@ -1940,6 +1940,9 @@ static dcon::nation_id opponent_at(sys::state& state, dcon::nation_id owner, dco
 	return target;
 }
 
+bool faces(sys::state& state, line_preview const& preview, dcon::nation_id controller) {
+	return is_hostile(state, state.local_player_nation, preview.target, controller);
+}
 line_preview preview_line(sys::state& state, dcon::province_id clicked) {
 	line_preview result;
 	result.target = opponent_at(state, state.local_player_nation, clicked);

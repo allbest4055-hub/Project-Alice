@@ -537,7 +537,7 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 		front_drawing::draw_front(state, c, f, edges_of);
 	if(hover) {
 		auto preview = military::fronts::preview_line(state, hover);
-		front_drawing::draw_border(state, c, preview.line, edges_of, [&](dcon::nation_id n) { return n == preview.target; }, 9.0f, 6.0f,
+		front_drawing::draw_border(state, c, preview.line, edges_of, [&](dcon::nation_id n) { return military::fronts::faces(state, preview, n); }, 9.0f, 6.0f,
 			front_drawing::kind_draft + float(military::fronts::color_index(state.selected_front)));
 	}
 	if(drafting && !hover) {

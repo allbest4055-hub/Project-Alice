@@ -2272,7 +2272,7 @@ alice_front_status_no_orders;No orders
 alice_front_status_fighting;Fighting: $x$
 alice_front_info_no_orders;This army has no orders and stays where it is.
 alice_marshal_title;Marshal
-alice_front_row_tt;Click: select this unit alone and go to it. Green: morale. Orange: strength. The numbers are infantry, artillery and cavalry.
+alice_front_row_tt;Click: select this unit alone and go to it. Green: morale. Orange: strength. The numbers are infantry, cavalry and artillery.
 alice_front_row_remove_tt;Takes this unit out of the army.
 alice_front_list_all_tt;Selects the whole army. Again: go to it.
 alice_front_list_close_tt;Close (Esc)
