@@ -614,11 +614,8 @@ void display_data::create_meshes() {
 	create_unit_arrow_vbo(vbo_array[vo_objective_unit_arrow], objective_unit_arrow_vertices);
 	glBindVertexArray(vao_array[vo_other_objective_unit_arrow]);
 	create_unit_arrow_vbo(vbo_array[vo_other_objective_unit_arrow], other_objective_unit_arrow_vertices);
-	if(front_lines_changed) {
-		glBindVertexArray(vao_array[vo_front_line]);
-		create_unit_arrow_vbo(vbo_array[vo_front_line], front_line_vertices);
-		front_lines_changed = false;
-	}
+	glBindVertexArray(vao_array[vo_front_line]);
+	create_unit_arrow_vbo(vbo_array[vo_front_line], front_line_vertices);
 	glBindVertexArray(vao_array[vo_text_line]);
 	create_text_line_vbo(vbo_array[vo_text_line]);
 	glBindVertexArray(vao_array[vo_bold_text_line]);
@@ -1932,6 +1929,10 @@ void display_data::render(
 		glUniform1f(shader_uniforms[shader_front_line][uniform_border_width], std::max(1.0f / (screen_size.y * std::max(zoom, 0.1f)), 0.00004f) * std::max(1.0f, screen_size.y / 1080.0f));
 		glBindVertexArray(vao_array[vo_front_line]);
 		glBindBuffer(GL_ARRAY_BUFFER, vbo_array[vo_front_line]);
+		if(front_lines_changed) {
+			glBufferData(GL_ARRAY_BUFFER, sizeof(curved_line_vertex) * front_line_vertices.size(), front_line_vertices.data(), GL_DYNAMIC_DRAW);
+			front_lines_changed = false;
+		}
 		auto culling = glIsEnabled(GL_CULL_FACE);
 		glDisable(GL_CULL_FACE);
 		glMultiDrawArrays(GL_TRIANGLE_STRIP, front_line_starts.data(), front_line_counts.data(), (GLsizei)front_line_counts.size());
