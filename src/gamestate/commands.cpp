@@ -4450,7 +4450,14 @@ void execute_merge_armies(sys::state& state, dcon::nation_id source, dcon::army_
 		state.world.army_get_dig_in(a),
 		state.world.army_get_dig_in(b)
 	));
-	state.world.army_set_planning(a, std::min(state.world.army_get_planning(a), state.world.army_get_planning(b)));
+	{ // recruits joining an army thin out its preparations, but do not undo them
+		auto in_a = state.world.army_get_army_membership(a);
+		auto in_b = state.world.army_get_army_membership(b);
+		auto size_a = float(in_a.end() - in_a.begin());
+		auto size_b = float(in_b.end() - in_b.begin());
+		if(size_a + size_b > 0.0f)
+			state.world.army_set_planning(a, (state.world.army_get_planning(a) * size_a + state.world.army_get_planning(b) * size_b) / (size_a + size_b));
+	}
 
 	auto regs = state.world.army_get_army_membership(b);
 	while(regs.begin() != regs.end()) {

@@ -1,6 +1,8 @@
 #include "fronts.hpp"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -1231,6 +1233,14 @@ recruit_outlook get_recruit_outlook(sys::state& state, dcon::battle_front_id f, 
 	return result;
 }
 
+// Recruiting orders wait in the command queue for a moment. Until they have been carried out they can not be counted,
+// so for a few days the gathering place is kept and nothing more is ordered. Only a precaution, so it is not saved.
+constexpr uint8_t settling_days = 3;
+static std::array<std::atomic<uint8_t>, 256> orders_settling{};
+static std::atomic<uint8_t>& settling(dcon::battle_front_id f) {
+	return orders_settling[size_t(f.index()) % orders_settling.size()];
+}
+
 int32_t raise_troops(sys::state& state, dcon::battle_front_id f, troops const& order) {
 	if(!f || !state.world.battle_front_is_valid(f) || order.total() <= 0)
 		return 0;
@@ -1238,6 +1248,7 @@ int32_t raise_troops(sys::state& state, dcon::battle_front_id f, troops const& o
 	auto muster = muster_for(state, f);
 	if(!muster)
 		return 0;
+	settling(f) = settling_days; // before the place is set, as the days may be passing meanwhile
 	if(muster != state.world.battle_front_get_muster(f))
 		state.world.battle_front_set_muster(f, muster);
 	auto grounds = recruiting_grounds(state, owner, muster);
@@ -1289,6 +1300,9 @@ static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 	auto muster = state.world.battle_front_get_muster(f);
 	auto recruits = find_recruits(state, f);
 	auto on_the_way = recruits.training.total() + recruits.marching.total();
+	bool settled = settling(f) == 0;
+	if(!settled)
+		--settling(f);
 
 	if(muster && !good_muster(state, f, muster)) { // the enemy has come too close: form up somewhere else
 		auto other = find_muster(state, f);
@@ -1310,7 +1324,7 @@ static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 		}
 		recruits.at_muster.clear();
 		++plan_revision;
-	} else if(here == 0 && on_the_way == 0 && muster) {
+	} else if(here == 0 && on_the_way == 0 && muster && settled) {
 		state.world.battle_front_set_muster(f, dcon::province_id{}); // next time a better place may be free
 	}
 
@@ -1343,6 +1357,8 @@ static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 	state.world.battle_front_set_wanted_infantry(f, uint16_t(want.infantry));
 	state.world.battle_front_set_wanted_artillery(f, uint16_t(want.artillery));
 	state.world.battle_front_set_wanted_cavalry(f, uint16_t(want.cavalry));
+	if(!settled)
+		return;
 	auto coming = recruits_for(state, f);
 	raise_troops(state, f, troops{ std::max(0, want.infantry - have.infantry - coming.infantry), std::max(0, want.artillery - have.artillery - coming.artillery),
 		std::max(0, want.cavalry - have.cavalry - coming.cavalry) });
