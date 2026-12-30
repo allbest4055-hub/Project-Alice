@@ -19,6 +19,8 @@
 
 namespace military::fronts {
 
+static void forget_strength(sys::state& state, dcon::battle_front_id f);
+
 namespace {
 
 constexpr float minimum_org_to_attack = 0.5f;
@@ -742,6 +744,7 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 				inland = dcon::battle_front_id{};
 			}
 		}
+		forget_strength(state, f);
 		for(auto a : ashore) {
 			state.world.delete_battle_front_membership(state.world.army_get_battle_front_membership(a));
 			if(inland)
@@ -1054,6 +1057,297 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 	return f;
 }
 
+// ---------------------------------------------------------------- recruits
+
+static void count_type(sys::state const& state, troops& t, dcon::unit_type_id type) {
+	switch(state.military_definitions.unit_base_definitions[type].type) {
+	case military::unit_type::support:
+	case military::unit_type::special: ++t.artillery; break;
+	case military::unit_type::cavalry: ++t.cavalry; break;
+	default: ++t.infantry; break;
+	}
+}
+static void count_army(sys::state& state, troops& t, dcon::army_id a) {
+	for(auto r : state.world.army_get_army_membership(a))
+		count_type(state, t, r.get_regiment().get_type());
+}
+troops troops_in_front(sys::state& state, dcon::battle_front_id f) {
+	troops result;
+	for(auto m : state.world.battle_front_get_battle_front_membership(f))
+		count_army(state, result, m.get_army());
+	return result;
+}
+
+struct recruits_by_stage {
+	troops training;
+	troops marching;
+	troops formed_up;
+	std::vector<dcon::army_id> at_muster;
+};
+static recruits_by_stage find_recruits(sys::state& state, dcon::battle_front_id f) {
+	recruits_by_stage result;
+	auto muster = state.world.battle_front_get_muster(f);
+	if(!muster)
+		return result;
+	auto owner = state.world.battle_front_get_owner(f);
+	for(auto c : state.world.nation_get_province_land_construction(owner)) {
+		if(c.get_template_province() == muster)
+			count_type(state, result.training, c.get_type());
+	}
+	for(auto ac : state.world.nation_get_army_control(owner)) {
+		auto a = ac.get_army();
+		if(a.get_battle_front_membership().get_front() || a.get_navy_from_army_transport())
+			continue;
+		auto path = a.get_path();
+		if(a.get_moving_to_merge() && path.size() > 0 && path[0] == muster) {
+			count_army(state, result.marching, a);
+		} else if(a.get_location_from_army_location() == muster && path.size() == 0) {
+			count_army(state, result.formed_up, a);
+			result.at_muster.push_back(a);
+		}
+	}
+	return result;
+}
+troops recruits_for(sys::state& state, dcon::battle_front_id f) {
+	auto r = find_recruits(state, f);
+	return troops{ r.training.infantry + r.marching.infantry + r.formed_up.infantry, r.training.artillery + r.marching.artillery + r.formed_up.artillery,
+		r.training.cavalry + r.marching.cavalry + r.formed_up.cavalry };
+}
+
+static bool good_muster(sys::state& state, dcon::battle_front_id f, dcon::province_id p) {
+	auto owner = state.world.battle_front_get_owner(f);
+	return p && state.world.province_get_nation_from_province_control(p) == owner && state.world.province_get_nation_from_province_ownership(p) == owner
+		&& !military::province_is_under_siege(state, p);
+}
+// A quiet province of our own a little behind the line, where no other army stands: the game merges recruits into any army they meet.
+static dcon::province_id find_muster(sys::state& state, dcon::battle_front_id f) {
+	auto owner = state.world.battle_front_get_owner(f);
+	auto taken = [&](dcon::province_id p) {
+		for(auto o : list_fronts(state)) {
+			if(o != f && state.world.battle_front_get_muster(o) == p)
+				return true;
+		}
+		for(auto al : state.world.province_get_army_location(p)) {
+			if(al.get_army().get_controller_from_army_control() == owner)
+				return true;
+		}
+		return false;
+	};
+	auto queue = is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : compute_front_line(state, f);
+	std::vector<int32_t> steps(state.world.province_size(), -1);
+	for(auto p : queue)
+		steps[p.index()] = 0;
+	dcon::province_id nearest;
+	for(size_t i = 0; i < queue.size(); ++i) {
+		auto p = queue[i];
+		if(good_muster(state, f, p)) {
+			if(steps[p.index()] >= 2 && !taken(p))
+				return p;
+			if(!nearest && steps[p.index()] >= 1 && !taken(p))
+				nearest = p;
+		}
+		if(steps[p.index()] >= 12)
+			break;
+		for_each_land_neighbor(state, p, [&](dcon::province_id o) {
+			if(steps[o.index()] == -1 && is_friendly(state, owner, o)) {
+				steps[o.index()] = steps[p.index()] + 1;
+				queue.push_back(o);
+			}
+		});
+	}
+	if(!nearest && !queue.empty() && good_muster(state, f, queue[0]))
+		nearest = queue[0];
+	return nearest;
+}
+static dcon::province_id muster_for(sys::state& state, dcon::battle_front_id f) {
+	auto muster = state.world.battle_front_get_muster(f);
+	return good_muster(state, f, muster) ? muster : find_muster(state, f);
+}
+
+struct recruiting_ground {
+	dcon::province_id province;
+	dcon::culture_id culture;
+	bool accepted = false; // some unit types only take soldiers of our own or accepted cultures
+	int32_t regiments = 0; // still possible
+	float distance = 0.0f;
+};
+static std::vector<recruiting_ground> recruiting_grounds(sys::state& state, dcon::nation_id owner, dcon::province_id muster) {
+	std::vector<recruiting_ground> result;
+	if(!muster)
+		return result;
+	auto region = state.world.province_get_connected_region_id(muster);
+	for(auto po : state.world.nation_get_province_ownership(owner)) {
+		auto p = po.get_province();
+		if(p.get_nation_from_province_control() != owner || p.get_connected_region_id() != region || military::province_is_under_siege(state, p))
+			continue;
+		float divisor = state.defines.pop_size_per_regiment;
+		if(p.get_is_colonial())
+			divisor *= state.defines.pop_min_size_for_regiment_colony_multiplier;
+		else if(!p.get_is_owner_core())
+			divisor *= state.defines.pop_min_size_for_regiment_noncore_multiplier;
+		for(auto pl : p.get_pop_location()) {
+			auto pop = pl.get_pop();
+			if(pop.get_poptype() != state.culture_definitions.soldiers || pop.get_size() < state.defines.pop_min_size_for_regiment)
+				continue;
+			auto regiments = pop.get_regiment_source();
+			auto in_training = pop.get_province_land_construction();
+			auto left = int32_t(pop.get_size() / divisor + 1) - int32_t((regiments.end() - regiments.begin()) + (in_training.end() - in_training.begin()));
+			if(left <= 0)
+				continue;
+			auto same = std::find_if(result.begin(), result.end(), [&](recruiting_ground const& g) { return g.province == p.id && g.culture == pop.get_culture().id; });
+			if(same != result.end())
+				same->regiments += left;
+			else
+				result.push_back(recruiting_ground{ p.id, pop.get_culture().id, pop.get_is_primary_or_accepted_culture(), left, p.id == muster ? 0.0f : province::direct_distance_km(state, p, muster) });
+		}
+	}
+	std::sort(result.begin(), result.end(), [](recruiting_ground const& a, recruiting_ground const& b) {
+		return a.distance != b.distance ? a.distance < b.distance : (a.province.index() != b.province.index() ? a.province.index() < b.province.index() : a.culture.index() < b.culture.index());
+	});
+	return result;
+}
+
+recruit_outlook get_recruit_outlook(sys::state& state, dcon::battle_front_id f, troops const& order) {
+	recruit_outlook result;
+	if(!f || !state.world.battle_front_is_valid(f))
+		return result;
+	auto owner = state.world.battle_front_get_owner(f);
+	for(auto& g : recruiting_grounds(state, owner, muster_for(state, f)))
+		result.soldiers += g.regiments;
+	result.infantry = military::get_best_infantry(state, owner);
+	result.artillery = military::get_best_artillery(state, owner);
+	result.cavalry = military::get_best_cavalry(state, owner);
+	auto add = [&](dcon::unit_type_id type, int32_t count) {
+		if(!type || count <= 0)
+			return;
+		auto& def = state.military_definitions.unit_base_definitions[type];
+		for(uint32_t i = 0; i < economy::commodity_set::set_size && def.build_cost.commodity_type[i]; ++i)
+			result.cost += float(count) * def.build_cost.commodity_amounts[i] * state.world.commodity_get_cost(def.build_cost.commodity_type[i]);
+		result.days = std::max(result.days, int32_t(def.build_time));
+	};
+	add(result.infantry, order.infantry);
+	add(result.artillery, order.artillery);
+	add(result.cavalry, order.cavalry);
+	return result;
+}
+
+int32_t raise_troops(sys::state& state, dcon::battle_front_id f, troops const& order) {
+	if(!f || !state.world.battle_front_is_valid(f) || order.total() <= 0)
+		return 0;
+	auto owner = state.world.battle_front_get_owner(f);
+	auto muster = muster_for(state, f);
+	if(!muster)
+		return 0;
+	if(muster != state.world.battle_front_get_muster(f))
+		state.world.battle_front_set_muster(f, muster);
+	auto grounds = recruiting_grounds(state, owner, muster);
+	int32_t raised = 0;
+	auto recruit = [&](dcon::unit_type_id type, int32_t count) {
+		if(!type)
+			return;
+		bool choosy = state.military_definitions.unit_base_definitions[type].primary_culture;
+		for(auto& g : grounds) {
+			while(count > 0 && g.regiments > 0 && (g.accepted || !choosy) && command::can_start_land_unit_construction(state, owner, g.province, g.culture, type, muster)) {
+				command::start_land_unit_construction(state, owner, g.province, g.culture, type, muster);
+				--g.regiments;
+				--count;
+				++raised;
+			}
+		}
+	};
+	// the choosy ones first, while their soldiers are still free
+	recruit(military::get_best_artillery(state, owner), order.artillery);
+	recruit(military::get_best_cavalry(state, owner), order.cavalry);
+	recruit(military::get_best_infantry(state, owner), order.infantry);
+	return raised;
+}
+
+void toggle_replace_losses(sys::state& state, dcon::battle_front_id f) {
+	if(!f || !state.world.battle_front_is_valid(f))
+		return;
+	state.world.battle_front_set_replace_losses(f, !state.world.battle_front_get_replace_losses(f));
+	forget_strength(state, f); // counted from today
+}
+
+static void appoint_general(sys::state& state, dcon::nation_id owner, dcon::army_id a) {
+	if(state.world.army_get_general_from_army_leadership(a))
+		return;
+	dcon::leader_id best;
+	for(auto ll : state.world.nation_get_leader_loyalty(owner)) {
+		auto l = ll.get_leader();
+		if(l.get_is_admiral() || l.get_army_from_army_leadership())
+			continue;
+		if(!best || l.get_prestige() > state.world.leader_get_prestige(best))
+			best = l;
+	}
+	if(best && command::can_change_general(state, owner, a, best))
+		command::change_general(state, owner, a, best);
+}
+
+static void update_recruits(sys::state& state, dcon::battle_front_id f) {
+	auto owner = state.world.battle_front_get_owner(f);
+	auto muster = state.world.battle_front_get_muster(f);
+	auto recruits = find_recruits(state, f);
+	auto on_the_way = recruits.training.total() + recruits.marching.total();
+
+	if(muster && !good_muster(state, f, muster)) { // the enemy has come too close: form up somewhere else
+		auto other = find_muster(state, f);
+		if(other) {
+			for(auto c : state.world.nation_get_province_land_construction(owner)) {
+				if(c.get_template_province() == muster)
+					c.set_template_province(other);
+			}
+			state.world.battle_front_set_muster(f, other);
+		}
+		return;
+	}
+
+	// once most of them are there the army leaves for the front, and stragglers follow as another
+	if(auto here = recruits.formed_up.total(); here > 0 && (on_the_way == 0 || here >= (here + on_the_way) * 3 / 4)) {
+		for(auto a : recruits.at_muster) {
+			state.world.force_create_battle_front_membership(a, f);
+			appoint_general(state, owner, a);
+		}
+		recruits.at_muster.clear();
+		++plan_revision;
+	} else if(here == 0 && on_the_way == 0 && muster) {
+		state.world.battle_front_set_muster(f, dcon::province_id{}); // next time a better place may be free
+	}
+
+	// a few replacements do not make an army: they fill up the smallest one they stand next to
+	auto idle = [&](dcon::army_id a) {
+		return can_receive_orders(state, a) && !is_moving(state, a);
+	};
+	for(auto a : list_armies(state, f)) {
+		if(regiment_count(state, a) > 3.0f || !idle(a) || under_manual_orders(state, a))
+			continue;
+		dcon::army_id host;
+		for(auto al : state.world.province_get_army_location(state.world.army_get_location_from_army_location(a))) {
+			auto o = al.get_army().id;
+			if(o != a && front_of(state, o) == f && idle(o) && regiment_count(state, o) > 3.0f && (!host || regiment_count(state, o) < regiment_count(state, host)))
+				host = o;
+		}
+		if(host && command::can_merge_armies(state, owner, host, a)) {
+			command::merge_armies(state, owner, host, a);
+			break; // one a day, so that both sides of the next merge still exist
+		}
+	}
+
+	if(!state.world.battle_front_get_replace_losses(f))
+		return;
+	auto have = troops_in_front(state, f);
+	auto want = troops{ state.world.battle_front_get_wanted_infantry(f), state.world.battle_front_get_wanted_artillery(f), state.world.battle_front_get_wanted_cavalry(f) };
+	if(want.total() == 0 && have.total() == 0)
+		return;
+	want = troops{ std::max(want.infantry, have.infantry), std::max(want.artillery, have.artillery), std::max(want.cavalry, have.cavalry) };
+	state.world.battle_front_set_wanted_infantry(f, uint16_t(want.infantry));
+	state.world.battle_front_set_wanted_artillery(f, uint16_t(want.artillery));
+	state.world.battle_front_set_wanted_cavalry(f, uint16_t(want.cavalry));
+	auto coming = recruits_for(state, f);
+	raise_troops(state, f, troops{ std::max(0, want.infantry - have.infantry - coming.infantry), std::max(0, want.artillery - have.artillery - coming.artillery),
+		std::max(0, want.cavalry - have.cavalry - coming.cavalry) });
+}
+
 // ---------------------------------------------------------------- field marshals
 
 int32_t marshal_of(sys::state const& state, dcon::battle_front_id f) {
@@ -1126,6 +1420,7 @@ static void divide_front(sys::state& state, dcon::battle_front_id f) {
 		return pa != pb ? pa < pb : a.index() < b.index();
 	});
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	forget_strength(state, f);
 	for(int32_t i = 0; i < parts; ++i) {
 		auto part = i == 0 ? f : state.world.create_battle_front();
 		if(i > 0) {
@@ -1133,6 +1428,7 @@ static void divide_front(sys::state& state, dcon::battle_front_id f) {
 			state.world.battle_front_set_target(part, state.world.battle_front_get_target(f));
 			state.world.battle_front_set_stance(part, state.world.battle_front_get_stance(f));
 			state.world.battle_front_set_executing(part, state.world.battle_front_get_executing(f));
+			state.world.battle_front_set_replace_losses(part, state.world.battle_front_get_replace_losses(f));
 		}
 		state.world.battle_front_set_anchor(part, line[(size_t(i) * 2 + 1) * line.size() / (size_t(parts) * 2)]);
 		for(size_t j = armies.size() * size_t(i) / size_t(parts); i > 0 && j < armies.size() * size_t(i + 1) / size_t(parts); ++j) {
@@ -1539,6 +1835,8 @@ void update_all(sys::state& state) {
 		state.world.delete_battle_front(f);
 	for(auto f : mine) {
 		if(state.world.battle_front_is_valid(f))
+			update_recruits(state, f);
+		if(state.world.battle_front_is_valid(f))
 			update_front(state, f);
 	}
 	for(auto m : list_marshals(state)) { // a marshal needs at least two armies
@@ -1592,6 +1890,13 @@ void delete_front(sys::state& state, dcon::battle_front_id f) {
 	++plan_revision;
 }
 
+// Armies that the player takes away are not losses: the front measures its strength anew
+static void forget_strength(sys::state& state, dcon::battle_front_id f) {
+	state.world.battle_front_set_wanted_infantry(f, uint16_t(0));
+	state.world.battle_front_set_wanted_artillery(f, uint16_t(0));
+	state.world.battle_front_set_wanted_cavalry(f, uint16_t(0));
+}
+
 void add_army(sys::state& state, dcon::battle_front_id f, dcon::army_id a) {
 	if(!f || !state.world.army_is_valid(a) || military::get_effective_unit_commander(state, a) != state.world.battle_front_get_owner(f))
 		return;
@@ -1605,6 +1910,8 @@ void add_army(sys::state& state, dcon::battle_front_id f, dcon::army_id a) {
 		state.remove_regiment_from_all_army_groups(r);
 
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	if(auto old = state.world.army_get_front_from_battle_front_membership(a); old && old != f)
+		forget_strength(state, old);
 	if(auto old = state.world.army_get_battle_front_membership(a); old)
 		state.world.delete_battle_front_membership(old);
 	state.world.force_create_battle_front_membership(a, f);
@@ -1615,6 +1922,8 @@ void remove_army(sys::state& state, dcon::army_id a) {
 	if(!state.world.army_is_valid(a))
 		return;
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	if(auto old = state.world.army_get_front_from_battle_front_membership(a); old)
+		forget_strength(state, old);
 	if(auto old = state.world.army_get_battle_front_membership(a); old)
 		state.world.delete_battle_front_membership(old);
 	++plan_revision;

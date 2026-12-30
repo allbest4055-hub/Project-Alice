@@ -1,11 +1,13 @@
 #include "gui_fronts.hpp"
 
 #include <algorithm>
+#include <limits>
 
 #include "fronts.hpp"
 #include "game_scene.hpp"
 #include "gui_templates.hpp"
 #include "opengl_wrapper.hpp"
+#include "sound.hpp"
 #include "system_state.hpp"
 #include "text.hpp"
 
@@ -16,7 +18,7 @@ namespace {
 // pictures in front_tools.png
 enum front_icon : int32_t {
 	icon_front = 0, icon_offensive = 2, icon_spearhead = 4, icon_fallback = 6, icon_execute = 8, icon_halt = 9,
-	icon_withdraw = 10, icon_stance = 12, icon_add = 16, icon_release = 17, icon_delete = 18, icon_invasion = 19, icon_marshal = 21
+	icon_withdraw = 10, icon_stance = 12, icon_add = 16, icon_release = 17, icon_delete = 18, icon_invasion = 19, icon_marshal = 21, icon_recruit = 23
 };
 constexpr int32_t card_width = 126;
 constexpr int32_t card_height = 54;
@@ -130,7 +132,10 @@ std::string front_status(sys::state& state, dcon::battle_front_id f) {
 	text::substitution_map sub{};
 	text::add_to_substitution_map(sub, text::variable_type::x, int64_t(s.armies));
 	text::add_to_substitution_map(sub, text::variable_type::y, text::fp_percentage{ s.average_planning });
-	return text::resolve_string_substitution(state, key, sub);
+	auto status = text::resolve_string_substitution(state, key, sub);
+	if(auto coming = military::fronts::recruits_for(state, f).total(); coming > 0)
+		status += " +" + std::to_string(coming);
+	return status;
 }
 
 // explains itself in a tooltip
@@ -300,6 +305,37 @@ public:
 	}
 };
 
+// the window for raising troops: what is asked for, kept between uses
+bool recruiting = false;
+military::fronts::troops recruit_order{ 4, 3, 1 };
+
+// recruits for a marshal go to his weakest army
+dcon::battle_front_id recruiting_front(sys::state& state) {
+	dcon::battle_front_id weakest;
+	int32_t fewest = std::numeric_limits<int32_t>::max();
+	for(auto f : commanded(state)) {
+		auto size = military::fronts::troops_in_front(state, f).total() + military::fronts::recruits_for(state, f).total();
+		if(size < fewest) {
+			fewest = size;
+			weakest = f;
+		}
+	}
+	return weakest;
+}
+
+class front_recruit_button : public front_button_base {
+public:
+	std::string_view explanation(sys::state& state) noexcept override { return "alice_recruit_tt"; }
+	void button_action(sys::state& state) noexcept override {
+		recruiting = !recruiting;
+		refresh(state);
+	}
+	void on_update(sys::state& state) noexcept override {
+		disabled = commanded(state).empty();
+		frame = icon_recruit + (recruiting && !disabled ? 1 : 0);
+	}
+};
+
 // puts the selected front under a field marshal, or takes it away from him
 class front_marshal_button : public front_button_base {
 public:
@@ -336,6 +372,8 @@ public:
 			return make_element_by_type<front_tool_button<sys::army_group_order::front_fallback, icon_fallback>>(state, id);
 		if(name == "alice_front_tool_invasion")
 			return make_element_by_type<front_tool_button<sys::army_group_order::front_invasion, icon_invasion>>(state, id);
+		if(name == "alice_front_tool_recruit")
+			return make_element_by_type<front_recruit_button>(state, id);
 		if(name == "alice_front_tool_marshal")
 			return make_element_by_type<front_marshal_button>(state, id);
 		if(name == "alice_front_tool_execute")
@@ -350,6 +388,147 @@ public:
 			return make_element_by_type<front_release_button>(state, id);
 		if(name == "alice_front_tool_delete")
 			return make_element_by_type<front_delete_button>(state, id);
+		return nullptr;
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
+		return message_result::consumed;
+	}
+};
+
+enum class troop_class : uint8_t { infantry, artillery, cavalry };
+template<troop_class kind>
+int32_t& ordered() {
+	if constexpr(kind == troop_class::infantry)
+		return recruit_order.infantry;
+	else if constexpr(kind == troop_class::artillery)
+		return recruit_order.artillery;
+	else
+		return recruit_order.cavalry;
+}
+
+template<troop_class kind, int32_t step>
+class recruit_step_button : public front_button_base {
+	void change(sys::state& state, int32_t amount) noexcept {
+		ordered<kind>() = std::clamp(ordered<kind>() + amount, 0, 50);
+		sound::play_interface_sound(state, sound::get_click_sound(state), state.user_settings.interface_volume * state.user_settings.master_volume);
+		refresh(state);
+	}
+public:
+	std::string_view explanation(sys::state& state) noexcept override { return "alice_recruit_step_tt"; }
+	void button_action(sys::state& state) noexcept override { change(state, step); }
+	void button_shift_action(sys::state& state) noexcept override { change(state, step * 5); }
+	void on_update(sys::state& state) noexcept override {
+		frame = step > 0 ? 1 : 0;
+		disabled = step < 0 && ordered<kind>() == 0;
+	}
+};
+
+template<troop_class kind>
+class recruit_class_text : public simple_text_element_base {
+public:
+	void on_update(sys::state& state) noexcept override {
+		auto n = state.local_player_nation;
+		auto type = kind == troop_class::infantry ? military::get_best_infantry(state, n) : (kind == troop_class::artillery ? military::get_best_artillery(state, n) : military::get_best_cavalry(state, n));
+		set_text(state, std::to_string(ordered<kind>()) + "  " + (type ? text::produce_simple_string(state, state.military_definitions.unit_base_definitions[type].name) : std::string("-")));
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type t) noexcept override { return message_result::unseen; }
+};
+
+template<int32_t line>
+class recruit_info_text : public simple_text_element_base {
+public:
+	void on_update(sys::state& state) noexcept override {
+		auto f = recruiting_front(state);
+		if(!recruiting || !f)
+			return;
+		text::substitution_map sub{};
+		if constexpr(line == 0) {
+			set_text(state, text::produce_simple_string(state, "alice_recruit_title") + " " + front_title(state, f));
+		} else if constexpr(line == 1) {
+			auto outlook = military::fronts::get_recruit_outlook(state, f, recruit_order);
+			text::add_to_substitution_map(sub, text::variable_type::x, int64_t(outlook.soldiers));
+			set_text(state, text::resolve_string_substitution(state, "alice_recruit_soldiers", sub));
+		} else if constexpr(line == 2) {
+			auto outlook = military::fronts::get_recruit_outlook(state, f, recruit_order);
+			text::add_to_substitution_map(sub, text::variable_type::x, text::fp_currency{ outlook.cost });
+			text::add_to_substitution_map(sub, text::variable_type::y, int64_t(outlook.days));
+			set_text(state, text::resolve_string_substitution(state, "alice_recruit_cost", sub));
+		} else {
+			auto coming = military::fronts::recruits_for(state, f);
+			text::add_to_substitution_map(sub, text::variable_type::x, int64_t(coming.total()));
+			set_text(state, text::resolve_string_substitution(state, "alice_recruit_coming", sub));
+		}
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type t) noexcept override { return message_result::unseen; }
+};
+
+class recruit_go_button : public front_button_base {
+public:
+	std::string_view explanation(sys::state& state) noexcept override { return "alice_recruit_go_tt"; }
+	void button_action(sys::state& state) noexcept override {
+		military::fronts::raise_troops(state, recruiting_front(state), recruit_order);
+		refresh(state);
+	}
+	void on_update(sys::state& state) noexcept override {
+		auto f = recruiting_front(state);
+		auto possible = recruiting && f ? std::min(recruit_order.total(), military::fronts::get_recruit_outlook(state, f, recruit_order).soldiers) : 0;
+		disabled = possible <= 0;
+		text::substitution_map sub{};
+		text::add_to_substitution_map(sub, text::variable_type::x, int64_t(possible));
+		set_button_text(state, text::resolve_string_substitution(state, "alice_recruit_go", sub));
+	}
+};
+
+class recruit_replace_button : public front_button_base {
+public:
+	std::string_view explanation(sys::state& state) noexcept override { return "alice_recruit_replace_tt"; }
+	void button_action(sys::state& state) noexcept override {
+		bool on = any_of_commanded(state, [&](dcon::battle_front_id f) { return state.world.battle_front_get_replace_losses(f); });
+		for(auto f : commanded(state)) {
+			if(state.world.battle_front_get_replace_losses(f) == on)
+				military::fronts::toggle_replace_losses(state, f);
+		}
+		refresh(state);
+	}
+	void on_update(sys::state& state) noexcept override {
+		disabled = commanded(state).empty();
+		frame = any_of_commanded(state, [&](dcon::battle_front_id f) { return state.world.battle_front_get_replace_losses(f); }) ? 1 : 0;
+	}
+};
+
+class recruit_window : public window_element_base {
+public:
+	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept override {
+		if(name == "title")
+			return make_element_by_type<recruit_info_text<0>>(state, id);
+		if(name == "soldiers")
+			return make_element_by_type<recruit_info_text<1>>(state, id);
+		if(name == "cost")
+			return make_element_by_type<recruit_info_text<2>>(state, id);
+		if(name == "coming")
+			return make_element_by_type<recruit_info_text<3>>(state, id);
+		if(name == "infantry_text")
+			return make_element_by_type<recruit_class_text<troop_class::infantry>>(state, id);
+		if(name == "infantry_less")
+			return make_element_by_type<recruit_step_button<troop_class::infantry, -1>>(state, id);
+		if(name == "infantry_more")
+			return make_element_by_type<recruit_step_button<troop_class::infantry, 1>>(state, id);
+		if(name == "artillery_text")
+			return make_element_by_type<recruit_class_text<troop_class::artillery>>(state, id);
+		if(name == "artillery_less")
+			return make_element_by_type<recruit_step_button<troop_class::artillery, -1>>(state, id);
+		if(name == "artillery_more")
+			return make_element_by_type<recruit_step_button<troop_class::artillery, 1>>(state, id);
+		if(name == "cavalry_text")
+			return make_element_by_type<recruit_class_text<troop_class::cavalry>>(state, id);
+		if(name == "cavalry_less")
+			return make_element_by_type<recruit_step_button<troop_class::cavalry, -1>>(state, id);
+		if(name == "cavalry_more")
+			return make_element_by_type<recruit_step_button<troop_class::cavalry, 1>>(state, id);
+		if(name == "replace")
+			return make_element_by_type<recruit_replace_button>(state, id);
+		if(name == "go")
+			return make_element_by_type<recruit_go_button>(state, id);
 		return nullptr;
 	}
 	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
@@ -431,6 +610,10 @@ public:
 		auto s = military::fronts::summarize(state, f);
 		text::add_line(state, contents, "alice_front_info_strength", text::variable_type::x, text::fp_one_place{ s.own_strength }, text::variable_type::y, text::fp_one_place{ s.enemy_strength });
 		text::add_line(state, contents, "alice_front_info_battles", text::variable_type::x, int64_t(s.armies_in_battle));
+		if(auto coming = military::fronts::recruits_for(state, f).total(); coming > 0)
+			text::add_line(state, contents, "alice_recruit_coming", text::variable_type::x, int64_t(coming));
+		if(state.world.battle_front_get_replace_losses(f))
+			text::add_line(state, contents, "alice_recruit_replacing");
 		text::add_line(state, contents, "alice_front_info_planning", text::variable_type::x, text::fp_percentage{ s.average_planning });
 		if(s.line_length == 0)
 			text::add_line(state, contents, "alice_front_info_no_border");
@@ -625,6 +808,11 @@ std::unique_ptr<element_base> front_bar_window::make_child(sys::state& state, st
 		toolbar = ptr.get();
 		return ptr;
 	}
+	if(name == "alice_recruit_window") {
+		auto ptr = make_element_by_type<recruit_window>(state, id);
+		recruits = ptr.get();
+		return ptr;
+	}
 	if(name == "alice_front_hint") {
 		auto ptr = make_element_by_type<front_hint_text>(state, id);
 		hint = ptr.get();
@@ -703,6 +891,9 @@ void front_bar_window::on_update(sys::state& state) noexcept {
 	hint->set_visible(state, tools);
 	hint->base_data.position.x = int16_t((base_data.size.x - hint->base_data.size.x) / 2);
 	hint->base_data.position.y = int16_t(toolbar->base_data.position.y - hint->base_data.size.y - 4);
+	recruits->set_visible(state, tools && recruiting && !commanded(state).empty());
+	recruits->base_data.position.x = int16_t((base_data.size.x - recruits->base_data.size.x) / 2);
+	recruits->base_data.position.y = int16_t(hint->base_data.position.y - recruits->base_data.size.y - 4);
 }
 
 }

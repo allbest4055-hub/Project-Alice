@@ -2245,6 +2245,17 @@ alice_marshal_nobody;No general
 alice_marshal_status;$x$ fronts, $y$ armies
 alice_invasion_info_danger;The enemy has the stronger navy. Transports without an escort may be sunk with everybody on board.
 alice_front_hint_embark_danger;The enemy navy is stronger than ours and may sink the transports. The green arrow embarks anyway.
+alice_recruit_tt;Raise troops for this front. The nearest soldiers are recruited, form up a little behind the line and join by themselves.
+alice_recruit_step_tt;Shift and click: five at a time.
+alice_recruit_title;Raise troops for
+alice_recruit_soldiers;Soldiers within reach: $x$ regiments
+alice_recruit_cost;Goods worth about $x$, at least $y$ days
+alice_recruit_coming;On their way: $x$ regiments
+alice_recruit_go;Raise $x$
+alice_recruit_go_tt;Starts recruiting. The goods are bought on the market as usual, so shortages delay it. Once most of the regiments have formed up they march to the front, under the best general without a command.
+alice_recruit_replace;Replace losses
+alice_recruit_replace_tt;Raises destroyed regiments again by itself for as long as this is on, and soldiers are left. Armies you take off the front do not count as losses.
+alice_recruit_replacing;Losses are replaced
 alice_front_new;New front (Z)
 alice_front_new_tt;Front line (Z). Click or drag over the enemy border. Units you have selected go to the front; if a front is selected, it moves there with its armies; otherwise every free army nearby joins. You can also prepare a front against a neighbor in peacetime.
 alice_front_offensive_tt;Offensive line (X). Drag across enemy land to draw the line you want to reach. The whole front advances on it and stops there.

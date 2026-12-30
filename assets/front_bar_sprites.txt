@@ -2,7 +2,7 @@ spriteTypes = {
 	spriteType = {
 		name = "GFX_alice_front_tools"
 		texturefile = "assets\\front_tools.png"
-		noOfFrames = 23
+		noOfFrames = 25
 	}
 	spriteType = {
 		name = "GFX_alice_front_card"
@@ -22,5 +22,23 @@ spriteTypes = {
 		name = "GFX_alice_marshal_card"
 		texturefile = "assets\\front_marshal_card.png"
 		noOfFrames = 2
+	}
+	spriteType = {
+		name = "GFX_alice_recruit_window"
+		texturefile = "assets\\front_recruit_window.png"
+	}
+	spriteType = {
+		name = "GFX_alice_front_steps"
+		texturefile = "assets\\front_steps.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "GFX_alice_recruit_replace"
+		texturefile = "assets\\front_recruit_replace.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "GFX_alice_recruit_go"
+		texturefile = "assets\\front_recruit_go.png"
 	}
 }

@@ -75,6 +75,28 @@ bool is_invasion(sys::state const& state, dcon::battle_front_id f);
 invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f);
 std::vector<dcon::province_id> invasion_route(sys::state& state, dcon::battle_front_id f); // port, sea provinces, beach
 
+// Raising troops for a front. They are recruited from the soldiers nearest to it, walk to a province behind the line, form up there and
+// join. Counted in regiments, by class; the best unit type we have of each class is used.
+struct troops {
+	int32_t infantry = 0;
+	int32_t artillery = 0;
+	int32_t cavalry = 0;
+	int32_t total() const { return infantry + artillery + cavalry; }
+};
+struct recruit_outlook {
+	int32_t soldiers = 0; // regiments that the soldiers within reach can still fill
+	float cost = 0.0f;
+	int32_t days = 0;     // to train, if no goods are missing
+	dcon::unit_type_id infantry;
+	dcon::unit_type_id artillery;
+	dcon::unit_type_id cavalry;
+};
+recruit_outlook get_recruit_outlook(sys::state& state, dcon::battle_front_id f, troops const& order);
+int32_t raise_troops(sys::state& state, dcon::battle_front_id f, troops const& order); // returns how many regiments were ordered
+troops troops_in_front(sys::state& state, dcon::battle_front_id f);
+troops recruits_for(sys::state& state, dcon::battle_front_id f); // in training, on the march or forming up
+void toggle_replace_losses(sys::state& state, dcon::battle_front_id f); // destroyed regiments are raised again by themselves
+
 // Field marshals command several fronts against the same enemy: the border is divided between their armies, and orders go to all of them.
 constexpr int32_t max_marshals = 7;
 constexpr int32_t max_armies_per_marshal = 5;

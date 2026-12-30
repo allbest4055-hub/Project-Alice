@@ -8,6 +8,7 @@ class front_bar_window : public window_element_base {
 	static constexpr int32_t card_count = 16;
 	element_base* toolbar = nullptr;
 	element_base* hint = nullptr;
+	element_base* recruits = nullptr;
 	element_base* new_card = nullptr;
 	std::vector<element_base*> cards;
 	std::vector<element_base*> marshal_cards;

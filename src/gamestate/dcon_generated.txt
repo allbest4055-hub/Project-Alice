@@ -2180,6 +2180,46 @@ object {
 	}
 
 	property {
+		name { replace_losses }
+		type { bitfield }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { muster }
+		type { province_id }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { wanted_infantry }
+		type { uint16_t }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { wanted_artillery }
+		type { uint16_t }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
+		name { wanted_cavalry }
+		type { uint16_t }
+		tag { local_save }
+		tag{ keep_after_state_reload }
+		tag { mp_checksum_excluded }
+	}
+
+	property {
 		name { offensive_targets }
 		type { vector_pool{4000}{province_id} }
 		tag { local_save }
