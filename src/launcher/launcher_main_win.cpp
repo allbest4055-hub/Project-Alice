@@ -162,17 +162,7 @@ void make_mod_file() {
 			auto pdir = simple_fs::get_or_create_settings_directory();
 			simple_fs::write_file(pdir, NATIVE("scenario_errors.txt"), assembled_file.data(), uint32_t(assembled_file.length()));
 
-			if(!err.accumulated_errors.empty()) {
-				auto fname = simple_fs::get_full_name(pdir) + NATIVE("\\scenario_errors.txt");
-				ShellExecuteW(
-					nullptr,
-					L"open",
-					fname.c_str(),
-					nullptr,
-					nullptr,
-					SW_NORMAL
-				);
-			}
+			// the list is only saved, not opened: big mods always have some of these and it looks like a failure
 		}
 		file_is_ready.store(true, std::memory_order::memory_order_release);
 

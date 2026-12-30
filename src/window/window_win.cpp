@@ -92,7 +92,12 @@ void set_borderless_full_screen(sys::state& game_state, bool fullscreen) {
 	}
 }
 
+// for the startup log
+static bool close_requested_by_game = false;
+static uint64_t log_start_time = GetTickCount64() / 1000;
+
 void close_window(sys::state& game_state) {
+	close_requested_by_game = true;
 	if(game_state.win_ptr && game_state.win_ptr->hwnd)
 		PostMessageW(game_state.win_ptr->hwnd, WM_CLOSE, 0, 0);
 }
@@ -133,6 +138,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
 
 	switch(message) {
 	case WM_CLOSE:
+		OutputDebugStringA((std::string("closing: the window was asked to close ") + (close_requested_by_game ? "by a button in the game" : "from outside the game (X, Alt+F4, taskbar or another program)") + ", seconds after start: " + std::to_string(GetTickCount64() / 1000 - log_start_time) + "\n").c_str());
 		DestroyWindow(hwnd);
 		SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR) nullptr);
 		return 0;
@@ -543,6 +549,8 @@ void create_window(sys::state& game_state, creation_parameters const& params) {
 	OutputDebugStringA("startup: done, entering the main loop\n");
 	change_cursor(game_state, cursor_type::normal_cancel_busy);
 	int logged_frames = 0;
+	uint64_t frames = 0;
+	uint64_t next_report = 0;
 
 	
 
@@ -564,6 +572,11 @@ void create_window(sys::state& game_state, creation_parameters const& params) {
 			SwapBuffers(game_state.win_ptr->opengl_window_dc);
 			if(logged_frames < 3)
 				OutputDebugStringA(++logged_frames < 3 ? "startup: frame drawn\n" : "startup: third frame drawn\n");
+			++frames;
+			if(auto now = GetTickCount64() / 1000; now >= next_report) {
+				next_report = now + 15;
+				OutputDebugStringA((std::string("running: ") + std::to_string(now - log_start_time) + " s, frames drawn " + std::to_string(frames) + ", in the background " + (GetForegroundWindow() == game_state.win_ptr->hwnd ? "no" : "yes") + "\n").c_str());
+			}
 		}
 	}
 
