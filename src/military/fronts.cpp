@@ -691,6 +691,7 @@ static bool order_safe_move(sys::state& state, dcon::nation_id owner, dcon::army
 	return order_move(state, owner, a, way == quick ? to : way.back());
 }
 
+static std::atomic<uint8_t>& settling(dcon::battle_front_id f);
 // Looks only at where everybody is today, so it carries on by itself after a battle, a loaded game or a change of plan.
 static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 	auto owner = state.world.battle_front_get_owner(f);
@@ -756,17 +757,18 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 		++plan_revision;
 	}
 
+	bool more_coming = recruits_for(state, f).total() > 0 || settling(f) > 0;
 	if(waiting.empty() && aboard.empty() && ashore.empty()) {
 		bool fighting = false;
 		for([[maybe_unused]] auto m : state.world.battle_front_get_battle_front_membership(f))
 			fighting = true;
-		if(!fighting && (beach_is_ours || !beach)) {
+		if(!fighting && !more_coming && (beach_is_ours || !beach)) {
 			state.world.delete_battle_front(f);
 			++plan_revision;
 			return;
 		}
 	}
-	if((!beach && aboard.empty()) || (armies_in(state, f) == 0 && go)) { // called off with everybody on dry land, or nobody left
+	if((!beach && aboard.empty()) || (armies_in(state, f) == 0 && go && !more_coming)) { // called off with everybody on dry land, or nobody left
 		state.world.delete_battle_front(f);
 		++plan_revision;
 		return;

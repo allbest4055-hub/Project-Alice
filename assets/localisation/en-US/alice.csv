@@ -2228,9 +2228,9 @@ alice_front_hint_embark;Press the green arrow to embark once everybody is in pla
 alice_invasion_gathering;gathering $x$/$y$
 alice_invasion_no_ships;ships $x$ of $y$
 alice_invasion_awaiting_ships;ships on the way
-alice_invasion_ready;ready, $y$ armies
+alice_invasion_ready;ready, armies: $y$
 alice_invasion_boarding;boarding $x$/$y$
-alice_invasion_at_sea;at sea, $y$ armies
+alice_invasion_at_sea;at sea, armies: $y$
 alice_invasion_landing;landing $x$/$y$
 alice_invasion_called_off;called off
 alice_invasion_info_from;Sails from $x$
@@ -2242,7 +2242,7 @@ alice_marshal_card_tt;Click: give orders to all these armies at once. A line dra
 alice_marshal_execute_tt;Starts or stops the attack of every army under this marshal.
 alice_marshal_info_name;Field marshal: $x$, the most prestigious general among these armies
 alice_marshal_nobody;No general
-alice_marshal_status;$x$ fronts, $y$ armies
+alice_marshal_status;Fronts: $x$, armies: $y$
 alice_invasion_info_danger;The enemy has the stronger navy. Transports without an escort may be sunk with everybody on board.
 alice_front_hint_embark_danger;The enemy navy is stronger than ours and may sink the transports. The green arrow embarks anyway.
 alice_recruit_tt;Raise troops for this front. The nearest soldiers are recruited, form up a little behind the line and join by themselves.
@@ -2273,7 +2273,7 @@ alice_front_stance_hold;Hold
 alice_front_stance_cautious;Careful
 alice_front_stance_balanced;Balanced
 alice_front_stance_aggressive;Rush
-alice_front_status_holding;$x$ armies, $y$
+alice_front_status_holding;Armies: $x$, $y$
 alice_front_status_attacking;$x$ attack, $y$
 alice_front_status_falling_back;$x$ withdraw
 alice_front_status_empty;no armies
