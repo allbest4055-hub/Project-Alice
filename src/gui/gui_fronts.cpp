@@ -418,7 +418,7 @@ public:
 			return;
 		if(military::fronts::is_invasion(state, f)) {
 			auto i = military::fronts::get_invasion_state(state, f);
-			text::add_line(state, contents, "alice_invasion_info_from", text::variable_type::x, text::get_name(state, dcon::fatten(state.world, state.world.battle_front_get_anchor(f))));
+			text::add_line(state, contents, "alice_invasion_info_from", text::variable_type::x, state.world.province_get_name(state.world.battle_front_get_anchor(f)));
 			text::add_line(state, contents, "alice_invasion_info_ships", text::variable_type::x, int64_t(i.transports), text::variable_type::y, int64_t(i.transports_needed));
 			text::add_line(state, contents, "alice_invasion_info_steps");
 			text::add_line_break_to_layout(state, contents);
