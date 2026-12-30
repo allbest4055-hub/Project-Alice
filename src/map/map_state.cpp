@@ -1,4 +1,5 @@
 #include "fronts.hpp"
+#include "game_scene.hpp"
 #include "map_state.hpp"
 
 #include <glm/gtx/intersect.hpp>
@@ -463,7 +464,7 @@ void draw_front(sys::state& state, canvas& c, dcon::battle_front_id f, std::vect
 	float length = 0.0f;
 	for(size_t i = 1; i < path.size(); ++i)
 		length += glm::distance(path[i - 1], path[i]);
-	c.arrow(path, std::clamp(length * (spearhead ? 0.05f : 0.09f), 0.0006f, spearhead ? 0.0022f : 0.0045f), kind_arrow + color);
+	c.arrow(path, std::clamp(length * (spearhead ? 0.04f : 0.06f), 0.0006f, spearhead ? 0.0018f : 0.0032f), kind_arrow + color);
 }
 
 } // namespace front_drawing
@@ -544,7 +545,9 @@ void update_unit_arrows(sys::state& state, display_data& map_data) {
 		return;
 	}
 
-	for(auto selected_army : state.selected_armies) {
+	// with a whole front selected its plan is shown, and not the march of every single army
+	static const std::vector<dcon::army_id> nobody;
+	for(auto selected_army : (game_scene::whole_front_selected(state) ? nobody : state.selected_armies)) {
 		if(auto ps = state.world.army_get_path(selected_army); ps.size() > 0) {
 			auto dest_controller = state.world.province_get_nation_from_province_control(ps[0]);
 			if(state.world.army_get_black_flag(selected_army) || state.world.army_get_is_retreating(selected_army)) {
