@@ -234,6 +234,7 @@ constexpr float kind_draft = 64.0f;
 struct canvas {
 	display_data& map_data;
 	float ratio; // map width / map height
+	float pixel; // in map heights
 
 	glm::vec2 to_vertex(glm::vec2 p) const { return glm::vec2(p.x / ratio, p.y); }
 	void begin() { map_data.front_line_starts.push_back(GLint(map_data.front_line_vertices.size())); }
@@ -464,7 +465,8 @@ void draw_front(sys::state& state, canvas& c, dcon::battle_front_id f, std::vect
 	float length = 0.0f;
 	for(size_t i = 1; i < path.size(); ++i)
 		length += glm::distance(path[i - 1], path[i]);
-	c.arrow(path, std::clamp(length * (spearhead ? 0.04f : 0.06f), 0.0006f, spearhead ? 0.0018f : 0.0032f), kind_arrow + color);
+	auto width = std::clamp(length * (spearhead ? 0.04f : 0.06f), 0.0006f, spearhead ? 0.0018f : 0.0032f);
+	c.arrow(path, std::clamp(width, c.pixel * 5.0f, c.pixel * (spearhead ? 13.0f : 20.0f)), kind_arrow + color);
 }
 
 } // namespace front_drawing
@@ -483,10 +485,13 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 		return;
 
 	auto now = std::chrono::steady_clock::now();
-	bool changed = last_selected != state.selected_front || last_draft != state.front_draft.size() || !visible;
+	static float last_zoom = 1.0f;
+	auto zoom = std::max(state.map_state.get_zoom(), 0.1f);
+	bool changed = zoom > last_zoom * 1.04f || zoom < last_zoom * 0.96f || last_selected != state.selected_front || last_draft != state.front_draft.size() || !visible;
 	if(!changed && now - last_build < std::chrono::milliseconds(200))
 		return;
 	last_build = now;
+	last_zoom = zoom;
 	last_selected = state.selected_front;
 	last_draft = state.front_draft.size();
 
@@ -502,7 +507,7 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 		}
 	}
 
-	front_drawing::canvas c{ map_data, float(map_data.size_x) / float(map_data.size_y) };
+	front_drawing::canvas c{ map_data, float(map_data.size_x) / float(map_data.size_y), 1.0f / (float(std::max(state.y_size, 1)) * zoom) };
 	for(auto f : fronts)
 		front_drawing::draw_front(state, c, f, edges_of);
 	if(drafting) {
