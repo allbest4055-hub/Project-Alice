@@ -4,6 +4,7 @@
 
 #include "fleets.hpp"
 #include "game_scene.hpp"
+#include "gui_templates.hpp"
 #include "sound.hpp"
 #include "system_state.hpp"
 #include "text.hpp"
