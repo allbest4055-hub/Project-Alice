@@ -11,6 +11,7 @@
 #include "sound.hpp"
 #include "system_state.hpp"
 #include "triggers.hpp"
+#include <set>
 
 namespace text {
 dcon::text_key localize_month(sys::state const& state, uint16_t month); // in text.cpp
@@ -409,7 +410,7 @@ public:
 		auto era = focus_tree::era_now(state, *tree);
 		for(size_t i = 0; i < tree->eras.size(); ++i) { // the part that has gone by is lighter
 			auto y = strip_y(int32_t(i));
-			auto h = era_strip * z;
+			auto h = std::max(18.0f, era_strip * z);
 			auto& e = tree->eras[i];
 			auto part = std::clamp(float(int32_t(state.current_date.value) - int32_t(e.from.value)) / float(int32_t(e.until.value) - int32_t(e.from.value) + 1), 0.0f, 1.0f);
 			auto now = int32_t(i) == era;
@@ -1065,7 +1066,10 @@ struct watcher {
 	std::vector<focus_tree::status> states;
 	std::vector<int32_t> days;
 
-	void tell(sys::state& state, char const* title, std::function<void(sys::state&, text::layout_base&)>&& body) {
+	// the news bears the name of the project; a message keeps only a pointer to its title, so the names stay here
+	void tell(sys::state& state, focus_tree::box const& b, std::function<void(sys::state&, text::layout_base&)>&& body) {
+		static std::set<std::string> titles;
+		auto title = titles.insert(b.key + "_title").first->c_str();
 		feed::take_message(state, notification::message{ std::move(body), title, state.local_player_nation, dcon::nation_id{}, dcon::nation_id{}, sys::message_base_type::decision, dcon::province_id{} }, false);
 	}
 	void look_at(sys::state& state, snapshot const& s) {
@@ -1075,7 +1079,6 @@ struct watcher {
 			for(size_t i = 0; i < states.size(); ++i) {
 				if(states[i] != focus_tree::status::running || s.states[i] != focus_tree::status::done)
 					continue;
-				auto name = box_name(state, t.boxes[i]);
 				auto result = state.key_is_localized(t.boxes[i].result) ? text::produce_simple_string(state, t.boxes[i].result) : std::string();
 				std::vector<std::string> now;
 				for(size_t k = 0; k < states.size(); ++k) {
@@ -1083,8 +1086,8 @@ struct watcher {
 					if(was_shut && (s.states[k] == focus_tree::status::available || s.states[k] == focus_tree::status::waiting))
 						now.push_back(box_name(state, t.boxes[k]));
 				}
-				tell(state, "alice_focus_msg_done", [name, result, now](sys::state& st, text::layout_base& contents) {
-					write_line(st, contents, name, text::text_color::yellow);
+				tell(state, t.boxes[i], [result, now](sys::state& st, text::layout_base& contents) {
+					write_line(st, contents, words(st, "alice_focus_msg_done"), text::text_color::green);
 					if(!result.empty())
 						write_line(st, contents, result);
 					if(!now.empty()) {
@@ -1103,8 +1106,10 @@ struct watcher {
 				auto by = on_day(state, "alice_focus_due", t.boxes[i].closes);
 				auto begin = on_day(state, "alice_focus_begin_by", state.current_date + std::max(0, now), int64_t(std::max(0, now)));
 				auto cost = state.key_is_localized(t.boxes[i].penalty_text) ? text::produce_simple_string(state, t.boxes[i].penalty_text) : std::string();
-				tell(state, haste(now) == 2 ? "alice_focus_msg_urgent" : "alice_focus_msg_soon", [name, by, begin, cost](sys::state& st, text::layout_base& contents) {
-					write_line(st, contents, name, text::text_color::yellow);
+				auto h = haste(now);
+				tell(state, t.boxes[i], [h, name, by, begin, cost](sys::state& st, text::layout_base& contents) {
+					write_line(st, contents, words(st, h == 2 ? "alice_focus_msg_urgent" : "alice_focus_msg_soon"), haste_text(h));
+					write_line(st, contents, name);
 					write_line(st, contents, by);
 					write_line(st, contents, begin);
 					if(!cost.empty()) {
