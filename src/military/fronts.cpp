@@ -1337,6 +1337,9 @@ static void appoint_general(sys::state& state, dcon::nation_id owner, dcon::army
 		command::change_general(state, owner, a, best);
 }
 
+// small groups of recruits that have just joined an army; only these are merged into its other units
+static std::vector<dcon::army_id> replacements;
+
 static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 	auto owner = state.world.battle_front_get_owner(f);
 	auto muster = state.world.battle_front_get_muster(f);
@@ -1362,7 +1365,10 @@ static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 	if(auto here = recruits.formed_up.total(); here > 0 && (on_the_way == 0 || here >= (here + on_the_way) * 3 / 4)) {
 		for(auto a : recruits.at_muster) {
 			state.world.force_create_battle_front_membership(a, f);
-			appoint_general(state, owner, a);
+			if(regiment_count(state, a) <= 3.0f && std::find(replacements.begin(), replacements.end(), a) == replacements.end())
+				replacements.push_back(a);
+			else
+				appoint_general(state, owner, a);
 		}
 		recruits.at_muster.clear();
 		++plan_revision;
@@ -1375,7 +1381,7 @@ static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 		return can_receive_orders(state, a) && !is_moving(state, a);
 	};
 	for(auto a : list_armies(state, f)) {
-		if(regiment_count(state, a) > 3.0f || !idle(a) || under_manual_orders(state, a))
+		if(std::find(replacements.begin(), replacements.end(), a) == replacements.end() || regiment_count(state, a) > 3.0f || !idle(a) || under_manual_orders(state, a))
 			continue;
 		dcon::army_id host;
 		for(auto al : state.world.province_get_army_location(state.world.army_get_location_from_army_location(a))) {
@@ -1385,6 +1391,7 @@ static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 		}
 		if(host && command::can_merge_armies(state, owner, host, a)) {
 			command::merge_armies(state, owner, host, a);
+			std::erase(replacements, a);
 			break; // one a day, so that both sides of the next merge still exist
 		}
 	}
@@ -1893,6 +1900,7 @@ void update_all(sys::state& state) {
 	if(last_seed != state.game_seed || state.current_date < last_update) { // another game was loaded
 		order_book.clear();
 		navy_order_book.clear();
+		replacements.clear();
 	}
 	navies_in_use.clear();
 	last_update = state.current_date;
