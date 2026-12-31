@@ -1,0 +1,18 @@
+LIBRARY icu.dll
+EXPORTS
+ubidi_close
+ubidi_countRuns
+ubidi_getVisualRun
+ubidi_open
+ubidi_openSized
+ubidi_setPara
+ubrk_close
+ubrk_first
+ubrk_getBinaryRules
+ubrk_next
+ubrk_open
+ubrk_openBinaryRules
+ubrk_previous
+ucol_open
+ucol_strcoll
+ucol_close
