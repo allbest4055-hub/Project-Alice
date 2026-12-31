@@ -839,6 +839,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	sys::write_save_file(state, sys::save_type::normal, "clock test", "clock_test");
 	focus_tree::tree const* t = nullptr;
 	auto begin = [&](bool player) {
+		state.clear_unsaved_data(); // as the game itself does before it loads
 		sys::try_read_save_file(state, NATIVE("clock_test.bin"));
 		state.fill_unsaved_data();
 		state.local_player_nation = player ? us : dcon::nation_id{};
