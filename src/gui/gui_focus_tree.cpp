@@ -518,7 +518,7 @@ public:
 			if(icons)
 				ogl::render_subsprite(state, over_and_done ? ogl::color_modification::disabled : light, icon, icon_count(state), float(x0) + x + (box_w - icon_size) / 2.0f * z, float(y0) + y + 4.0f * z, icon_size * z, icon_size * z, icons, ui::rotation::upright, false, false);
 			if(faint && !over_and_done) // still to come: in the shade, but with its colors
-				ogl::render_alpha_colored_rect(state, float(x0) + x + 5.0f * z, float(y0) + y + 5.0f * z, (box_w - 12.0f) * z, (plate_y - 6.0f) * z, 0.08f, 0.10f, 0.07f, int32_t(i) == under ? 0.2f : 0.42f);
+				ogl::render_alpha_colored_rect(state, float(x0) + x + 5.0f * z, float(y0) + y + 5.0f * z, (box_w - 12.0f) * z, (plate_y - 6.0f) * z, 0.08f, 0.10f, 0.07f, int32_t(i) == under ? 0.12f : 0.3f);
 			if(st != focus_tree::status::hinted) {
 				auto color = faint ? ogl::color3f{ 0.55f, 0.55f, 0.48f } : ogl::color3f{ 0.97f, 0.92f, 0.79f };
 				auto at = plate_y * z + ((box_h - plate_y - 4.0f) * z - labels[i].height) / 2.0f;
