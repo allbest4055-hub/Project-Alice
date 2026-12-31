@@ -352,7 +352,8 @@ public:
 			auto month = [&](std::string_view key, sys::date d) {
 				auto ymd = d.to_ymd(state.start_date);
 				text::substitution_map sub;
-				text::add_to_substitution_map(sub, text::variable_type::x, text::produce_simple_string(state, text::localize_month(state, ymd.month)) + " " + std::to_string(ymd.year));
+				auto written = text::produce_simple_string(state, text::localize_month(state, ymd.month)) + " " + std::to_string(ymd.year);
+				text::add_to_substitution_map(sub, text::variable_type::x, std::string_view(written));
 				return text::resolve_string_substitution(state, key, sub);
 			};
 			t.shown = true;
