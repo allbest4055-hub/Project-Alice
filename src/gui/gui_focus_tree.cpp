@@ -101,8 +101,13 @@ snapshot look(sys::state& state) {
 	s.states.resize(s.tree->boxes.size());
 	for(size_t i = 0; i < s.states.size(); ++i)
 		s.states[i] = focus_tree::status_of(state, n, *s.tree, int32_t(i));
-	s.times = focus_tree::timings(state, n, *s.tree, s.states);
 	s.running = focus_tree::running(state, n, *s.tree);
+	int32_t busy_for = 0;
+	if(s.running >= 0) {
+		if(auto d = focus_tree::finish_date(state, n, s.tree->boxes[s.running]); d)
+			busy_for = std::max(0, int32_t(d.value) - int32_t(state.current_date.value));
+	}
+	s.times = focus_tree::timings(state, n, *s.tree, s.states, busy_for);
 	return s;
 }
 std::string names_with_rivals(sys::state& state, focus_tree::tree const& t, int32_t i) {
@@ -171,13 +176,15 @@ struct line_of_projects {
 		};
 		auto n = std::erase_if(keys, [&](std::string const& key) {
 			auto i = index(key);
-			return i < 0 || !to_be_done(s.states[i]);
+			return i >= 0 && !to_be_done(s.states[i]);
 		});
 		if(n > 0)
 			save();
 		if(s.running >= 0 || (ordered && ordered == state.current_date))
 			return;
 		for(auto& key : keys) {
+			if(index(key) < 0) // of another country's tree
+				continue;
 			auto& b = s.tree->boxes[index(key)];
 			if(s.states[index(key)] == focus_tree::status::available && command::can_take_decision(state, state.local_player_nation, b.start)) {
 				ordered = state.current_date;
@@ -721,10 +728,17 @@ void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tr
 	if(b.starts_event && (open || st == focus_tree::status::running))
 		write_line(state, contents, words(state, "alice_focus_event"));
 	if(deadline && (st == focus_tree::status::missed || (open && times[index].days != focus_tree::no_hurry)) && state.key_is_localized(b.penalty_text)) {
+		bool late = open && times[index].days < 0; // it can still be done, and costs less than leaving it
 		heading(st == focus_tree::status::missed ? "alice_focus_was_missed" : "alice_focus_if_missed");
 		auto box = text::open_layout_box(contents);
 		text::add_to_layout_box(state, contents, box, b.penalty_text);
 		text::close_layout_box(contents, box);
+		if(late && b.late_text != b.penalty_text) {
+			heading("alice_focus_if_late");
+			auto lbox = text::open_layout_box(contents);
+			text::add_to_layout_box(state, contents, lbox, b.late_text);
+			text::close_layout_box(contents, lbox);
+		}
 		write_line(state, contents, words(state, b.kind == focus_tree::penalty::lasting ? "alice_focus_lasting" : b.kind == focus_tree::penalty::setback ? "alice_focus_setback" : "alice_focus_trouble"),
 			b.kind == focus_tree::penalty::lasting ? text::text_color::red : b.kind == focus_tree::penalty::setback ? text::text_color::yellow : text::text_color::white);
 	}
@@ -1080,16 +1094,23 @@ struct watcher {
 				if(states[i] != focus_tree::status::running || s.states[i] != focus_tree::status::done)
 					continue;
 				auto result = state.key_is_localized(t.boxes[i].result) ? text::produce_simple_string(state, t.boxes[i].result) : std::string();
+				auto& lf = t.boxes[i].late_flag;
+				bool was_late = lf && state.world.nation_get_flag_variables(state.local_player_nation, lf);
+				auto late = was_late && state.key_is_localized(t.boxes[i].late_text) ? text::produce_simple_string(state, t.boxes[i].late_text) : std::string();
 				std::vector<std::string> now;
 				for(size_t k = 0; k < states.size(); ++k) {
 					bool was_shut = states[k] == focus_tree::status::hidden || states[k] == focus_tree::status::hinted || states[k] == focus_tree::status::locked;
 					if(was_shut && (s.states[k] == focus_tree::status::available || s.states[k] == focus_tree::status::waiting))
 						now.push_back(box_name(state, t.boxes[k]));
 				}
-				tell(state, t.boxes[i], [result, now](sys::state& st, text::layout_base& contents) {
+				tell(state, t.boxes[i], [result, late, now](sys::state& st, text::layout_base& contents) {
 					write_line(st, contents, words(st, "alice_focus_msg_done"), text::text_color::green);
 					if(!result.empty())
 						write_line(st, contents, result);
+					if(!late.empty()) {
+						write_line(st, contents, words(st, "alice_focus_came_late"), text::text_color::red);
+						write_line(st, contents, late);
+					}
 					if(!now.empty()) {
 						write_line(st, contents, words(st, "alice_focus_now_open"), text::text_color::gold);
 						for(auto& o : now)
@@ -1265,7 +1286,7 @@ bool focus_deadlines_near(sys::state& state) {
 	if(!s.tree)
 		return false;
 	auto due = s.due();
-	return !due.empty() && haste(s.times[due.front()].days) > 0;
+	return !due.empty() && s.times[due.front()].days <= 180;
 }
 void describe_focus_deadlines(sys::state& state, text::layout_base& contents) {
 	auto s = look(state);

@@ -36,7 +36,7 @@ alice_focus_event;Starts an event.
 alice_focus_if_missed;If we miss it
 alice_focus_was_missed;We missed it
 alice_focus_trouble;This passes with time.
-alice_focus_setback;This stays until we repair it.
+alice_focus_setback;This stays for years unless we repair it.
 alice_focus_lasting;This will not heal by itself.
 alice_focus_line_in;Put in line
 alice_focus_line_out;Take out of the line
@@ -55,3 +55,5 @@ alice_focus_msg_done;Project completed
 alice_focus_msg_soon;A deadline within the year
 alice_focus_msg_urgent;A deadline is upon us
 alice_focus_now_open;Now possible
+alice_focus_if_late;If it comes late
+alice_focus_came_late;It came too late

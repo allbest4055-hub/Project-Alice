@@ -114,7 +114,7 @@ def main():
             if f.leads:
                 if not f.missed: errors.append(f'{f.id}: a deadline without "missed"')
                 if f.missed and not f.late and f.kind != 'trouble': errors.append(f'{f.id}: a {f.kind} needs its own "late", for a project that is finished after the day')
-                for s in ('missed_text', 'penalty'):
+                for s in ('missed_text', 'penalty') + (('late_text',) if f.late else ()):
                     if a.texts and f'{f.name}_{s}' not in texts: errors.append(f'{f.id}: text {f.name}_{s} is missing')
             elif f.missed or f.late or get(f.b, 'unless'): errors.append(f'{f.id}: "missed", "late" and "unless" belong to its rival, which comes first')
         elif f.missed or f.late or get(f.b, 'unless') or get(f.b, 'penalty'): errors.append(f'{f.id}: a penalty without a deadline ("by")')
@@ -122,6 +122,8 @@ def main():
             if o not in F: errors.append(f'{f.id}: unknown focus "{o}"')
         for o in f.ex:
             if o in F and f.id not in F[o].ex: errors.append(f'{f.id} excludes {o}, but {o} does not exclude {f.id}')
+        for o in f.ex:
+            if o in F and any(x != f.id and x not in F[o].ex for x in f.ex if x != o): errors.append(f'{f.id}: its rivals must all exclude each other')
         for s in ('title', 'desc', 'result'):
             if a.texts and f'{f.name}_{s}' not in texts: errors.append(f'{f.id}: text {f.name}_{s} is missing')
         if get(f.b, 'hint') and a.texts and f'{f.name}_hint' not in texts: errors.append(f'{f.id}: hidden, but text {f.name}_hint is missing')
@@ -189,7 +191,7 @@ def main():
     alltext = open(a.tree, encoding='utf-8').read()
     for r in set(remembered):
         if len(re.findall(r'\b%s\b' % re.escape(r), alltext)) < 3: warnings.append(f'"{r}" is remembered, but fewer than two places in this tree read it')
-    if len(order) * 10 > 990: errors.append('too many focuses for one id range')
+    if len(order) * 10 > 960: errors.append('too many focuses for one id range')
     if errors: fail(errors)
 
     busy = f'foc_{tid}_busy'
@@ -226,7 +228,8 @@ def main():
         r = clear(f) + [('set_country_flag', f.name + '_done')] + [('set_country_flag', w) for w in words(get(f.b, 'remember', []))]
         if f.due:
             l = f if f.leads else next(F[o] for o in f.ex if F[o].leads)
-            r.append(('if', [('limit', since(following(f.due)))] + [('set_country_flag', f.name + '_late')] + (l.late or l.missed)))
+            u = get(l.b, 'unless')
+            r.append(('if', [('limit', since(following(f.due)) + (NOT([('AND', u)]) if u else []))] + [('set_country_flag', f.name + '_late')] + (l.late or l.missed)))
         good = get(f.b, 'result', [])
         if not f.rev: return r + good
         kept = [('check_variable', [('which', f.name + '_kept'), ('value', get(f.b, 'result_if_kept'))])]
@@ -267,6 +270,10 @@ def main():
                 dec.append((f.name + '_unless', [('potential', owner + u), ('allow', [('always', 'no')]), ('effect', [('prestige', '0')]), ('ai_will_do', [('factor', '0')])]))
         w = get(f.b, 'while_running')
         if w: mods.append((f.name + '_upkeep', w + [('icon', '6')]))
+    ends = [(k, get(v, 'ends_if')) for k, v in extra if get(v, 'ends_if')]
+    for n, (k, cond) in enumerate(ends): # some burdens go by themselves when their reason does
+        evs.append([('id', str(first + 980 + n)), ('title', f'"foc_{tid}_{k}_ends"'), ('trigger', owner + [('has_country_modifier', f'foc_{tid}_{k}')] + cond), ('mean_time_to_happen', [('days', '1')]),
+            ('immediate', [('remove_country_modifier', f'foc_{tid}_{k}')])])
     dec.append((f'foc_{tid}_cancel', [('potential', owner + [('ai', 'no')] + FLAG(busy)), ('allow', [('always', 'yes')]),
         ('effect', [('clr_country_flag', busy)] + [x for f in order for x in clear(f) if x[1] != busy]), ('ai_will_do', [('factor', '0')])]))
     # the ai: one decision, then an event with one weighted option per focus; at most 11 can be open at once in a group
@@ -292,7 +299,7 @@ def main():
     head = f'# Written by focus_tool.py from {os.path.basename(a.tree)}: change that file, not this one\n'
     open(f'{a.out}/decisions/foc_{tid}.txt', 'w').write(head + 'political_decisions = {\n' + ''.join(f'\t{n} = {{\n{script(b, 2)}\t}}\n' for n, b in dec) + '}\n')
     open(f'{a.out}/events/foc_{tid}.txt', 'w').write(head + ''.join('country_event = {\n' + script(b, 1) + '}\n\n' for b in evs))
-    mods += [(f'foc_{tid}_{k}', v) for k, v in extra]
+    mods += [(f'foc_{tid}_{k}', [(a, b) for a, b in v if a != 'ends_if']) for k, v in extra]
     open(f'{a.out}/focus/{tid}_modifiers.txt', 'w').write(''.join(f'{n} = {{\n{script(b, 1)}}}\n' for n, b in mods))
     lay = f'# place, picture and links of every box. Moving a box here needs no new scenario\ntree {tid} {y0} {y1}\n'
     for e in eras: lay += f'era {e.name} {e.a[0]} {e.a[1]} {e.z[0]} {e.z[1]}\n'

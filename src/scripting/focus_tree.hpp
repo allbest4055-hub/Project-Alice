@@ -42,7 +42,7 @@ struct box {
 	dcon::decision_id unless; // never taken: its first condition says when the deadline no longer counts
 	dcon::national_flag_id run_flag, done_flag, settled_flag, lapsed_flag, missed_flag, late_flag, void_flag;
 	std::vector<dcon::national_flag_id> reveal_flags, hint_flags;
-	dcon::text_key name, description, result, hint_text, penalty_text;
+	dcon::text_key name, description, result, hint_text, penalty_text, late_text;
 };
 struct era {
 	std::string key;
@@ -80,7 +80,7 @@ struct timing {
 	int32_t days = no_hurry; // until it has to begin, below zero: it will be late
 	int32_t because_of = -1; // the box whose deadline that is, itself or one that waits for it
 };
-std::vector<timing> timings(sys::state& state, dcon::nation_id n, tree const& t, std::vector<status> const& states);
+std::vector<timing> timings(sys::state& state, dcon::nation_id n, tree const& t, std::vector<status> const& states, int32_t busy_for); // busy_for: days that the running one still takes
 constexpr int32_t soon = 365;
 constexpr int32_t urgent = 90;
 

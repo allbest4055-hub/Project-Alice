@@ -204,6 +204,9 @@ void load(sys::state& state) {
 			b.result = state.lookup_key(b.key + "_result");
 			b.hint_text = state.lookup_key(b.key + "_hint");
 			b.penalty_text = state.lookup_key(b.penalty_of + "_penalty");
+			b.late_text = state.lookup_key(b.penalty_of + "_late_text");
+			if(!state.key_is_localized(b.late_text))
+				b.late_text = b.penalty_text;
 		}
 	}
 	// a layout without its rules, as after an update with an old scenario, is no tree
@@ -277,8 +280,9 @@ status status_of(sys::state& state, dcon::nation_id n, tree const& t, int32_t in
 	}
 	if(has(state, n, b.missed_flag))
 		return status::missed;
+	bool rival_runs = std::any_of(b.excludes.begin(), b.excludes.end(), [&](int32_t e) { return has(state, n, t.boxes[e].run_flag); });
 	if(b.closes && state.current_date > b.closes)
-		return b.kind != penalty::none && !no_longer_counts(state, n, b) ? status::missed : status::expired;
+		return !rival_runs && b.kind != penalty::none && !no_longer_counts(state, n, b) ? status::missed : status::expired;
 	bool ready = std::all_of(b.after.begin(), b.after.end(), [&](int32_t i) { return is_done(state, n, t.boxes[i]); });
 	for(auto& g : b.any)
 		ready = ready && std::any_of(g.begin(), g.end(), [&](int32_t i) { return is_done(state, n, t.boxes[i]); });
@@ -306,14 +310,19 @@ int32_t era_now(sys::state& state, tree const& t) {
 	return now;
 }
 
-std::vector<timing> timings(sys::state& state, dcon::nation_id n, tree const& t, std::vector<status> const& states) {
+std::vector<timing> timings(sys::state& state, dcon::nation_id n, tree const& t, std::vector<status> const& states, int32_t busy_for) {
 	std::vector<timing> r(t.boxes.size());
 	auto to_do = [&](size_t i) {
 		auto s = states[i];
 		return s == status::locked || s == status::waiting || s == status::available || s == status::early;
 	};
+	auto over = [&](int32_t i) { return states[i] == status::closed || states[i] == status::expired || states[i] == status::missed; };
 	for(size_t i = 0; i < t.boxes.size(); ++i) {
 		auto& b = t.boxes[i];
+		bool no_way = std::any_of(b.after.begin(), b.after.end(), over) || std::any_of(b.any.begin(), b.any.end(), [&](std::vector<int32_t> const& g) { return std::all_of(g.begin(), g.end(), over); });
+		bool rival_runs = std::any_of(b.excludes.begin(), b.excludes.end(), [&](int32_t e) { return states[e] == status::running; });
+		if(no_way || rival_runs) // nothing the player could do about it any more, or he is doing it
+			continue;
 		if(to_do(i) && b.kind != penalty::none && b.closes && !no_longer_counts(state, n, b))
 			r[i] = timing{ int32_t(b.closes.value) - b.days - int32_t(state.current_date.value), int32_t(i) };
 	}
@@ -340,6 +349,33 @@ std::vector<timing> timings(sys::state& state, dcon::nation_id n, tree const& t,
 				}
 			}
 		}
+	}
+	// One runs at a time, so they also have to leave time for each other: from the latest day back to the earliest
+	std::vector<int32_t> hurried;
+	for(size_t i = 0; i < r.size(); ++i) {
+		if(r[i].days != no_hurry)
+			hurried.push_back(int32_t(i));
+	}
+	auto done_by = [&](int32_t i) { return r[i].days + t.boxes[i].days; };
+	std::stable_sort(hurried.begin(), hurried.end(), [&](int32_t a, int32_t b) { return done_by(a) > done_by(b); });
+	int32_t next = no_hurry;
+	std::vector<int32_t> counted;
+	for(auto i : hurried) {
+		auto& b = t.boxes[i];
+		auto rival = std::find_if(counted.begin(), counted.end(), [&](int32_t c) { return std::find(b.excludes.begin(), b.excludes.end(), c) != b.excludes.end(); });
+		if(rival != counted.end()) { // only one of them will be done
+			r[i].days = r[*rival].days;
+			continue;
+		}
+		counted.push_back(i);
+		auto begin = std::min(next, done_by(i)) - b.days;
+		if(b.opens)
+			begin = std::max(begin, int32_t(b.opens.value) - int32_t(state.current_date.value));
+		r[i].days = next = std::min(begin, r[i].days);
+	}
+	for(auto i : hurried) {
+		if(r[i].days < busy_for) // what runs now ends too late for it
+			r[i].days = -1;
 	}
 	return r;
 }

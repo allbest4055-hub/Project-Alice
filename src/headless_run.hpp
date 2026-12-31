@@ -896,7 +896,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		if(focus_tree::running(state, us, *t) < 0) {
 			state.world.nation_set_treasury(us, 1000000.0f);
 			s = look();
-			auto times = focus_tree::timings(state, us, *t, s);
+			auto times = focus_tree::timings(state, us, *t, s, 0);
 			int32_t best = -1;
 			auto rank = [&](int32_t i) { return std::min(times[i].days, int32_t(t->boxes[i].closes.value) - t->boxes[i].days - int32_t(state.current_date.value)); };
 			for(size_t i = 0; i < s.size(); ++i) {

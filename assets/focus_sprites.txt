@@ -2,7 +2,7 @@ spriteTypes = {
 	spriteType = {
 		name = "GFX_alice_focus_icons"
 		texturefile = "assets\\focus_icons.png"
-		noOfFrames = 16
+		noOfFrames = 90
 	}
 	spriteType = {
 		name = "GFX_alice_focus_boxes"
