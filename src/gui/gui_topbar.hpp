@@ -328,7 +328,7 @@ public:
 
 };
 
-text::text_color get_color_from_satisfaction(float sat) {
+inline text::text_color get_color_from_satisfaction(float sat) {
 	if(sat <= 0.25f) {
 		return text::text_color::red;
 	} else if(sat <= 0.75f) {
@@ -337,7 +337,7 @@ text::text_color get_color_from_satisfaction(float sat) {
 		return text::text_color::green;
 	}
 }
-text::text_color get_color_from_loss(float loss) {
+inline text::text_color get_color_from_loss(float loss) {
 	if(loss <= 0.15f) {
 		return text::text_color::green;
 	} else if(loss <= 0.35f) {

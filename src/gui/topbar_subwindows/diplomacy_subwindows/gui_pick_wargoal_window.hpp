@@ -2,7 +2,7 @@
 
 namespace ui {
 
-void explain_truce_blocking_single_nation(sys::state& state, text::layout_base& contents, dcon::nation_id asked_to_join, dcon::nation_id against) {
+inline void explain_truce_blocking_single_nation(sys::state& state, text::layout_base& contents, dcon::nation_id asked_to_join, dcon::nation_id against) {
 	if(military::has_truce_with(state, asked_to_join, against)) {
 		auto truce_end_date = military::truce_end_date(state, asked_to_join, against);
 		auto against_nation_name = text::get_name(state, against);
@@ -768,7 +768,7 @@ struct partial_warscore_data {
 	int32_t wargoals_count = 0; // the amount of wargoals which would be added. May be more than 1 due to split states
 };
 
-partial_warscore_data calculate_partial_score(sys::state& state, dcon::nation_id target, dcon::cb_type_id id, dcon::state_definition_id state_def, dcon::national_identity_id second_nation) {
+inline partial_warscore_data calculate_partial_score(sys::state& state, dcon::nation_id target, dcon::cb_type_id id, dcon::state_definition_id state_def, dcon::national_identity_id second_nation) {
 	partial_warscore_data cost{0, 0 };
 
 	auto war = military::find_war_between(state, state.local_player_nation, target);

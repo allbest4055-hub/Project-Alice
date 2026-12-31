@@ -48,7 +48,7 @@ struct trigger_gp_choice {
 };
 
 
-void explain_truces_blocking_nation_from_joining_war(sys::state& state, text::layout_base& contents, dcon::nation_id asker, dcon::nation_id target) {
+inline void explain_truces_blocking_nation_from_joining_war(sys::state& state, text::layout_base& contents, dcon::nation_id asker, dcon::nation_id target) {
 	for(auto w : state.world.nation_get_war_participant(asker)) {
 		auto war = w.get_war();
 		auto truce_target = military::is_attacker(state, war, asker) ? state.world.war_get_original_target(war) : state.world.war_get_original_attacker(war);

@@ -490,7 +490,7 @@ public:
 	}
 };
 
-void explain_influence(sys::state& state, dcon::nation_id target, text::columnar_layout& contents) {
+inline void explain_influence(sys::state& state, dcon::nation_id target, text::columnar_layout& contents) {
 	int32_t total_influence_shares = 0;
 	auto n = fatten(state.world, state.local_player_nation);
 
