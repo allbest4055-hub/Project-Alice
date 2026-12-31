@@ -733,8 +733,8 @@ inline int run_focus_test(sys::state& state, std::string const& tag, int years) 
 		for(int i = 0; i < n; ++i)
 			state.single_game_tick();
 	};
-	auto money = [&]() { return state.world.nation_get_stockpiles(us, economy::money); };
-	auto rich = [&]() { state.world.nation_set_stockpiles(us, economy::money, 1000000.0f); };
+	auto money = [&]() { return state.world.nation_get_treasury(us); };
+	auto rich = [&]() { state.world.nation_set_treasury(us, 1000000.0f); };
 	auto start = [&](int32_t i) { command::take_decision(state, us, t->boxes[i].start); command::take_decision(state, us, t->boxes[i].start); command::execute_pending_commands(state); };
 	auto run_to_end = [&](std::string const& name) {
 		auto i = find(name);
