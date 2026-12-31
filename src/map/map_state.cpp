@@ -1,4 +1,5 @@
 #include "fronts.hpp"
+#include "fleets.hpp"
 #include "game_scene.hpp"
 #include "map_state.hpp"
 
@@ -319,6 +320,19 @@ struct canvas {
 		end();
 	}
 
+	// a small shield, half_width in map heights
+	void shield(glm::vec2 center, float half_width, float type) {
+		constexpr float outline[][2] = { { -1.1f, 1.0f }, { 0.0f, 1.0f }, { 0.5f, 0.82f }, { 0.95f, 0.45f }, { 1.35f, 0.04f } }; // down, half width
+		begin();
+		for(auto& [down, w] : outline) {
+			auto at = to_vertex(center + glm::vec2(0.0f, -down * half_width));
+			auto edge = down < -1.0f ? 1.0f : 0.16f / w; // the top is all outline
+			map_data.front_line_vertices.emplace_back(at, glm::vec2(w * half_width, 0.0f), glm::vec2(0.0f, 1.0f), glm::vec2(edge, 0.0f), type);
+			map_data.front_line_vertices.emplace_back(at, glm::vec2(-w * half_width, 0.0f), glm::vec2(0.0f, 1.0f), glm::vec2(edge, 1.0f), type);
+		}
+		end();
+	}
+
 	glm::vec2 mid_point(sys::state const& state, dcon::province_id p) const {
 		auto m = state.world.province_get_mid_point(p);
 		return glm::vec2(m.x, m.y) / float(map_data.size_y);
@@ -371,6 +385,35 @@ glm::vec2 center_of(std::vector<glm::vec2> const& points) {
 	return total / float(std::max(size_t(1), points.size()));
 }
 
+// along one edge of a province, on the inside; the teeth point out
+void draw_edge(sys::state& state, canvas& c, dcon::province_id p, std::vector<int32_t> const& edges, float width, float teeth, float type) {
+	for(auto e : edges) {
+		auto& edge = c.map_data.border_edges[e];
+		if(edge.associated_province != p)
+			continue;
+		std::vector<glm::vec2> points;
+		for(int32_t i = 0; i < edge.count; ++i) {
+			auto v = c.map_data.province_border_vertices[edge.offset + i].position;
+			auto point = glm::vec2(v.x * c.ratio, v.y);
+			if(!points.empty())
+				point = c.near_to(point, points.back());
+			if(points.empty() || glm::distance(points.back(), point) > 0.00001f)
+				points.push_back(point);
+		}
+		if(points.size() < 2)
+			continue;
+		auto inside = c.near_to(c.mid_point(state, p), points[0]);
+		float side = 0.0f;
+		for(size_t i = 1; i < points.size(); ++i) {
+			auto a = points[i - 1] - inside;
+			auto b = points[i] - inside;
+			side += a.x * b.y - a.y * b.x;
+		}
+		// a positive area means that the province lies to the left of the line
+		c.ribbon(points, side > 0.0f ? -teeth : teeth, side > 0.0f ? width : -width, type);
+	}
+}
+
 // follows the border, on our side of it
 template<typename F>
 void draw_border(sys::state& state, canvas& c, std::vector<dcon::province_id> const& line, std::vector<std::vector<int32_t>> const& edges_of, F&& hostile, float width, float teeth, float type) {
@@ -381,32 +424,43 @@ void draw_border(sys::state& state, canvas& c, std::vector<dcon::province_id> co
 			auto other = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
 			if(!hostile(state.world.province_get_nation_from_province_control(other)))
 				continue;
-			for(auto e : edges_of[adj.id.index()]) {
-				auto& edge = c.map_data.border_edges[e];
-				if(edge.associated_province != p)
-					continue;
-				std::vector<glm::vec2> points;
-				for(int32_t i = 0; i < edge.count; ++i) {
-					auto v = c.map_data.province_border_vertices[edge.offset + i].position;
-					auto point = glm::vec2(v.x * c.ratio, v.y);
-					if(!points.empty())
-						point = c.near_to(point, points.back());
-					if(points.empty() || glm::distance(points.back(), point) > 0.00001f)
-						points.push_back(point);
-				}
-				if(points.size() < 2)
-					continue;
-				auto inside = c.near_to(c.mid_point(state, p), points[0]);
-				float side = 0.0f;
-				for(size_t i = 1; i < points.size(); ++i) {
-					auto a = points[i - 1] - inside;
-					auto b = points[i] - inside;
-					side += a.x * b.y - a.y * b.x;
-				}
-				// a positive area means that the province lies to the left of the line
-				c.ribbon(points, side > 0.0f ? -teeth : teeth, side > 0.0f ? width : -width, type);
-			}
+			draw_edge(state, c, p, edges_of[adj.id.index()], width, teeth, type);
 		}
+	}
+}
+
+// around an area, shores included
+void draw_outline(sys::state& state, canvas& c, std::vector<dcon::province_id> const& area, std::vector<std::vector<int32_t>> const& edges_of, float width, float type) {
+	std::vector<bool> inside(state.world.province_size(), false);
+	for(auto p : area)
+		inside[p.index()] = true;
+	for(auto p : area) {
+		for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+			auto other = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
+			if(!inside[other.id.index()])
+				draw_edge(state, c, p, edges_of[adj.id.index()], width, 0.0f, type);
+		}
+	}
+}
+
+// the course of a patrol, or the waters off a blockaded coast
+void draw_fleet_orders(sys::state& state, canvas& c, dcon::navy_id n) {
+	constexpr float patrol_color = 1.0f;
+	constexpr float blockade_color = 2.0f;
+	auto points = military::fleets::stations(state, n);
+	if(points.empty())
+		return;
+	bool blockade = military::fleets::get_state(state, n).kind == military::fleets::order::blockade;
+	std::vector<glm::vec2> course;
+	for(auto p : points)
+		course.push_back(course.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), course.back()));
+	if(blockade)
+		course = chain(course);
+	if(course.size() > 1)
+		c.ribbon(smooth(course), 4.0f, -4.0f, blockade ? kind_fallback + blockade_color : kind_offensive + patrol_color);
+	for(auto p : course) { // a dot at every station
+		auto r = 5.0f * c.pixel;
+		c.ribbon({ p - glm::vec2(r, 0.0f), p + glm::vec2(r, 0.0f) }, 5.0f, -5.0f, kind_draft + (blockade ? blockade_color : patrol_color));
 	}
 }
 
@@ -424,6 +478,12 @@ void draw_front(sys::state& state, canvas& c, dcon::battle_front_id f, std::vect
 		auto split = course.size() * 2 / 3;
 		c.ribbon(std::vector<glm::vec2>(course.begin(), course.begin() + split + 1), 4.0f, -4.0f, kind_offensive + color);
 		c.arrow(std::vector<glm::vec2>(course.begin() + split, course.end()), c.pixel * (selected ? 11.0f : 8.0f), kind_arrow + color);
+		return;
+	}
+	if(military::fronts::is_garrison(state, f)) { // a thin line around the states, and a shield at every post
+		draw_outline(state, c, military::fronts::garrison_area(state, f), edges_of, selected ? 5.0f : 3.0f, kind_draft + color);
+		for(auto p : military::fronts::garrison_posts(f))
+			c.shield(c.mid_point(state, p), std::clamp(c.pixel * (selected ? 9.0f : 7.0f), 0.0002f, 0.0025f), kind_arrow + color);
 		return;
 	}
 	auto line = military::fronts::compute_front_line(state, f);
@@ -504,7 +564,8 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 	dcon::province_id hover;
 	if(visible && state.selected_army_group_order == sys::army_group_order::front_create && state.ui_state.under_mouse == nullptr)
 		hover = state.map_state.get_province_under_mouse(state, state.mouse_x_position, state.mouse_y_position, state.x_size, state.y_size);
-	if(fronts.empty() && !drafting && !hover && !showing)
+	bool fleets = visible && std::any_of(state.selected_navies.begin(), state.selected_navies.end(), [&](dcon::navy_id n) { return military::fleets::has_order(state, n); });
+	if(fronts.empty() && !drafting && !hover && !showing && !fleets)
 		return;
 
 	auto now = std::chrono::steady_clock::now();
@@ -535,6 +596,10 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 	front_drawing::canvas c{ map_data, float(map_data.size_x) / float(map_data.size_y), 1.0f / (float(std::max(state.y_size, 1)) * zoom) };
 	for(auto f : fronts)
 		front_drawing::draw_front(state, c, f, edges_of);
+	if(fleets) {
+		for(auto n : state.selected_navies)
+			front_drawing::draw_fleet_orders(state, c, n);
+	}
 	if(hover) {
 		auto preview = military::fronts::preview_line(state, hover);
 		front_drawing::draw_border(state, c, preview.line, edges_of, [&](dcon::nation_id n) { return military::fronts::faces(state, preview, n); }, 9.0f, 6.0f,

@@ -140,6 +140,7 @@ list(APPEND ALICE_INCREMENTAL_SOURCES_LIST_GUI_OTHER
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_tooltips.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_units.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_fronts.cpp"
+	"${PROJECT_SOURCE_DIR}/src/gui/gui_fleets.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_unit_panel_subwindow.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_diplomacy_request.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_lookup.cpp"
@@ -159,6 +160,7 @@ list(APPEND ALICE_INCREMENTAL_SOURCES_LIST_GUI_OTHER
 	"${PROJECT_SOURCE_DIR}/src/map/map_modes.cpp"
 	"${PROJECT_SOURCE_DIR}/src/military/military.cpp"
 	"${PROJECT_SOURCE_DIR}/src/military/fronts.cpp"
+	"${PROJECT_SOURCE_DIR}/src/military/fleets.cpp"
 	"${PROJECT_SOURCE_DIR}/src/logistics/logistics.cpp"
 	"${PROJECT_SOURCE_DIR}/src/common_types/debug_string_convertions.cpp"
 	"${PROJECT_SOURCE_DIR}/src/nations/nations.cpp"
@@ -281,6 +283,7 @@ list(APPEND ALICE_INCREMENTAL_SOURCES_LIST
 	"${PROJECT_SOURCE_DIR}/src/map/map_modes.cpp"
 	"${PROJECT_SOURCE_DIR}/src/military/military.cpp"
 	"${PROJECT_SOURCE_DIR}/src/military/fronts.cpp"
+	"${PROJECT_SOURCE_DIR}/src/military/fleets.cpp"
 	"${PROJECT_SOURCE_DIR}/src/nations/nations.cpp"
 	"${PROJECT_SOURCE_DIR}/src/provinces/province.cpp"
 	${ALICE_INCREMENTAL_SOURCES_LIST_RARELY_CHANGED}
