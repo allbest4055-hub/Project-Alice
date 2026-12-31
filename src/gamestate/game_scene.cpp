@@ -1,3 +1,4 @@
+#include "gui_focus_tree.hpp"
 #include "fronts.hpp"
 #include "fleets.hpp"
 #include "gui_fronts.hpp"
@@ -1210,6 +1211,10 @@ void in_game_hotkeys(sys::state& state, sys::virtual_key keycode, sys::key_modif
 		// an open screen closes before any army behind it is let go
 		if(state.ui_state.root->impl_on_key_down(state, keycode, mod) != ui::message_result::consumed)
 			state.ui_state.topbar_subwindow->set_visible(state, false);
+		return;
+	}
+	if(keycode == sys::virtual_key::F11) {
+		ui::toggle_focus_tree(state);
 		return;
 	}
 	if(front_hotkeys(state, keycode))

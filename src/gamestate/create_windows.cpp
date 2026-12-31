@@ -1,4 +1,6 @@
 #include "gui_fronts.hpp"
+#include "gui_focus_tree.hpp"
+#include "focus_tree.hpp"
 #include "gui_feed.hpp"
 #include "gui_battle_bubbles.hpp"
 #include "gui_war_overview.hpp"
@@ -333,6 +335,11 @@ void create_in_game_windows(sys::state& state) {
 		window->set_visible(state, false);
 		state.ui_state.war_overview = window.get();
 		state.ui_state.root->add_child_to_front(std::move(window));
+	}
+	focus_tree::load(state);
+	if(state.ui_state.defs_by_name.find(state.lookup_key("alice_focus_tree")) != state.ui_state.defs_by_name.end()) {
+		state.ui_state.root->add_child_to_front(ui::make_focus_panel(state));
+		state.ui_state.root->add_child_to_front(ui::make_focus_tree_window(state));
 	}
 	{
 		auto alerts = ui::make_element_by_type<ui::alert_window>(state, "alice_alerts");

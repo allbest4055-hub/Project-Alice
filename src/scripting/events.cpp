@@ -106,6 +106,11 @@ void trigger_national_event(sys::state& state, dcon::national_event_id e, dcon::
 	if(ft == slot_type::province)
 		assert(dcon::fatten(state.world, state.world.province_get_nation_from_province_ownership(trigger::to_prov(from_slot))).is_valid());
 
+	if(!event_has_options(state, e)) { // bookkeeping of a story: it does its work and nobody is asked or told
+		if(auto immediate = state.world.national_event_get_immediate_effect(e); immediate)
+			effect::execute(state, immediate, primary_slot, trigger::to_generic(n), from_slot, r_lo, r_hi);
+		return;
+	}
 
 	if(state.world.national_event_get_is_major(e)) {
 		notification::post(state, notification::message{

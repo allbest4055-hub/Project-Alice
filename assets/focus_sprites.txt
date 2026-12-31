@@ -1,0 +1,22 @@
+spriteTypes = {
+	spriteType = {
+		name = "GFX_alice_focus_icons"
+		texturefile = "assets\\focus_icons.png"
+		noOfFrames = 16
+	}
+	spriteType = {
+		name = "GFX_alice_focus_boxes"
+		texturefile = "assets\\focus_boxes.png"
+		noOfFrames = 9
+	}
+	spriteType = {
+		name = "GFX_alice_focus_panel"
+		texturefile = "assets\\focus_panel.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "GFX_alice_focus_ground"
+		texturefile = "assets\\focus_ground.png"
+		noOfFrames = 1
+	}
+}

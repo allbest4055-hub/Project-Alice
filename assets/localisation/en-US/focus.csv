@@ -1,0 +1,24 @@
+alice_focus_needs;Needs
+alice_focus_one_of;One of these:
+alice_focus_costs;Costs
+alice_focus_days;$x$ days
+alice_focus_days_left;$x$ days left
+alice_focus_reviews;Looked at $x$ times, every $val$ days. At least $y$ must go well.
+alice_focus_result;Brings
+alice_focus_closes;Closes for good
+alice_focus_closed_by;Closed by our choice of
+alice_focus_start;Begin
+alice_focus_settle;Already settled: mark as done
+alice_focus_cancel;Stop it (time and money are lost)
+alice_focus_choose;Choose a national project
+alice_focus_none;National projects
+alice_focus_open_short;Click or F11
+alice_focus_open_tt;National projects (F11). One runs at a time and takes the days it says. What we choose opens some ways and closes others.
+alice_focus_state_hinted;Something is stirring
+alice_focus_state_locked;Something else has to come first
+alice_focus_state_waiting;Not possible at the moment
+alice_focus_state_available;Can begin now
+alice_focus_state_running;Under way
+alice_focus_state_done;Completed
+alice_focus_state_settled;Already settled
+alice_focus_state_closed;Closed for good

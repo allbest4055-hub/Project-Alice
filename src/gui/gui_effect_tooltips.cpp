@@ -5334,7 +5334,13 @@ uint32_t ef_war_no_ally_from_province(EFFECT_DISPLAY_PARAMS) {
 	}
 	return 0;
 }
+// the steps of a story that have no text of their own
+static bool is_bookkeeping_event(sys::state& ws, dcon::national_event_id e) {
+	return !event::is_valid_option(ws.world.national_event_get_options(e)[0]);
+}
 uint32_t ef_country_event_this_nation(EFFECT_DISPLAY_PARAMS) {
+	if(is_bookkeeping_event(ws, trigger::payload(tval[1]).nev_id))
+		return 0;
 	{
 		auto box = text::open_layout_box(layout, indentation);
 		text::substitution_map m;
@@ -5347,6 +5353,8 @@ uint32_t ef_country_event_this_nation(EFFECT_DISPLAY_PARAMS) {
 	return 0;
 }
 uint32_t ef_country_event_immediate_this_nation(EFFECT_DISPLAY_PARAMS) {
+	if(is_bookkeeping_event(ws, trigger::payload(tval[1]).nev_id))
+		return 0;
 	{
 		auto box = text::open_layout_box(layout, indentation);
 		text::substitution_map m;

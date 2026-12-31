@@ -1,5 +1,6 @@
 #pragma once
 
+#include "focus_tree.hpp"
 #include "demographics.hpp"
 #include "gui_element_types.hpp"
 #include "gui_production_window.hpp"
@@ -1693,7 +1694,7 @@ public:
 			produce_decision_substitutions(state, m, state.local_player_nation);
 
 			state.world.for_each_decision([&](dcon::decision_id di) {
-				if(nation_id != state.local_player_nation || !state.world.decision_get_hide_notification(di)) {
+				if(!focus_tree::is_focus(state, di) && (nation_id != state.local_player_nation || !state.world.decision_get_hide_notification(di))) {
 					auto lim = state.world.decision_get_potential(di);
 					if(!lim || trigger::evaluate(state, lim, trigger::to_generic(nation_id), trigger::to_generic(nation_id), 0)) {
 						auto allow = state.world.decision_get_allow(di);

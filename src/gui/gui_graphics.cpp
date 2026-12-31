@@ -323,7 +323,7 @@ static void load_runtime_definitions(sys::state& state) {
 	auto assets = open_directory(rt, NATIVE("assets"));
 	parsers::building_gfx_context context{ state, state.ui_defs };
 	parsers::error_handler err{ "" };
-	for(native_string name : { NATIVE("front_bar"), NATIVE("feed"), NATIVE("war"), NATIVE("orders"), NATIVE("story") }) {
+	for(native_string name : { NATIVE("front_bar"), NATIVE("feed"), NATIVE("war"), NATIVE("orders"), NATIVE("story"), NATIVE("focus") }) {
 		if(auto sprites = open_file(assets, name + NATIVE("_sprites.txt")); sprites) {
 			auto content = view_contents(*sprites);
 			err.file_name = simple_fs::native_to_utf8(name) + "_sprites.txt";

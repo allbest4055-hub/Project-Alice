@@ -1,3 +1,4 @@
+#include "focus_tree.hpp"
 #include "gui_politics_subwindows.hpp"
 #include <vector>
 #include "system_state.hpp"
@@ -348,6 +349,8 @@ private:
 		auto n = state.local_player_nation;
 		for(uint32_t i = state.world.decision_size(); i-- > 0;) {
 			dcon::decision_id did{ dcon::decision_id::value_base_t(i) };
+			if(focus_tree::is_focus(state, did))
+				continue; // these have a window of their own
 			if(!state.cheat_data.always_potential_decisions) {
 				auto lim = state.world.decision_get_potential(did);
 				if(!lim || trigger::evaluate(state, lim, trigger::to_generic(n), trigger::to_generic(n), 0)) {

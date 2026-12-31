@@ -1,0 +1,157 @@
+# Loaded when the game starts, not stored in scenarios: changing it keeps scenarios and saved games valid
+guiTypes = {
+    windowType = {
+        name = "alice_focus_tree"
+        position = { 0 0 }
+        size = { 1000 600 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        iconType = {
+            name = "background"
+            spriteType = "GFX_alice_story_panel"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "title"
+            position = { x = 24 y = 12 }
+            font = "vic_22"
+            text = ""
+            maxWidth = 500
+            maxHeight = 26
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "close"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_war_close"
+            buttonText = ""
+            buttonFont = "Arial18"
+        }
+
+        iconType = {
+            name = "canvas"
+            spriteType = "GFX_alice_focus_ground"
+            position = { 12 44 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        iconType = {
+            name = "page"
+            spriteType = "GFX_alice_story_page"
+            position = { 0 44 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "name"
+            position = { x = 0 y = 54 }
+            font = "vic_22"
+            text = ""
+            maxWidth = 324
+            maxHeight = 50
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "state"
+            position = { x = 0 y = 104 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 324
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        iconType = {
+            name = "rule"
+            spriteType = "GFX_alice_story_rule"
+            position = { 0 122 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "description"
+            position = { x = 0 y = 134 }
+            font = "Arial18"
+            text = ""
+            maxWidth = 302
+            maxHeight = 200
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "facts"
+            position = { x = 0 y = 340 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 302
+            maxHeight = 200
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "start"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_story_button"
+            buttonText = ""
+            buttonFont = "Arial18"
+        }
+
+    }
+
+    windowType = {
+        name = "alice_focus_panel"
+        position = { 201 127 }
+        size = { 226 42 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "open"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_focus_panel"
+            buttonText = ""
+            buttonFont = "Arial18"
+        }
+
+        iconType = {
+            name = "icon"
+            spriteType = "GFX_alice_focus_icons"
+            position = { 5 5 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "name"
+            position = { x = 42 y = 4 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 180
+            maxHeight = 16
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "days"
+            position = { x = 42 y = 23 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 180
+            maxHeight = 16
+            fixedsize = yes
+            format = left
+        }
+
+    }
+
+}
