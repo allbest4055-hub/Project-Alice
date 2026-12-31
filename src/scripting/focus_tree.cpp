@@ -30,8 +30,7 @@ static int32_t number(std::string_view s) {
 	return v;
 }
 
-static void read_layout(std::string_view content, tree& t) {
-	std::vector<std::pair<size_t, std::vector<std::vector<std::string>>>> links; // names are known only at the end
+static void read_layout(sys::state& state, std::string_view content, tree& t) {
 	auto index_of = [&](std::string_view key) {
 		for(size_t i = 0; i < t.boxes.size(); ++i) {
 			if(t.boxes[i].key == key)
@@ -49,8 +48,22 @@ static void read_layout(std::string_view content, tree& t) {
 		auto w = split(line);
 		if(w.empty() || w[0][0] == '#')
 			continue;
+		auto day = [&](size_t at, bool last) { // a month is written as two words; an end is its last day
+			sys::year_month_day d{ number(w[at]), uint16_t(number(w[at + 1])), 1 };
+			if(!last)
+				return sys::date(d, state.start_date);
+			if(++d.month > 12) {
+				d.month = 1;
+				++d.year;
+			}
+			return sys::date(d, state.start_date) + -1;
+		};
 		if(w[0] == "tree" && w.size() > 1) {
 			t.id = std::string(w[1]);
+		} else if(w[0] == "era" && w.size() > 5) {
+			t.eras.push_back(era{ std::string(w[1]), day(2, false), day(4, true), state.lookup_key(w[1]), 0 });
+		} else if(w[0] == "branch" && w.size() > 3) {
+			t.branches.push_back(branch{ std::string(w[1]), number(w[2]), number(w[3]), state.lookup_key(w[1]) });
 		} else if(w[0] == "focus" && w.size() > 3) {
 			box b;
 			b.key = std::string(w[1]);
@@ -76,7 +89,16 @@ static void read_layout(std::string_view content, tree& t) {
 				b.reveal = names;
 			else if(w[0] == "hint")
 				b.hint = names;
-			else if(w[0] == "settles")
+			else if(w[0] == "event")
+				b.starts_event = true;
+			else if(w[0] == "time" && w.size() > 5) {
+				b.opens = day(1, false);
+				b.closes = day(3, true);
+				b.era = number(w[5]);
+			} else if(w[0] == "deadline" && w.size() > 2) {
+				b.kind = w[1] == "lasting" ? penalty::lasting : w[1] == "setback" ? penalty::setback : penalty::trouble;
+				b.penalty_of = std::string(w[2]);
+			} else if(w[0] == "settles")
 				b.settles = true;
 			else if(w[0] == "reviews" && w.size() > 3) {
 				b.review_every = number(w[1]);
@@ -84,6 +106,14 @@ static void read_layout(std::string_view content, tree& t) {
 				b.review_needed = number(w[3]);
 			}
 		}
+	}
+	for(size_t e = 0; e < t.eras.size(); ++e) {
+		int32_t row = 1000;
+		for(auto& b : t.boxes) {
+			if(b.era == int32_t(e))
+				row = std::min(row, b.y);
+		}
+		t.eras[e].first_row = row;
 	}
 	for(auto& l : found) {
 		std::vector<int32_t> to;
@@ -123,7 +153,7 @@ void load(sys::state& state) {
 		if(auto file = simple_fs::open_file(f); file) {
 			auto content = simple_fs::view_contents(*file);
 			tree t;
-			read_layout(std::string_view(content.data, content.file_size), t);
+			read_layout(state, std::string_view(content.data, content.file_size), t);
 			if(!t.boxes.empty())
 				trees.push_back(std::move(t));
 		}
@@ -155,12 +185,16 @@ void load(sys::state& state) {
 		for(auto& b : t.boxes) {
 			b.start = decision(b.key);
 			b.settle = decision(b.key + "_settle");
+			b.unless = decision((b.penalty_of.empty() ? b.key : b.penalty_of) + "_unless");
 			if(auto it = events.find(b.key + "_finish"); it != events.end())
 				b.finish = it->second;
 			b.run_flag = flag(b.key + "_run");
 			b.done_flag = flag(b.key + "_done");
 			b.settled_flag = flag(b.key + "_settled");
 			b.lapsed_flag = flag(b.key + "_lapsed");
+			b.missed_flag = flag(b.key + "_missed");
+			b.late_flag = flag(b.key + "_late");
+			b.void_flag = flag(b.key + "_void");
 			for(auto& r : b.reveal)
 				b.reveal_flags.push_back(flag(r));
 			for(auto& r : b.hint)
@@ -169,6 +203,7 @@ void load(sys::state& state) {
 			b.description = state.lookup_key(b.key + "_desc");
 			b.result = state.lookup_key(b.key + "_result");
 			b.hint_text = state.lookup_key(b.key + "_hint");
+			b.penalty_text = state.lookup_key(b.penalty_of + "_penalty");
 		}
 	}
 	// a layout without its rules, as after an update with an old scenario, is no tree
@@ -218,6 +253,13 @@ tree const* tree_of(sys::state& state, dcon::nation_id n) {
 	return nullptr;
 }
 
+static bool no_longer_counts(sys::state& state, dcon::nation_id n, box const& b) {
+	if(has(state, n, b.void_flag))
+		return true;
+	auto k = b.unless ? state.world.decision_get_potential(b.unless) : dcon::trigger_key{};
+	return k && trigger::evaluate(state, k, trigger::to_generic(n), trigger::to_generic(n), 0);
+}
+
 status status_of(sys::state& state, dcon::nation_id n, tree const& t, int32_t index) {
 	auto& b = t.boxes[index];
 	if(has(state, n, b.settled_flag))
@@ -233,11 +275,17 @@ status status_of(sys::state& state, dcon::nation_id n, tree const& t, int32_t in
 		if(is_done(state, n, t.boxes[e]))
 			return status::closed;
 	}
+	if(has(state, n, b.missed_flag))
+		return status::missed;
+	if(b.closes && state.current_date > b.closes)
+		return b.kind != penalty::none && !no_longer_counts(state, n, b) ? status::missed : status::expired;
 	bool ready = std::all_of(b.after.begin(), b.after.end(), [&](int32_t i) { return is_done(state, n, t.boxes[i]); });
 	for(auto& g : b.any)
 		ready = ready && std::any_of(g.begin(), g.end(), [&](int32_t i) { return is_done(state, n, t.boxes[i]); });
 	if(!ready)
 		return status::locked;
+	if(b.opens && state.current_date < b.opens)
+		return status::early;
 	return allowed(state, n, b.start) || allowed(state, n, b.settle) ? status::available : status::waiting;
 }
 
@@ -247,6 +295,53 @@ bool any_available(sys::state& state, dcon::nation_id n, tree const& t) {
 			return true;
 	}
 	return false;
+}
+
+int32_t era_now(sys::state& state, tree const& t) {
+	int32_t now = -1;
+	for(size_t i = 0; i < t.eras.size(); ++i) {
+		if(state.current_date >= t.eras[i].from)
+			now = int32_t(i);
+	}
+	return now;
+}
+
+std::vector<timing> timings(sys::state& state, dcon::nation_id n, tree const& t, std::vector<status> const& states) {
+	std::vector<timing> r(t.boxes.size());
+	auto to_do = [&](size_t i) {
+		auto s = states[i];
+		return s == status::locked || s == status::waiting || s == status::available || s == status::early;
+	};
+	for(size_t i = 0; i < t.boxes.size(); ++i) {
+		auto& b = t.boxes[i];
+		if(to_do(i) && b.kind != penalty::none && b.closes && !no_longer_counts(state, n, b))
+			r[i] = timing{ int32_t(b.closes.value) - b.days - int32_t(state.current_date.value), int32_t(i) };
+	}
+	// from the last rows to the first ones: what comes first has to leave time for what follows
+	std::vector<int32_t> order(t.boxes.size());
+	for(size_t i = 0; i < order.size(); ++i)
+		order[i] = int32_t(i);
+	std::stable_sort(order.begin(), order.end(), [&](int32_t a, int32_t b) { return t.boxes[a].y > t.boxes[b].y; });
+	for(int32_t round = 0; round < 3; ++round) { // links along a row or upwards are rare
+		for(auto i : order) {
+			if(r[i].days == no_hurry)
+				continue;
+			auto pass_on = [&](int32_t to) {
+				auto days = r[i].days - t.boxes[to].days;
+				if(to_do(to) && days < r[to].days)
+					r[to] = timing{ days, r[i].because_of };
+			};
+			for(auto p : t.boxes[i].after)
+				pass_on(p);
+			for(auto& g : t.boxes[i].any) {
+				if(std::none_of(g.begin(), g.end(), [&](int32_t p) { return is_done(state, n, t.boxes[p]) || states[p] == status::running; })) {
+					for(auto p : g)
+						pass_on(p);
+				}
+			}
+		}
+	}
+	return r;
 }
 
 sys::date finish_date(sys::state& state, dcon::nation_id n, box const& b) {

@@ -1,14 +1,20 @@
 #include "gui_focus_tree.hpp"
 #include "focus_tree.hpp"
 #include "gui_effect_tooltips.hpp"
+#include "gui_feed.hpp"
 #include "gui_story_text.hpp"
 #include "gui_templates.hpp"
 #include "gui_trigger_tooltips.hpp"
 #include "commands.hpp"
 #include "opengl_wrapper.hpp"
+#include "simple_fs.hpp"
 #include "sound.hpp"
 #include "system_state.hpp"
 #include "triggers.hpp"
+
+namespace text {
+dcon::text_key localize_month(sys::state const& state, uint16_t month); // in text.cpp
+}
 
 namespace ui {
 
@@ -21,6 +27,9 @@ constexpr float box_h = 108.0f;
 constexpr float plate_y = 70.0f; // where the name begins
 constexpr float zooms[] = { 0.55f, 0.7f, 0.85f, 1.0f, 1.2f };
 constexpr int32_t unknown_icon = 15;
+constexpr float era_gap = 48.0f;     // above the first row of an era, for its name
+constexpr float era_strip = 24.0f;
+constexpr float branch_strip = 26.0f; // stays at the top of the window, whatever the zoom
 
 GLuint picture_of(sys::state& state, std::string_view name) {
 	auto it = state.ui_state.gfx_by_name.find(state.lookup_key(name));
@@ -42,6 +51,168 @@ std::string box_name(sys::state& state, focus_tree::box const& b) {
 	return text::produce_simple_string(state, b.name);
 }
 
+std::string on_day(sys::state& state, std::string_view key, sys::date day, int64_t number = 0) {
+	text::substitution_map sub;
+	auto written = text::date_to_string(state, day);
+	text::add_to_substitution_map(sub, text::variable_type::x, std::string_view(written));
+	text::add_to_substitution_map(sub, text::variable_type::y, number);
+	return text::resolve_string_substitution(state, key, sub);
+}
+bool to_be_done(focus_tree::status s) {
+	return s == focus_tree::status::locked || s == focus_tree::status::waiting || s == focus_tree::status::available || s == focus_tree::status::early;
+}
+// 0: there is time, 1: soon, 2: now or it will be late
+int32_t haste(int32_t days) {
+	return days <= focus_tree::urgent ? 2 : days <= focus_tree::soon ? 1 : 0;
+}
+constexpr ogl::color3f haste_colors[] = { { 0.33f, 0.36f, 0.29f }, { 0.78f, 0.58f, 0.16f }, { 0.72f, 0.21f, 0.14f } };
+text::text_color haste_text(int32_t h) {
+	return h == 2 ? text::text_color::red : h == 1 ? text::text_color::yellow : text::text_color::white;
+}
+
+// One look at the whole tree, for the window, the panel, the warnings and the alert
+struct snapshot {
+	focus_tree::tree const* tree = nullptr;
+	std::vector<focus_tree::status> states;
+	std::vector<focus_tree::timing> times;
+	int32_t running = -1;
+	// deadlines of their own that are still ahead, the most urgent first, one of several rivals for all
+	std::vector<int32_t> due() const {
+		std::vector<int32_t> r;
+		for(size_t i = 0; i < times.size(); ++i) {
+			auto& b = tree->boxes[i];
+			if(b.kind == focus_tree::penalty::none || times[i].days == focus_tree::no_hurry || !to_be_done(states[i]) || b.penalty_of != b.key)
+				continue;
+			if(std::any_of(b.excludes.begin(), b.excludes.end(), [&](int32_t e) { return states[e] == focus_tree::status::running; }))
+				continue;
+			r.push_back(int32_t(i));
+		}
+		std::sort(r.begin(), r.end(), [&](int32_t a, int32_t b) { return times[a].days < times[b].days; });
+		return r;
+	}
+};
+snapshot look(sys::state& state) {
+	snapshot s;
+	auto n = state.local_player_nation;
+	s.tree = focus_tree::tree_of(state, n);
+	if(!s.tree)
+		return s;
+	s.states.resize(s.tree->boxes.size());
+	for(size_t i = 0; i < s.states.size(); ++i)
+		s.states[i] = focus_tree::status_of(state, n, *s.tree, int32_t(i));
+	s.times = focus_tree::timings(state, n, *s.tree, s.states);
+	s.running = focus_tree::running(state, n, *s.tree);
+	return s;
+}
+std::string names_with_rivals(sys::state& state, focus_tree::tree const& t, int32_t i) {
+	auto s = box_name(state, t.boxes[i]);
+	for(auto e : t.boxes[i].excludes) {
+		if(t.boxes[e].penalty_of == t.boxes[i].key)
+			s += " " + words(state, "alice_focus_or") + " " + box_name(state, t.boxes[e]);
+	}
+	return s;
+}
+
+// What the player wants to do next. It is his plan and not a rule of the game, so it is kept beside the settings and not in saved
+// games: loading an older one keeps the plan, and what is done or closed by then falls out of it.
+struct line_of_projects {
+	std::vector<std::string> keys;
+	uint32_t seed = 0;
+	bool read = false;
+	sys::date ordered; // on this day a start was ordered; the command needs a moment
+
+	void load(sys::state& state) {
+		if(read && seed == state.game_seed)
+			return;
+		read = true;
+		seed = state.game_seed;
+		keys.clear();
+		if(auto f = simple_fs::open_file(simple_fs::get_or_create_settings_directory(), NATIVE("focus_line.txt")); f) {
+			auto c = simple_fs::view_contents(*f);
+			std::string word;
+			std::vector<std::string> all;
+			for(uint32_t i = 0; i <= c.file_size; ++i) {
+				if(i < c.file_size && uint8_t(c.data[i]) > ' ')
+					word += c.data[i];
+				else if(!word.empty())
+					all.push_back(std::move(word)), word.clear();
+			}
+			if(!all.empty() && all[0] == std::to_string(seed))
+				keys.assign(all.begin() + 1, all.end());
+		}
+	}
+	void save() const {
+		auto s = std::to_string(seed);
+		for(auto& k : keys)
+			s += "\n" + k;
+		simple_fs::write_file(simple_fs::get_or_create_settings_directory(), NATIVE("focus_line.txt"), s.data(), uint32_t(s.size()));
+	}
+	int32_t place(std::string const& key) const { // from 1, 0: not in it
+		auto it = std::find(keys.begin(), keys.end(), key);
+		return it == keys.end() ? 0 : int32_t(it - keys.begin()) + 1;
+	}
+	void toggle(std::string const& key) {
+		if(auto p = place(key); p > 0)
+			keys.erase(keys.begin() + (p - 1));
+		else
+			keys.push_back(key);
+		save();
+	}
+	// throws out what can no longer be done and starts the first that can, if nothing runs
+	void go_on(sys::state& state, snapshot const& s) {
+		load(state);
+		auto index = [&](std::string const& key) {
+			for(size_t i = 0; i < s.tree->boxes.size(); ++i) {
+				if(s.tree->boxes[i].key == key)
+					return int32_t(i);
+			}
+			return -1;
+		};
+		auto n = std::erase_if(keys, [&](std::string const& key) {
+			auto i = index(key);
+			return i < 0 || !to_be_done(s.states[i]);
+		});
+		if(n > 0)
+			save();
+		if(s.running >= 0 || (ordered && ordered == state.current_date))
+			return;
+		for(auto& key : keys) {
+			auto& b = s.tree->boxes[index(key)];
+			if(s.states[index(key)] == focus_tree::status::available && command::can_take_decision(state, state.local_player_nation, b.start)) {
+				ordered = state.current_date;
+				command::take_decision(state, state.local_player_nation, b.start);
+				return;
+			}
+		}
+	}
+};
+line_of_projects waiting_line;
+
+// a few words the canvas draws by itself
+struct short_text {
+	text::layout lines;
+	std::string written;
+	uint16_t font = 0;
+	float width = 0.0f;
+	void write(sys::state& state, std::string const& s, std::string_view font_name) {
+		auto f = text::name_into_font_id(state, font_name);
+		if(s == written && f == font)
+			return;
+		written = s;
+		font = f;
+		auto contents = text::create_endless_layout(state, lines, text::layout_parameters{ 0, 0, 1000, 40, f, 0, text::alignment::left, text::text_color::white, false });
+		write_line(state, contents, s);
+		width = 0.0f;
+		for(auto& t : lines.contents)
+			width = std::max(width, float(t.x + t.width));
+	}
+	void draw(sys::state& state, float x, float y, ogl::color3f c) {
+		for(auto& t : lines.contents)
+			render_text_chunk(state, t, x + t.x, y + t.y, font, c, ogl::color_modification::none);
+	}
+	float height(sys::state& state) const { return state.font_collection.line_height(state, font); }
+};
+
 class focus_canvas : public element_base {
 	struct label {
 		text::layout lines;
@@ -49,12 +220,22 @@ class focus_canvas : public element_base {
 		uint16_t font = 0;
 	};
 	std::vector<label> labels;
+	struct tab { // above a box: until when
+		short_text words;
+		ogl::color3f color;
+		bool shown = false;
+	};
+	std::vector<tab> tabs;
+	std::vector<short_text> era_names;
+	std::vector<short_text> branch_names;
+	std::vector<short_text> places; // in the line of projects
 	int32_t labels_for_zoom = -1;
 	focus_tree::tree const* labels_for = nullptr;
 
 public:
 	focus_tree::tree const* tree = nullptr;
 	std::vector<focus_tree::status> states;
+	std::vector<focus_tree::timing> times;
 	int32_t selected = -1;
 	int32_t zoom = 3;
 	float left = 0.0f; // of the sheet, relative to this element
@@ -65,7 +246,29 @@ public:
 	void place(float& x, float& y, int32_t i) const {
 		auto z = zooms[zoom];
 		x = left + (float(tree->boxes[i].x) * cell_w) * z;
-		y = top + (float(tree->boxes[i].y) * cell_h) * z;
+		y = top + (float(tree->boxes[i].y) * cell_h + float(tree->boxes[i].era + 1) * era_gap) * z;
+	}
+	float strip_y(int32_t era) const {
+		return top + (float(tree->eras[era].first_row) * cell_h + float(era) * era_gap) * zooms[zoom];
+	}
+	float head() const { return tree && !tree->branches.empty() ? branch_strip : 0.0f; }
+	void branch_place(int32_t i, float& x, float& w) const { // its name in the strip at the top
+		w = float(base_data.size.x) / float(tree->branches.size());
+		x = w * float(i);
+	}
+	int32_t branch_at(int32_t mx, int32_t my) const {
+		if(!tree || float(my) >= head() || mx < 0 || mx >= base_data.size.x)
+			return -1;
+		return int32_t(float(mx) * float(tree->branches.size()) / float(base_data.size.x));
+	}
+	void show_branch(sys::state& state, int32_t i) { // the rows of our time
+		auto z = zooms[zoom];
+		auto& b = tree->branches[i];
+		auto middle = (float(b.from + b.to) / 2.0f * cell_w + box_w / 2.0f) * z;
+		left = float(base_data.size.x) / 2.0f - middle;
+		if(auto e = focus_tree::era_now(state, *tree); e >= 0)
+			top += head() + 8.0f - strip_y(e);
+		keep_in_sight();
 	}
 	void sheet_size(float& w, float& h) const {
 		int32_t mx = 0;
@@ -75,7 +278,7 @@ public:
 			my = std::max(my, b.y);
 		}
 		w = (float(mx) * cell_w + box_w) * zooms[zoom];
-		h = (float(my) * cell_h + box_h) * zooms[zoom];
+		h = (float(my) * cell_h + box_h + float(tree->eras.size()) * era_gap) * zooms[zoom];
 	}
 	void keep_in_sight() {
 		if(!tree)
@@ -90,9 +293,11 @@ public:
 				at = std::clamp(at, room - size - edge, edge);
 		};
 		limit(left, w, float(base_data.size.x));
-		limit(top, h, float(base_data.size.y));
-		if(h + 2.0f * edge <= float(base_data.size.y))
+		top -= head();
+		limit(top, h, float(base_data.size.y) - head());
+		if(h + 2.0f * edge <= float(base_data.size.y) - head())
 			top = std::min(top, 60.0f);
+		top += head();
 	}
 	void show(int32_t i) { // brings a box to the middle
 		float x, y;
@@ -102,7 +307,7 @@ public:
 		keep_in_sight();
 	}
 	int32_t box_at(int32_t mx, int32_t my) const {
-		if(!tree)
+		if(!tree || float(my) < head())
 			return -1;
 		for(size_t i = 0; i < tree->boxes.size(); ++i) {
 			float x, y;
@@ -136,6 +341,49 @@ public:
 		}
 	}
 
+	void make_marks(sys::state& state) { // what the clock and the player's plan add to the boxes
+		constexpr std::string_view small_fonts[] = { "Arial10", "Arial10", "Arial10", "Arial12", "Arial14" };
+		tabs.resize(tree->boxes.size());
+		places.resize(tree->boxes.size());
+		for(size_t i = 0; i < tabs.size(); ++i) {
+			auto& b = tree->boxes[i];
+			auto st = states[i];
+			auto& t = tabs[i];
+			auto month = [&](std::string_view key, sys::date d) {
+				auto ymd = d.to_ymd(state.start_date);
+				text::substitution_map sub;
+				text::add_to_substitution_map(sub, text::variable_type::x, text::produce_simple_string(state, text::localize_month(state, ymd.month)) + " " + std::to_string(ymd.year));
+				return text::resolve_string_substitution(state, key, sub);
+			};
+			t.shown = true;
+			if(st == focus_tree::status::missed) {
+				t.words.write(state, words(state, "alice_focus_tab_missed"), small_fonts[zoom]);
+				t.color = ogl::color3f{ 0.42f, 0.13f, 0.10f };
+			} else if(to_be_done(st) && b.kind != focus_tree::penalty::none && times[i].days != focus_tree::no_hurry) {
+				t.words.write(state, month("alice_focus_tab_by", b.closes), small_fonts[zoom]);
+				t.color = haste_colors[haste(times[i].days)];
+			} else if(to_be_done(st) && b.opens && b.opens > state.current_date && b.era >= 0 && b.opens > tree->eras[b.era].from) {
+				t.words.write(state, month("alice_focus_tab_from", b.opens), small_fonts[zoom]);
+				t.color = haste_colors[0];
+			} else if(to_be_done(st) && b.era >= 0 && b.closes && b.closes != tree->eras[b.era].until) {
+				t.words.write(state, month("alice_focus_tab_until", b.closes), small_fonts[zoom]);
+				t.color = haste_colors[int32_t(b.closes.value) - int32_t(state.current_date.value) < focus_tree::soon ? 1 : 0];
+			} else {
+				t.shown = false;
+			}
+			auto p = waiting_line.place(b.key);
+			places[i].write(state, p > 0 ? std::to_string(p) : std::string(), "Arial14");
+		}
+		era_names.resize(tree->eras.size());
+		for(size_t i = 0; i < era_names.size(); ++i) {
+			auto& e = tree->eras[i];
+			era_names[i].write(state, text::produce_simple_string(state, e.name) + "   " + std::to_string(e.from.to_ymd(state.start_date).year) + "-" + std::to_string(e.until.to_ymd(state.start_date).year), zoom < 2 ? "Arial12" : "Arial14");
+		}
+		branch_names.resize(tree->branches.size());
+		for(size_t i = 0; i < branch_names.size(); ++i)
+			branch_names[i].write(state, text::produce_simple_string(state, tree->branches[i].name), base_data.size.x < 900 ? "Arial12" : "Arial14");
+	}
+
 	void render(sys::state& state, int32_t x0, int32_t y0) noexcept override {
 		auto bounds = ogl::scissor_box(state, x0, y0, base_data.size.x, base_data.size.y);
 		auto none = ogl::color_modification::none;
@@ -148,6 +396,7 @@ public:
 		if(!tree)
 			return;
 		make_labels(state);
+		make_marks(state);
 		auto z = zooms[zoom];
 		auto thick = std::max(2.0f, std::round(3.0f * z));
 		auto bar = [&](float x, float y, float w, float h, ogl::color3f c) {
@@ -156,6 +405,19 @@ public:
 		constexpr ogl::color3f met{ 0.81f, 0.67f, 0.36f };
 		constexpr ogl::color3f open{ 0.36f, 0.40f, 0.32f };
 		constexpr ogl::color3f rival{ 0.62f, 0.25f, 0.19f };
+		auto era = focus_tree::era_now(state, *tree);
+		for(size_t i = 0; i < tree->eras.size(); ++i) { // the part that has gone by is lighter
+			auto y = strip_y(int32_t(i));
+			auto h = era_strip * z;
+			auto& e = tree->eras[i];
+			auto part = std::clamp(float(int32_t(state.current_date.value) - int32_t(e.from.value)) / float(int32_t(e.until.value) - int32_t(e.from.value) + 1), 0.0f, 1.0f);
+			auto now = int32_t(i) == era;
+			bar(0.0f, y, float(base_data.size.x), h, ogl::color3f{ 0.11f, 0.12f, 0.09f });
+			bar(0.0f, y, float(base_data.size.x) * part, h, now ? ogl::color3f{ 0.34f, 0.29f, 0.15f } : ogl::color3f{ 0.17f, 0.17f, 0.13f });
+			bar(0.0f, y, float(base_data.size.x), 1.0f, ogl::color3f{ 0.45f, 0.38f, 0.21f });
+			bar(0.0f, y + h, float(base_data.size.x), 1.0f, ogl::color3f{ 0.45f, 0.38f, 0.21f });
+			era_names[i].draw(state, float(x0) + 14.0f, float(y0) + y + (h - era_names[i].height(state)) / 2.0f, now ? ogl::color3f{ 0.97f, 0.89f, 0.66f } : ogl::color3f{ 0.62f, 0.59f, 0.47f });
+		}
 		// from the bottom of one box, along a street between the rows, to the top of the other
 		auto connect = [&](int32_t from, int32_t to, bool one_of_several) {
 			if(states[from] == focus_tree::status::hidden || states[to] == focus_tree::status::hidden)
@@ -233,15 +495,16 @@ public:
 			place(x, y, int32_t(i));
 			if(x > float(base_data.size.x) || y > float(base_data.size.y) || x + box_w * z < 0.0f || y + box_h * z < 0.0f)
 				continue;
-			bool faint = st == focus_tree::status::locked || st == focus_tree::status::closed;
+			bool faint = st == focus_tree::status::locked || st == focus_tree::status::closed || st >= focus_tree::status::early;
+			auto look_of = st == focus_tree::status::early ? focus_tree::status::locked : st > focus_tree::status::early ? focus_tree::status::closed : st; // the picture has nine
 			auto light = int32_t(i) == under ? ogl::color_modification::interactable : none;
 			if(int32_t(i) == selected)
 				bar(x - 2.0f, y - 2.0f, box_w * z + 2.0f, box_h * z + 1.0f, ogl::color3f{ 0.93f, 0.87f, 0.69f });
 			if(boxes)
-				ogl::render_subsprite(state, light, int32_t(st), 9, float(x0) + x, float(y0) + y, box_w * z, box_h * z, boxes, ui::rotation::upright, false, false);
+				ogl::render_subsprite(state, light, int32_t(look_of), 9, float(x0) + x, float(y0) + y, box_w * z, box_h * z, boxes, ui::rotation::upright, false, false);
 			auto icon = st == focus_tree::status::hinted ? unknown_icon : tree->boxes[i].icon;
 			if(icons)
-				ogl::render_subsprite(state, faint ? ogl::color_modification::disabled : light, icon, 16, float(x0) + x + (box_w / 2.0f - 32.0f) * z, float(y0) + y + 5.0f * z, 64.0f * z, 64.0f * z, icons, ui::rotation::upright, false, false);
+				ogl::render_subsprite(state, faint ? ogl::color_modification::disabled : light, icon, icon_count(state), float(x0) + x + (box_w / 2.0f - 32.0f) * z, float(y0) + y + 5.0f * z, 64.0f * z, 64.0f * z, icons, ui::rotation::upright, false, false);
 			if(st != focus_tree::status::hinted) {
 				auto color = faint ? ogl::color3f{ 0.55f, 0.55f, 0.48f } : ogl::color3f{ 0.97f, 0.92f, 0.79f };
 				auto at = plate_y * z + ((box_h - plate_y - 4.0f) * z - labels[i].height) / 2.0f;
@@ -253,9 +516,65 @@ public:
 				bar(x + 6.0f * z, y + (plate_y - 7.0f) * z, (box_w - 15.0f) * z, 5.0f * z, ogl::color3f{ 0.08f, 0.09f, 0.06f });
 				bar(x + 6.0f * z, y + (plate_y - 7.0f) * z, (box_w - 15.0f) * z * part, 5.0f * z, ogl::color3f{ 0.91f, 0.8f, 0.42f });
 			}
+			if(st == focus_tree::status::hinted)
+				continue;
+			if(auto& t = tabs[i]; t.shown) {
+				if(zoom < 2) { // too small to read: only the color
+					bar(x + 6.0f * z, y - 5.0f, (box_w - 15.0f) * z, 4.0f, t.color);
+				} else {
+					auto h = t.words.height(state);
+					auto w = t.words.width + 12.0f;
+					auto tx = x + (box_w * z - w) / 2.0f;
+					bar(tx, y - h + 1.0f, w, h, t.color);
+					t.words.draw(state, float(x0) + tx + 6.0f, float(y0) + y - h + 1.0f, ogl::color3f{ 0.98f, 0.95f, 0.86f });
+				}
+			}
+			if(tree->boxes[i].starts_event && !faint) { // a sheet of paper: this one has a story to tell
+				auto px = x + (box_w - 24.0f) * z;
+				auto py = y + 9.0f * z;
+				bar(px, py, 13.0f * z, 16.0f * z, ogl::color3f{ 0.88f, 0.82f, 0.66f });
+				for(int32_t l = 0; l < 3; ++l)
+					bar(px + 2.5f * z, py + (4.0f + 4.0f * float(l)) * z, 8.0f * z, std::max(1.0f, 1.3f * z), ogl::color3f{ 0.35f, 0.3f, 0.2f });
+			}
+			if(!places[i].written.empty()) { // its number in the line
+				auto w = std::max(20.0f, places[i].width + 10.0f);
+				bar(x + 5.0f * z, y + 7.0f * z, w, 20.0f, ogl::color3f{ 0.91f, 0.8f, 0.42f });
+				bar(x + 5.0f * z + 1.0f, y + 7.0f * z + 1.0f, w - 2.0f, 18.0f, ogl::color3f{ 0.13f, 0.14f, 0.1f });
+				places[i].draw(state, float(x0) + x + 5.0f * z + (w - places[i].width) / 2.0f, float(y0) + y + 7.0f * z + (20.0f - places[i].height(state)) / 2.0f, ogl::color3f{ 0.97f, 0.89f, 0.6f });
+			}
+		}
+		if(!tree->branches.empty()) {
+			bar(0.0f, 0.0f, float(base_data.size.x), branch_strip, ogl::color3f{ 0.10f, 0.11f, 0.08f });
+			auto over = state.ui_state.under_mouse == this ? branch_at(int32_t(state.mouse_x_position / state.user_settings.ui_scale) - x0, int32_t(state.mouse_y_position / state.user_settings.ui_scale) - y0) : -1;
+			for(size_t i = 0; i < tree->branches.size(); ++i) {
+				float x, w;
+				branch_place(int32_t(i), x, w);
+				auto& b = tree->branches[i];
+				auto from = left + float(b.from) * cell_w * z;
+				auto to = left + (float(b.to - 1) * cell_w + box_w) * z;
+				bool seen = to > 0.0f && from < float(base_data.size.x);
+				int32_t worst = 0;
+				for(size_t k = 0; k < tree->boxes.size(); ++k) {
+					if(tree->boxes[k].x >= b.from && tree->boxes[k].x <= b.to && tree->boxes[k].kind != focus_tree::penalty::none && to_be_done(states[k]))
+						worst = std::max(worst, haste(times[k].days));
+				}
+				if(int32_t(i) == over)
+					bar(x, 0.0f, w, branch_strip, ogl::color3f{ 0.22f, 0.22f, 0.16f });
+				if(i > 0)
+					bar(x, 5.0f, 1.0f, branch_strip - 10.0f, ogl::color3f{ 0.35f, 0.31f, 0.2f });
+				auto tx = x + (w - branch_names[i].width) / 2.0f;
+				if(worst > 0)
+					bar(tx - 13.0f, branch_strip / 2.0f - 4.0f, 8.0f, 8.0f, haste_colors[worst]);
+				branch_names[i].draw(state, float(x0) + tx, float(y0) + (branch_strip - branch_names[i].height(state)) / 2.0f, seen ? ogl::color3f{ 0.97f, 0.89f, 0.66f } : ogl::color3f{ 0.62f, 0.59f, 0.47f });
+			}
+			bar(0.0f, branch_strip, float(base_data.size.x), 1.0f, ogl::color3f{ 0.45f, 0.38f, 0.21f });
 		}
 	}
 
+	static int32_t icon_count(sys::state& state) {
+		auto it = state.ui_state.gfx_by_name.find(state.lookup_key("GFX_alice_focus_icons"));
+		return it == state.ui_state.gfx_by_name.end() ? 16 : std::max(16, int32_t(state.ui_defs.gfx[it->second].number_of_frames));
+	}
 	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
 		return message_result::consumed;
 	}
@@ -310,7 +629,7 @@ public:
 };
 
 // what a box needs, costs and brings; the same words in the tooltip and on the page at the side
-void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tree const& t, std::vector<focus_tree::status> const& states, int32_t index, int32_t days_left) {
+void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tree const& t, std::vector<focus_tree::status> const& states, std::vector<focus_tree::timing> const& times, int32_t index, int32_t days_left) {
 	auto n = state.local_player_nation;
 	auto& b = t.boxes[index];
 	auto st = states[index];
@@ -325,7 +644,33 @@ void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tr
 		}
 		return;
 	}
-	bool open = st == focus_tree::status::available || st == focus_tree::status::waiting || st == focus_tree::status::locked;
+	bool open = to_be_done(st);
+	bool deadline = b.kind != focus_tree::penalty::none;
+	if(open && b.closes && (b.era >= 0 || deadline)) {
+		heading("alice_focus_time");
+		if(b.opens && b.opens > state.current_date)
+			write_line(state, contents, on_day(state, "alice_focus_opens", b.opens));
+		auto& time = times[index];
+		if(deadline && time.days != focus_tree::no_hurry)
+			write_line(state, contents, on_day(state, "alice_focus_due", b.closes), haste_text(haste(time.days)));
+		else if(deadline)
+			write_line(state, contents, words(state, "alice_focus_due_void"));
+		else
+			write_line(state, contents, on_day(state, "alice_focus_closes_on", b.closes));
+		if(time.days != focus_tree::no_hurry) {
+			auto h = haste_text(haste(time.days));
+			if(time.days < 0)
+				write_line(state, contents, words(state, "alice_focus_too_late"), h);
+			else
+				write_line(state, contents, on_day(state, "alice_focus_begin_by", state.current_date + time.days, int64_t(time.days)), h);
+			if(time.because_of != index && time.because_of >= 0) {
+				text::substitution_map sub;
+				auto other = box_name(state, t.boxes[time.because_of]);
+				text::add_to_substitution_map(sub, text::variable_type::x, std::string_view(other));
+				write_line(state, contents, text::resolve_string_substitution(state, "alice_focus_because_of", sub));
+			}
+		}
+	}
 	if(open && (!b.after.empty() || !b.any.empty() || state.world.decision_get_allow(b.start)))
 		heading("alice_focus_needs");
 	if(open) {
@@ -371,6 +716,16 @@ void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tr
 		text::add_to_layout_box(state, contents, box, b.result);
 		text::close_layout_box(contents, box);
 	}
+	if(b.starts_event && (open || st == focus_tree::status::running))
+		write_line(state, contents, words(state, "alice_focus_event"));
+	if(deadline && (st == focus_tree::status::missed || (open && times[index].days != focus_tree::no_hurry)) && state.key_is_localized(b.penalty_text)) {
+		heading(st == focus_tree::status::missed ? "alice_focus_was_missed" : "alice_focus_if_missed");
+		auto box = text::open_layout_box(contents);
+		text::add_to_layout_box(state, contents, box, b.penalty_text);
+		text::close_layout_box(contents, box);
+		write_line(state, contents, words(state, b.kind == focus_tree::penalty::lasting ? "alice_focus_lasting" : b.kind == focus_tree::penalty::setback ? "alice_focus_setback" : "alice_focus_trouble"),
+			b.kind == focus_tree::penalty::lasting ? text::text_color::red : b.kind == focus_tree::penalty::setback ? text::text_color::yellow : text::text_color::white);
+	}
 	if(!b.excludes.empty()) {
 		heading(st == focus_tree::status::closed ? "alice_focus_closed_by" : "alice_focus_closes");
 		for(auto e : b.excludes)
@@ -390,9 +745,46 @@ std::string_view state_key(focus_tree::status s, std::vector<focus_tree::status>
 	case focus_tree::status::done: return "alice_focus_state_done";
 	case focus_tree::status::settled: return "alice_focus_state_settled";
 	case focus_tree::status::closed: return "alice_focus_state_closed";
+	case focus_tree::status::early: return "alice_focus_state_early";
+	case focus_tree::status::expired: return "alice_focus_state_expired";
+	case focus_tree::status::missed: return "alice_focus_state_missed";
 	default: return "";
 	}
 }
+
+// which era it is and what is left of it, beside the name of the tree
+class era_clock : public element_base {
+	short_text line;
+	float part = 0.0f;
+	int32_t left_days = 0;
+	bool shown = false;
+
+public:
+	void take(sys::state& state, focus_tree::tree const& t) {
+		auto e = focus_tree::era_now(state, t);
+		shown = e >= 0;
+		if(!shown)
+			return;
+		auto& era = t.eras[e];
+		left_days = std::max(0, int32_t(era.until.value) - int32_t(state.current_date.value) + 1);
+		part = std::clamp(1.0f - float(left_days) / float(int32_t(era.until.value) - int32_t(era.from.value) + 1), 0.0f, 1.0f);
+		text::substitution_map sub;
+		auto name = text::produce_simple_string(state, era.name);
+		text::add_to_substitution_map(sub, text::variable_type::x, std::string_view(name));
+		text::add_to_substitution_map(sub, text::variable_type::y, int64_t(left_days));
+		line.write(state, text::resolve_string_substitution(state, "alice_focus_era_left", sub), "Arial14");
+	}
+	void render(sys::state& state, int32_t x, int32_t y) noexcept override {
+		if(!shown)
+			return;
+		auto w = float(base_data.size.x);
+		line.draw(state, float(x) + w - line.width, float(y), ogl::color3f{ 0.93f, 0.87f, 0.69f });
+		auto h = haste(left_days);
+		ogl::render_alpha_colored_rect(state, float(x), float(y) + 19.0f, w, 6.0f, 0.07f, 0.08f, 0.05f, 1.0f);
+		auto c = h == 0 ? ogl::color3f{ 0.76f, 0.64f, 0.33f } : haste_colors[h];
+		ogl::render_alpha_colored_rect(state, float(x) + 1.0f, float(y) + 20.0f, (w - 2.0f) * part, 4.0f, c.r, c.g, c.b, 1.0f);
+	}
+};
 
 class focus_tree_window : public window_element_base {
 	element_base* background = nullptr;
@@ -411,6 +803,7 @@ class focus_tree_window : public window_element_base {
 
 public:
 	focus_canvas* canvas = nullptr;
+	era_clock* clock = nullptr;
 
 	void on_create(sys::state& state) noexcept override {
 		window_element_base::on_create(state);
@@ -420,6 +813,11 @@ public:
 		ptr->base_data.size = xy_pair{ 600, 400 };
 		canvas = ptr.get();
 		add_child_to_front(std::move(ptr));
+		auto c = std::make_unique<era_clock>();
+		c->base_data.position = xy_pair{ 400, 12 };
+		c->base_data.size = xy_pair{ 330, 26 };
+		clock = c.get();
+		add_child_to_front(std::move(c));
 		set_visible(state, false);
 	}
 	xy_pair canvas_place{ 12, 44 };
@@ -466,6 +864,7 @@ public:
 		page->base_data.position = xy_pair{ int16_t(page_x), 44 };
 		page->base_data.size = xy_pair{ int16_t(page_w), int16_t(inner_h) };
 		close->base_data.position = xy_pair{ int16_t(base_data.size.x - 34), 14 };
+		clock->base_data.position = xy_pair{ int16_t(base_data.size.x - 34 - 20 - 330), 12 };
 		rule->base_data.size = xy_pair{ int16_t(page_w - 40), 7 };
 		page_shows = -2;
 	}
@@ -519,15 +918,16 @@ public:
 			start->set_button_text(state, words(state, settle ? "alice_focus_settle" : "alice_focus_start"));
 			can_start = true;
 		} else {
-			start->set_button_text(state, words(state, "alice_focus_start"));
+			start->set_button_text(state, words(state, waiting_line.place(b.key) > 0 ? "alice_focus_line_out" : "alice_focus_line_in"));
+			can_start = true;
 		}
 		start->disabled = !can_start && !can_cancel;
-		bool with_button = st == focus_tree::status::running || st == focus_tree::status::available || st == focus_tree::status::waiting || st == focus_tree::status::locked;
+		bool with_button = st == focus_tree::status::running || to_be_done(st);
 		start->set_visible(state, with_button);
 
 		constexpr int32_t text_w = page_w - 28 - 18;
 		int32_t room = bottom - (with_button ? 58 : 14) - y;
-		auto want_facts = facts->write(state, text_w, [&](text::endless_layout& contents) { describe_box(state, contents, *t, canvas->states, i, canvas->days_left); });
+		auto want_facts = facts->write(state, text_w, [&](text::endless_layout& contents) { describe_box(state, contents, *t, canvas->states, canvas->times, i, canvas->days_left); });
 		int32_t want_story = 0;
 		description->set_visible(state, !hinted);
 		if(!hinted) {
@@ -554,17 +954,16 @@ public:
 
 	void refresh(sys::state& state) {
 		auto n = state.local_player_nation;
-		auto t = focus_tree::tree_of(state, n);
+		auto s = look(state);
+		auto t = s.tree;
 		bool other = t != canvas->tree;
 		canvas->tree = t;
-		if(!t) {
-			canvas->states.clear();
+		canvas->states = std::move(s.states);
+		canvas->times = std::move(s.times);
+		if(!t)
 			return;
-		}
-		canvas->states.resize(t->boxes.size());
-		for(size_t i = 0; i < t->boxes.size(); ++i)
-			canvas->states[i] = focus_tree::status_of(state, n, *t, int32_t(i));
-		auto r = focus_tree::running(state, n, *t);
+		clock->take(state, *t);
+		auto r = s.running;
 		if(r >= 0) {
 			if(auto d = focus_tree::finish_date(state, n, t->boxes[r]); d)
 				canvas->days_left = std::max(0, int32_t(d.value) - int32_t(state.current_date.value));
@@ -608,6 +1007,11 @@ public:
 focus_tree_window* the_window = nullptr;
 
 message_result focus_canvas::on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept {
+	if(auto b = branch_at(x, y); b >= 0) {
+		sound::play_interface_sound(state, sound::get_click_sound(state), state.user_settings.interface_volume * state.user_settings.master_volume);
+		show_branch(state, b);
+		return message_result::consumed;
+	}
 	if(auto i = box_at(x, y); i >= 0) {
 		sound::play_interface_sound(state, sound::get_click_sound(state), state.user_settings.interface_volume * state.user_settings.master_volume);
 		selected = i;
@@ -618,6 +1022,10 @@ message_result focus_canvas::on_lbutton_down(sys::state& state, int32_t x, int32
 }
 
 void focus_canvas::update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept {
+	if(branch_at(x, y) >= 0) {
+		write_line(state, contents, words(state, "alice_focus_branch_tt"));
+		return;
+	}
 	auto i = box_at(x, y);
 	if(!tree || i < 0)
 		return;
@@ -626,7 +1034,7 @@ void focus_canvas::update_tooltip(sys::state& state, int32_t x, int32_t y, text:
 		write_line(state, contents, words(state, state_key(states[i], states)));
 		text::add_line_break_to_layout(state, contents);
 	}
-	describe_box(state, contents, *tree, states, i, days_left);
+	describe_box(state, contents, *tree, states, times, i, days_left);
 }
 
 void focus_start_button::button_action(sys::state& state) noexcept {
@@ -641,6 +1049,91 @@ void focus_start_button::button_action(sys::state& state) noexcept {
 		command::take_decision(state, n, b.settle);
 	} else if(command::can_take_decision(state, n, b.start)) {
 		command::take_decision(state, n, b.start);
+	} else if(to_be_done(c->states[c->selected])) {
+		waiting_line.load(state);
+		waiting_line.toggle(b.key);
+		the_window->fill_page(state);
+	}
+}
+
+// Tells the player what is finished and which deadlines come near, by comparing with the day before. Nothing is told again when a game is loaded.
+struct watcher {
+	uint32_t seed = 0;
+	dcon::nation_id nation;
+	sys::date day;
+	std::vector<focus_tree::status> states;
+	std::vector<int32_t> days;
+
+	void tell(sys::state& state, char const* title, std::function<void(sys::state&, text::layout_base&)>&& body) {
+		feed::take_message(state, notification::message{ std::move(body), title, state.local_player_nation, dcon::nation_id{}, dcon::nation_id{}, sys::message_base_type::decision, dcon::province_id{} }, false);
+	}
+	void look_at(sys::state& state, snapshot const& s) {
+		auto& t = *s.tree;
+		bool same = seed == state.game_seed && nation == state.local_player_nation && states.size() == s.states.size() && day <= state.current_date && int32_t(state.current_date.value) - int32_t(day.value) < 40;
+		if(same) {
+			for(size_t i = 0; i < states.size(); ++i) {
+				if(states[i] != focus_tree::status::running || s.states[i] != focus_tree::status::done)
+					continue;
+				auto name = box_name(state, t.boxes[i]);
+				auto result = state.key_is_localized(t.boxes[i].result) ? text::produce_simple_string(state, t.boxes[i].result) : std::string();
+				std::vector<std::string> now;
+				for(size_t k = 0; k < states.size(); ++k) {
+					bool was_shut = states[k] == focus_tree::status::hidden || states[k] == focus_tree::status::hinted || states[k] == focus_tree::status::locked;
+					if(was_shut && (s.states[k] == focus_tree::status::available || s.states[k] == focus_tree::status::waiting))
+						now.push_back(box_name(state, t.boxes[k]));
+				}
+				tell(state, "alice_focus_msg_done", [name, result, now](sys::state& st, text::layout_base& contents) {
+					write_line(st, contents, name, text::text_color::yellow);
+					if(!result.empty())
+						write_line(st, contents, result);
+					if(!now.empty()) {
+						write_line(st, contents, words(st, "alice_focus_now_open"), text::text_color::gold);
+						for(auto& o : now)
+							write_line(st, contents, o, text::text_color::green, 15);
+					}
+				});
+			}
+			for(auto i : s.due()) {
+				auto before = days[i];
+				auto now = s.times[i].days;
+				if(before == focus_tree::no_hurry || haste(now) <= haste(before))
+					continue;
+				auto name = names_with_rivals(state, t, i);
+				auto by = on_day(state, "alice_focus_due", t.boxes[i].closes);
+				auto begin = on_day(state, "alice_focus_begin_by", state.current_date + std::max(0, now), int64_t(std::max(0, now)));
+				auto cost = state.key_is_localized(t.boxes[i].penalty_text) ? text::produce_simple_string(state, t.boxes[i].penalty_text) : std::string();
+				tell(state, haste(now) == 2 ? "alice_focus_msg_urgent" : "alice_focus_msg_soon", [name, by, begin, cost](sys::state& st, text::layout_base& contents) {
+					write_line(st, contents, name, text::text_color::yellow);
+					write_line(st, contents, by);
+					write_line(st, contents, begin);
+					if(!cost.empty()) {
+						write_line(st, contents, words(st, "alice_focus_if_missed"), text::text_color::gold);
+						write_line(st, contents, cost);
+					}
+				});
+			}
+		}
+		seed = state.game_seed;
+		nation = state.local_player_nation;
+		day = state.current_date;
+		states = s.states;
+		days.resize(s.times.size());
+		for(size_t i = 0; i < days.size(); ++i)
+			days[i] = s.times[i].days;
+	}
+};
+watcher the_watcher;
+
+// the next deadlines, for the tooltips of the panel and the alert
+void list_deadlines(sys::state& state, text::layout_base& contents, snapshot const& s, size_t most, int32_t within) {
+	size_t shown = 0;
+	for(auto i : s.due()) {
+		auto left = s.times[i].days;
+		if(shown >= most || left > within)
+			break;
+		++shown;
+		write_line(state, contents, names_with_rivals(state, *s.tree, i), haste_text(haste(left)));
+		write_line(state, contents, left < 0 ? words(state, "alice_focus_too_late") : on_day(state, "alice_focus_begin_by", state.current_date + left, int64_t(left)), text::text_color::white, 15);
 	}
 }
 
@@ -654,6 +1147,24 @@ public:
 	}
 	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
 		text::add_line(state, contents, "alice_focus_open_tt");
+		auto s = look(state);
+		if(!s.tree)
+			return;
+		if(!s.due().empty()) {
+			text::add_line_break_to_layout(state, contents);
+			write_line(state, contents, words(state, "alice_focus_next_deadlines"), text::text_color::gold);
+			list_deadlines(state, contents, s, 4, focus_tree::no_hurry - 1);
+		}
+		if(!waiting_line.keys.empty()) {
+			text::add_line_break_to_layout(state, contents);
+			write_line(state, contents, words(state, "alice_focus_line"), text::text_color::gold);
+			for(size_t i = 0; i < waiting_line.keys.size() && i < 6; ++i) {
+				for(auto& b : s.tree->boxes) {
+					if(b.key == waiting_line.keys[i])
+						write_line(state, contents, std::to_string(i + 1) + ". " + box_name(state, b));
+				}
+			}
+		}
 	}
 };
 
@@ -686,9 +1197,14 @@ public:
 	}
 	void impl_on_update(sys::state& state) noexcept override {
 		auto n = state.local_player_nation;
-		auto t = focus_tree::tree_of(state, n);
-		auto r = t ? focus_tree::running(state, n, *t) : -1;
-		bool choose = t && r < 0 && focus_tree::any_available(state, n, *t);
+		auto s = look(state);
+		auto t = s.tree;
+		auto r = s.running;
+		if(t) {
+			waiting_line.go_on(state, s);
+			the_watcher.look_at(state, s);
+		}
+		bool choose = t && r < 0 && std::find(s.states.begin(), s.states.end(), focus_tree::status::available) != s.states.end();
 		shown = r >= 0 || choose || (t != nullptr);
 		open->set_visible(state, shown);
 		icon->set_visible(state, shown);
@@ -736,6 +1252,19 @@ std::unique_ptr<element_base> make_focus_tree_window(sys::state& state) {
 }
 std::unique_ptr<element_base> make_focus_panel(sys::state& state) {
 	return make_element_by_type<focus_panel>(state, "alice_focus_panel");
+}
+
+bool focus_deadlines_near(sys::state& state) {
+	auto s = look(state);
+	if(!s.tree)
+		return false;
+	auto due = s.due();
+	return !due.empty() && haste(s.times[due.front()].days) > 0;
+}
+void describe_focus_deadlines(sys::state& state, text::layout_base& contents) {
+	auto s = look(state);
+	if(s.tree)
+		list_deadlines(state, contents, s, 6, focus_tree::soon);
 }
 
 void toggle_focus_tree(sys::state& state) {

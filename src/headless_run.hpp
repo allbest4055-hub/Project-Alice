@@ -816,6 +816,121 @@ inline int run_focus_test(sys::state& state, std::string const& tag, int years) 
 	return failed == 0 ? 0 : 1;
 }
 
+// -headless -focus-clock-test TAG : the tree with eras. First nobody does anything and every deadline has to be paid for exactly once,
+// then (from a save of the first day) a careful player always takes the most urgent project and pays for nothing, then the ai plays it.
+inline int run_focus_clock_test(sys::state& state, std::string const& tag) {
+	using focus_tree::status;
+	dcon::nation_id us;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(tag_of(state, n) == tag && state.world.nation_get_owned_province_count(n) > 0)
+			us = n;
+	});
+	int failed = 0;
+	auto check = [&](bool ok, std::string const& what) {
+		printf("CLOCK %s: %s\n", ok ? "ok  " : "FAIL", what.c_str());
+		fflush(stdout);
+		failed += ok ? 0 : 1;
+	};
+	auto day = [&]() {
+		auto d = state.current_date.to_ymd(state.start_date);
+		return std::to_string(d.year) + "." + std::to_string(d.month) + "." + std::to_string(d.day);
+	};
+	state.user_settings.autosaves = sys::autosave_frequency::none;
+	sys::write_save_file(state, sys::save_type::normal, "clock test", "clock_test");
+	focus_tree::tree const* t = nullptr;
+	auto begin = [&](bool player) {
+		sys::try_read_save_file(state, NATIVE("clock_test.bin"));
+		state.fill_unsaved_data();
+		state.local_player_nation = player ? us : dcon::nation_id{};
+		state.world.nation_set_is_player_controlled(us, player);
+		if(player)
+			state.world.force_create_player_nation(us, state.local_player_id);
+		focus_tree::load(state);
+		t = focus_tree::tree_of(state, us);
+	};
+	auto look = [&]() {
+		std::vector<status> s;
+		for(size_t i = 0; i < t->boxes.size(); ++i)
+			s.push_back(focus_tree::status_of(state, us, *t, int32_t(i)));
+		return s;
+	};
+	auto flag = [&](dcon::national_flag_id f) { return f && state.world.nation_get_flag_variables(us, f); };
+	auto end = [&]() { return t->eras.back().until + 40; };
+	begin(true);
+	if(!t || t->eras.empty()) {
+		printf("CLOCK no tree with eras for %s\n", tag.c_str());
+		return 1;
+	}
+	// 1: idle
+	std::vector<bool> paid(t->boxes.size(), false);
+	while(state.current_date < end()) {
+		state.single_game_tick();
+		for(size_t i = 0; i < t->boxes.size(); ++i) {
+			auto& b = t->boxes[i];
+			if(!paid[i] && flag(b.missed_flag)) {
+				paid[i] = true;
+				auto after = int32_t(state.current_date.value) - int32_t(b.closes.value);
+				check(b.kind != focus_tree::penalty::none && after > 0 && after <= 33, day() + " missed " + b.key + ", " + std::to_string(after) + " days after its deadline");
+			}
+		}
+	}
+	auto s = look();
+	for(size_t i = 0; i < s.size(); ++i) {
+		auto& b = t->boxes[i];
+		if(b.kind != focus_tree::penalty::none && !paid[i])
+			check(flag(b.void_flag), b.key + " was not paid for" + (flag(b.void_flag) ? ", its deadline no longer counted" : ""));
+		if(b.kind == focus_tree::penalty::none && (s[i] == status::available || s[i] == status::missed))
+			check(false, b.key + " should be over");
+	}
+	// 2: careful
+	begin(true);
+	int32_t idle = 0;
+	std::string log;
+	while(state.current_date < end()) {
+		if(focus_tree::running(state, us, *t) < 0) {
+			state.world.nation_set_treasury(us, 1000000.0f);
+			s = look();
+			auto times = focus_tree::timings(state, us, *t, s);
+			int32_t best = -1;
+			auto rank = [&](int32_t i) { return std::min(times[i].days, int32_t(t->boxes[i].closes.value) - t->boxes[i].days - int32_t(state.current_date.value)); };
+			for(size_t i = 0; i < s.size(); ++i) {
+				if(s[i] == status::available && t->boxes[i].reveal.empty() && (best < 0 || rank(int32_t(i)) < rank(best)))
+					best = int32_t(i);
+			}
+			if(best >= 0) {
+				command::take_decision(state, us, t->boxes[best].start);
+				command::execute_pending_commands(state);
+				check(focus_tree::running(state, us, *t) == best, day() + " begins " + t->boxes[best].key + ", " + std::to_string(times[best].days == focus_tree::no_hurry ? 0 : times[best].days) + " days to spare");
+			} else {
+				++idle;
+			}
+		}
+		state.single_game_tick();
+	}
+	int32_t done = 0;
+	for(auto& b : t->boxes) {
+		done += focus_tree::is_done(state, us, b) ? 1 : 0;
+		if(flag(b.missed_flag) || flag(b.late_flag))
+			check(false, b.key + (flag(b.late_flag) ? " was late" : " was missed"));
+	}
+	check(done >= 40, "a careful player finishes " + std::to_string(done) + " projects and waits " + std::to_string(idle) + " days");
+	// 3: the ai
+	begin(false);
+	while(state.current_date < end())
+		state.single_game_tick();
+	int32_t missed = 0;
+	done = 0;
+	for(auto& b : t->boxes) {
+		done += focus_tree::is_done(state, us, b) ? 1 : 0;
+		missed += flag(b.missed_flag) ? 1 : 0;
+		if(flag(b.missed_flag) || flag(b.late_flag))
+			printf("  the ai %s %s\n", flag(b.late_flag) ? "was late with" : "missed", b.key.c_str());
+	}
+	check(done >= 20, "the ai finishes " + std::to_string(done) + " and misses " + std::to_string(missed));
+	printf("CLOCK RESULT %s\n", failed == 0 ? "passed" : "FAILED");
+	return failed == 0 ? 0 : 1;
+}
+
 inline int run_garrison_test(sys::state& state, std::string const& tag, std::string const& enemy, int days) {
 	dcon::nation_id us, them;
 	if(!begin_orders_test(state, tag, enemy, us, them))

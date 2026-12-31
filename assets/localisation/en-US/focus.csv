@@ -23,3 +23,35 @@ alice_focus_state_running;Under way
 alice_focus_state_done;Completed
 alice_focus_state_settled;Already settled
 alice_focus_state_closed;Closed for good
+alice_focus_or;or
+alice_focus_time;Time
+alice_focus_opens;Opens on $x$.
+alice_focus_closes_on;Can be begun until $x$. After that it is simply over.
+alice_focus_due;Must be done by $x$.
+alice_focus_due_void;There is no deadline any more: what it was about is gone.
+alice_focus_begin_by;Begin by $x$ ($y$ days left).
+alice_focus_too_late;Too late to be done in time.
+alice_focus_because_of;Otherwise $x$ will be late.
+alice_focus_event;Starts an event.
+alice_focus_if_missed;If we miss it
+alice_focus_was_missed;We missed it
+alice_focus_trouble;This passes with time.
+alice_focus_setback;This stays until we repair it.
+alice_focus_lasting;This will not heal by itself.
+alice_focus_line_in;Put in line
+alice_focus_line_out;Take out of the line
+alice_focus_line;In line
+alice_focus_next_deadlines;Next deadlines
+alice_focus_tab_by;by $x$
+alice_focus_tab_from;from $x$
+alice_focus_tab_until;until $x$
+alice_focus_tab_missed;missed
+alice_focus_branch_tt;Click to go there
+alice_focus_era_left;$x$: $y$ days left
+alice_focus_state_early;Its time has not come yet
+alice_focus_state_expired;Its time is over
+alice_focus_state_missed;Missed
+alice_focus_msg_done;Project completed
+alice_focus_msg_soon;A deadline within the year
+alice_focus_msg_urgent;A deadline is upon us
+alice_focus_now_open;Now possible

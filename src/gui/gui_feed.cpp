@@ -9,6 +9,7 @@
 #include "gui_console.hpp"
 #include "gui_minimap.hpp"
 #include "fronts.hpp"
+#include "gui_focus_tree.hpp"
 #include "game_scene.hpp"
 #include "gui_combat.hpp"
 #include "gui_message_window.hpp"
@@ -351,7 +352,7 @@ void open_screen(sys::state& state, element_base* window) {
 // in the order of the pictures in feed_alerts.png, the most urgent first
 enum alert_picture : int32_t {
 	alert_occupied, alert_money, alert_great_power, alert_rebels, alert_crisis, alert_research, alert_focus, alert_idle_units, alert_no_general, alert_closed_factories,
-	alert_unemployed, alert_election, alert_decision, alert_reform, alert_influence, alert_colony
+	alert_unemployed, alert_election, alert_decision, alert_reform, alert_influence, alert_colony, alert_deadline
 };
 
 // The game already knew most of these, as small lamps in the top bar: their rules and explanations are used as they are, with a click added.
@@ -460,6 +461,19 @@ public:
 	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
 		auto n = state.local_player_nation;
 		text::add_line(state, contents, "alice_alert_focus", text::variable_type::x, int64_t(nations::max_national_focuses(state, n) - nations::national_focuses_in_use(state, n)));
+	}
+};
+
+class deadline_alert : public plain_alert {
+public:
+	void on_update(sys::state& state) noexcept override {
+		frame = alert_deadline;
+		shown = focus_deadlines_near(state);
+	}
+	void button_action(sys::state& state) noexcept override { toggle_focus_tree(state); }
+	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
+		text::add_line(state, contents, "alice_alert_deadline");
+		describe_focus_deadlines(state, contents);
 	}
 };
 
@@ -596,6 +610,7 @@ std::unique_ptr<element_base> alert_window::make_child(sys::state& state, std::s
 	case alert_reform: return alert<reform_alert>(state, id, alert_reform);
 	case alert_influence: return alert<influence_alert>(state, id, alert_influence);
 	case alert_colony: return alert<colony_alert>(state, id, alert_colony);
+	case alert_deadline: return alert<deadline_alert>(state, id, alert_money); // stands among the urgent ones
 	default: return nullptr;
 	}
 }

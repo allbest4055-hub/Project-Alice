@@ -8,3 +8,4 @@ alice_alert_focus;Unused national focuses: $x$. Click for the capital; a focus i
 alice_alert_occupied;Provinces of ours that are occupied or under siege. Click to go there, one after the other.
 alice_alert_idle_units;We are at war and $x$ units have no army and nothing to do. Click to pick them one by one.
 alice_alert_no_general;Units without a general: $x$, although some are free. Click to go there. Generals are assigned in the unit's window.
+alice_alert_deadline;Projects that have to begin soon. Click to open the tree.

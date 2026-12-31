@@ -2,7 +2,7 @@
 """focus_tool.py TREE.txt OUT_MOD_FOLDER [--texts TREE.csv]
 Turns one readable focus tree into ordinary Victoria 2 script (decisions, events, modifiers), a layout file for the
 window and texts. Writes nothing if anything is wrong with the tree."""
-import re, sys, os, argparse
+import re, sys, os, argparse, datetime
 
 def tokens(s):
     s = re.sub(r'#[^\n]*', '', s)
@@ -37,6 +37,18 @@ def every(b, k): return [v for a, v in b if a == k]
 def words(b): return [v for k, v in b if k is None]
 FLAG = lambda f: [('has_country_flag', f)]
 NOT = lambda b: [('NOT', b)]
+# dates are months: 1841.7 is July 1841, and an end counts to the last day of its month
+def month(s, end=False):
+    m = re.fullmatch(r'(\d{4})(?:\.(\d{1,2}))?', s or '')
+    if not m or not 1 <= int(m[2] or 1) <= 12: raise ValueError(s)
+    return int(m[1]), int(m[2]) if m[2] else (12 if end else 1)
+def following(d): return (d[0] + 1, 1) if d[1] == 12 else (d[0], d[1] + 1)
+def since(d): # that month has begun
+    if d[1] == 1: return [('year', str(d[0]))]
+    return [('OR', [('year', str(d[0] + 1)), ('AND', [('year', str(d[0])), ('month', str(d[1]))])])]
+first_day = lambda d: datetime.date(d[0], d[1], 1)
+last_day = lambda d: first_day(following(d)) - datetime.timedelta(1)
+KINDS = ('trouble', 'setback', 'lasting')
 
 class Focus: pass
 
@@ -55,7 +67,18 @@ def main():
             p = l.split(';')
             if len(p) != 2: errors.append(f'{a.texts} line {n}: a text may not contain ";"')
             else: texts[p[0]] = p[1]
-    known = {'id','at','icon','days','cost','while_running','needs','after','after_any','excludes','reveal','hint','settled_if','cancel_if','reviews','result','result_if_kept','result_otherwise','remember','ai','start'}
+    known = {'id','at','icon','days','cost','while_running','needs','after','after_any','excludes','reveal','hint','settled_if','cancel_if','reviews','result','result_if_kept','result_otherwise','remember','ai','start','era','opens','closes','by','missed','late','unless','penalty'}
+    eras = []
+    for b in every(tree, 'era'):
+        e = Focus(); e.id = get(b, 'id'); e.name = f'foc_{tid}_era_{e.id}'
+        try: e.a, e.z = month(get(b, 'from')), month(get(b, 'until'), True)
+        except ValueError as x: raise SystemExit(f'era {e.id}: bad date {x}')
+        if a.texts and e.name not in texts: errors.append(f'era {e.id}: text {e.name} is missing')
+        eras.append(e)
+    branches = [(get(b, 'id'), [int(v) for v in words(get(b, 'columns'))]) for b in every(tree, 'branch')]
+    for i, _c in branches:
+        if a.texts and f'foc_{tid}_branch_{i}' not in texts: errors.append(f'branch {i}: text foc_{tid}_branch_{i} is missing')
+    extra = get(tree, 'modifiers', [])
     F = {}
     for b in every(tree, 'focus'):
         f = Focus(); f.b = b; f.id = get(b, 'id')
@@ -67,10 +90,34 @@ def main():
         f.icon = int(get(b, 'icon', '0')); f.days = int(get(b, 'days', '0'))
         f.after = words(get(b, 'after', [])); f.any = [words(v) for v in every(b, 'after_any')]; f.ex = words(get(b, 'excludes', []))
         f.rev = get(b, 'reviews'); F[f.id] = f
+        e = next((e for e in eras if e.id == get(b, 'era')), None); f.era = eras.index(e) if e else -1
+        if eras and not e: errors.append(f'{f.id}: no such era "{get(b, "era")}"')
+        try:
+            f.a = month(get(b, 'opens')) if get(b, 'opens') else e.a if e else (y0, 1)
+            f.due = month(get(b, 'by'), True) if get(b, 'by') else None
+            f.z = f.due or (month(get(b, 'closes'), True) if get(b, 'closes') else e.z if e else (y1 - 1, 12))
+        except ValueError as x: errors.append(f'{f.id}: bad date {x}'); f.a, f.z, f.due = (y0, 1), (y1 - 1, 12), None
+        f.kind = get(b, 'penalty', 'trouble'); f.missed = get(b, 'missed'); f.late = get(b, 'late')
     order = list(F.values())
     for f in order:
         f.ev = first + 10 * order.index(f)
         if f.days < 1: errors.append(f'{f.id}: days missing')
+        if f.a >= following(f.z): errors.append(f'{f.id}: closes before it opens')
+        rivals = [F[o] for o in f.ex if o in F]
+        f.leads = not any(r.due and order.index(r) < order.index(f) for r in rivals) # one of several rivals speaks for all
+        if f.due:
+            if get(f.b, 'closes'): errors.append(f'{f.id}: "by" and "closes" together')
+            if f.kind not in KINDS: errors.append(f'{f.id}: penalty must be one of {", ".join(KINDS)}')
+            if (last_day(f.due) - first_day(f.a)).days < f.days: errors.append(f'{f.id}: cannot be finished between its opening and its deadline')
+            for r in rivals:
+                if r.due != f.due: errors.append(f'{f.id} and {r.id} are rivals and must have the same deadline')
+            if f.leads:
+                if not f.missed: errors.append(f'{f.id}: a deadline without "missed"')
+                if f.missed and not f.late and f.kind != 'trouble': errors.append(f'{f.id}: a {f.kind} needs its own "late", for a project that is finished after the day')
+                for s in ('missed_text', 'penalty'):
+                    if a.texts and f'{f.name}_{s}' not in texts: errors.append(f'{f.id}: text {f.name}_{s} is missing')
+            elif f.missed or f.late or get(f.b, 'unless'): errors.append(f'{f.id}: "missed", "late" and "unless" belong to its rival, which comes first')
+        elif f.missed or f.late or get(f.b, 'unless') or get(f.b, 'penalty'): errors.append(f'{f.id}: a penalty without a deadline ("by")')
         for o in f.after + f.ex + [w for g in f.any for w in g]:
             if o not in F: errors.append(f'{f.id}: unknown focus "{o}"')
         for o in f.ex:
@@ -109,6 +156,35 @@ def main():
         for x in r:
             for y in F[x].ex:
                 if y in r: errors.append(f'{f.id} can never be reached: it needs both {x} and {y}'); break
+    # can a player who always takes the most urgent focus meet every deadline? (of rivals the first; hidden ones are left out)
+    path, gone = [], set()
+    for f in order:
+        if f.id in gone or get(f.b, 'reveal'): continue
+        path.append(f); gone.update(f.ex)
+    on_path = {f.id for f in path}
+    def before(f): return [o for o in f.after if o in on_path] + [next(o for o in g if o in on_path) for g in f.any if any(o in on_path for o in g)]
+    must = {}
+    def latest(f): # the day it must be done, its own or because of what waits for it
+        if f.id not in must:
+            must[f.id] = min([last_day(f.z)] + [latest(o) - datetime.timedelta(o.days) for o in path if f.id in before(o)])
+        return must[f.id]
+    now, left, plan = min(first_day(f.a) for f in order), list(path), []
+    while left:
+        ready = [f for f in left if all(o not in {x.id for x in left} for o in before(f))]
+        can = [f for f in ready if first_day(f.a) <= now]
+        if not can: now = min(first_day(f.a) for f in ready); continue
+        f = min(can, key=latest); left.remove(f); begun = now; now += datetime.timedelta(f.days); plan.append((begun, f))
+        if f.due and now > last_day(f.due): errors.append(f'{f.id}: even the most hurried player is done only on {now}, after its deadline')
+        elif begun > last_day(f.z): warnings.append(f'{f.id}: no time is left for it before {last_day(f.z)}')
+    for n, e in enumerate(eras):
+        mine = [f for f in path if f.era == n]; need = sum(f.days for f in mine); have = (last_day(e.z) - first_day(e.a)).days + 1
+        print(f'{e.id}: {len(mine)} focuses on a path, {need} of {have} days, {have - need} to spare')
+    for f in order:
+        for o in f.after:
+            if F[o].z < f.z and not get(F[o].b, 'reveal'): warnings.append(f'{f.id} can never begin if {o} is not done by {F[o].z[0]}.{F[o].z[1]}')
+        for g in f.any:
+            z = max(F[o].z for o in g)
+            if z < f.z: warnings.append(f'{f.id} can never begin if none of {", ".join(g)} is done by {z[0]}.{z[1]}')
     remembered = [r for f in order for r in words(get(f.b, 'remember', []))]
     alltext = open(a.tree, encoding='utf-8').read()
     for r in set(remembered):
@@ -129,7 +205,8 @@ def main():
         spend = -sum(float(v) for k, v in get(f.b, 'cost', []) if k == 'treasury')
         if spend > 0: r.append(('money', '%g' % spend))
         return r + get(f.b, 'needs', [])
-    def allow(f): return order_rules(f) + get(f.b, 'reveal', []) + needs(f)
+    def in_time(f): return since(f.a) + NOT(since(following(f.z)))
+    def allow(f): return in_time(f) + order_rules(f) + get(f.b, 'reveal', []) + needs(f)
     def clear(f):
         r = [('clr_country_flag', f.name + '_run'), ('clr_country_flag', busy)]
         if get(f.b, 'while_running'): r.append(('remove_country_modifier', f.name + '_upkeep'))
@@ -147,6 +224,9 @@ def main():
         return r
     def finish(f):
         r = clear(f) + [('set_country_flag', f.name + '_done')] + [('set_country_flag', w) for w in words(get(f.b, 'remember', []))]
+        if f.due:
+            l = f if f.leads else next(F[o] for o in f.ex if F[o].leads)
+            r.append(('if', [('limit', since(following(f.due)))] + [('set_country_flag', f.name + '_late')] + (l.late or l.missed)))
         good = get(f.b, 'result', [])
         if not f.rev: return r + good
         kept = [('check_variable', [('which', f.name + '_kept'), ('value', get(f.b, 'result_if_kept'))])]
@@ -155,7 +235,7 @@ def main():
         return r
     window = owner + [('year', str(y0))]
     for f in order:
-        dec.append((f.name, [('potential', owner + [('ai', 'no'), ('year', str(y0)), ('NOT', [('year', str(y1))]), ('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])] + order_rules(f) + get(f.b, 'reveal', [])),
+        dec.append((f.name, [('potential', owner + [('ai', 'no')] + in_time(f) + [('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])] + order_rules(f) + get(f.b, 'reveal', [])),
             ] + ([('allow', needs(f))] if needs(f) else []) + [('effect', start(f)), ('ai_will_do', [('factor', '0')])]))
         s = get(f.b, 'settled_if')
         if s:
@@ -173,21 +253,36 @@ def main():
         if c:
             evs.append([('id', str(f.ev + 2)), ('title', f'"{f.name}_title"'), ('desc', f'"{f.name}_stopped"'), ('picture', '"Administration"'),
                 ('trigger', owner + FLAG(f.name + '_run') + c), ('mean_time_to_happen', [('days', '1')]), ('option', [('name', f'"foc_stopped_ok"')] + clear(f))])
+        if f.due and f.leads:
+            group = [f] + [F[o] for o in f.ex if F[o].due]
+            over = owner + since(following(f.due)) + [('NOT', [('has_country_flag', g.name + s)]) for g in group for s in ('_done', '_run', '_missed', '_void')]
+            u = get(f.b, 'unless')
+            evs.append([('id', str(f.ev + 3)), ('title', f'"{f.name}_missed_title"'), ('desc', f'"{f.name}_missed_text"'), ('picture', '"Administration"'),
+                ('trigger', over + get(f.b, 'reveal', []) + (NOT([('AND', u)]) if u else [])), ('mean_time_to_happen', [('days', '1')]),
+                ('option', [('name', '"foc_missed_ok"')] + [('set_country_flag', g.name + '_missed') for g in group] + f.missed)])
+            if u:
+                evs.append([('id', str(f.ev + 4)), ('title', f'"{f.name}_void"'), ('trigger', over + u), ('mean_time_to_happen', [('days', '1')]),
+                    ('immediate', [('set_country_flag', g.name + '_void') for g in group])])
+                dec.append((f.name + '_unless', [('potential', owner + u), ('allow', [('always', 'no')]), ('effect', [('prestige', '0')]), ('ai_will_do', [('factor', '0')])]))
         w = get(f.b, 'while_running')
         if w: mods.append((f.name + '_upkeep', w + [('icon', '6')]))
     dec.append((f'foc_{tid}_cancel', [('potential', owner + [('ai', 'no')] + FLAG(busy)), ('allow', [('always', 'yes')]),
         ('effect', [('clr_country_flag', busy)] + [x for f in order for x in clear(f) if x[1] != busy]), ('ai_will_do', [('factor', '0')])]))
     # the ai: one decision, then an event with one weighted option per focus; at most 11 can be open at once in a group
-    groups = [order[i:i+11] for i in range(0, len(order), 11)]
+    urgent = sorted(order, key=lambda f: (f.z, not f.due)) if eras else order
+    groups = [urgent[i:i+11] for i in range(0, len(order), 11)]
     ai0 = first + 10 * len(order)
+    y_end = eras[-1].z[0] + 1 if eras else y1
     open_any = [('AND', NOT(FLAG(f.name + '_done')) + allow(f)) for f in order]
-    dec.append((f'foc_{tid}_ai', [('potential', owner + [('ai', 'yes'), ('year', str(y0)), ('NOT', [('year', str(y1))]), ('NOT', [('has_country_flag', busy)])]), ('allow', [('OR', open_any)]),
-        ('effect', [('random_list', [(str(max(1, len(g))), [('country_event', [('id', str(ai0 + i)), ('days', '0')])]) for i, g in enumerate(groups)])] if len(groups) > 1 else [('country_event', [('id', str(ai0)), ('days', '0')])]),
+    dec.append((f'foc_{tid}_ai', [('potential', owner + [('ai', 'yes'), ('year', str(y0)), ('NOT', [('year', str(y_end))]), ('NOT', [('has_country_flag', busy)])]), ('allow', [('OR', open_any)]),
+        ('effect', [('if', [('limit', [('OR', [('AND', NOT(FLAG(f.name + '_done')) + allow(f)) for f in g])]), ('country_event', [('id', str(ai0 + i)), ('days', str(i))])]) for i, g in enumerate(groups)] if len(groups) > 1 else [('country_event', [('id', str(ai0)), ('days', '0')])]),
         ('ai_will_do', [('factor', '1')])]))
     for i, g in enumerate(groups):
         opts = [('option', [('name', '"foc_ai_wait"'), ('ai_chance', [('factor', '0')])])]
         for f in g:
             w = get(f.b, 'ai', [('factor', '10')])
+            if f.due: # hurry when the day comes near
+                d = last_day(f.due) - datetime.timedelta(f.days + 270); w = w + [('modifier', [('factor', '5')] + since((d.year, d.month)))]
             blocked = [('modifier', [('factor', '0')] + NOT([('AND', NOT(FLAG(f.name + '_done')) + NOT(FLAG(f.name + '_run')) + allow(f))]))]
             opts.append(('option', [('name', f'"{f.name}_title"')] + start(f) + [('ai_chance', w + blocked)]))
         evs.append([('id', str(ai0 + i)), ('title', f'"foc_{tid}_ai"'), ('desc', f'"foc_{tid}_ai"'), ('picture', '"Administration"'), ('is_triggered_only', 'yes')] + opts)
@@ -196,8 +291,11 @@ def main():
     head = f'# Written by focus_tool.py from {os.path.basename(a.tree)}: change that file, not this one\n'
     open(f'{a.out}/decisions/foc_{tid}.txt', 'w').write(head + 'political_decisions = {\n' + ''.join(f'\t{n} = {{\n{script(b, 2)}\t}}\n' for n, b in dec) + '}\n')
     open(f'{a.out}/events/foc_{tid}.txt', 'w').write(head + ''.join('country_event = {\n' + script(b, 1) + '}\n\n' for b in evs))
+    mods += [(f'foc_{tid}_{k}', v) for k, v in extra]
     open(f'{a.out}/focus/{tid}_modifiers.txt', 'w').write(''.join(f'{n} = {{\n{script(b, 1)}}}\n' for n, b in mods))
     lay = f'# place, picture and links of every box. Moving a box here needs no new scenario\ntree {tid} {y0} {y1}\n'
+    for e in eras: lay += f'era {e.name} {e.a[0]} {e.a[1]} {e.z[0]} {e.z[1]}\n'
+    for i, c in branches: lay += f'branch foc_{tid}_branch_{i} {c[0]} {c[-1]}\n'
     for f in order:
         lay += f'focus {f.name} {f.x} {f.y} icon {f.icon} days {f.days}\n'
         if f.after: lay += '\tafter ' + ' '.join(F[o].name for o in f.after) + '\n'
@@ -207,13 +305,19 @@ def main():
             if get(f.b, k): lay += f'\t{k} ' + ' '.join(v for kk, v in get(f.b, k) if kk == 'has_country_flag') + '\n'
         if f.rev: lay += f'\treviews {get(f.rev, "every")} {get(f.rev, "times")} {get(f.b, "result_if_kept")}\n'
         if get(f.b, 'settled_if'): lay += '\tsettles\n'
+        lay += f'\ttime {f.a[0]} {f.a[1]} {f.z[0]} {f.z[1]} {f.era}\n'
+        if f.due: lay += f'\tdeadline {f.kind} {(f if f.leads else next(F[o] for o in f.ex if F[o].leads)).name}\n'
+        if any(k in ('country_event', 'province_event') for r in ('start', 'result', 'result_otherwise') for k, v in get(f.b, r, [])): lay += '\tevent\n'
     open(f'{a.out}/focus/{tid}_layout.txt', 'w').write(lay)
     if a.texts:
         t = dict(texts)
         for f in order:
             n = texts[f.name + '_title']; t[f.name + '_done'] = n; t[f.name + '_run'] = n + ' (under way)'; t[f.name + '_upkeep'] = n
+            if f.due:
+                t[f.name + '_missed'] = n + ' (missed)'; t[f.name + '_late'] = n + ' (late)'; t[f.name + '_void'] = n + ' (no longer needed)'
+                t.setdefault(f.name + '_missed_title', n)
         t[busy] = 'Another project is under way'
-        t.setdefault('foc_stopped_ok', 'So be it.')
+        t.setdefault('foc_stopped_ok', 'So be it.'); t.setdefault('foc_missed_ok', 'We shall answer for it.')
         open(f'{a.out}/localisation/00_foc_{tid}.csv', 'wb').write(('CODE;ENGLISH;X\r\n' + ''.join(f'{k};{v};X\r\n' for k, v in t.items())).encode('cp1252', 'replace'))
     for w in warnings: print('note:', w)
     print(f'{len(order)} focuses, {len(dec)} decisions, {len(evs)} events ({first}-{ai0 + len(groups) - 1}), {len(mods)} modifiers')

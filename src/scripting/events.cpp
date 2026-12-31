@@ -210,6 +210,11 @@ void trigger_national_event(sys::state& state, dcon::free_national_event_id e, d
 		return; // event without data
 
 	state.world.free_national_event_set_has_been_triggered(e, true);
+	if(!event_has_options(state, e)) { // see above
+		if(auto immediate = state.world.free_national_event_get_immediate_effect(e); immediate)
+			effect::execute(state, immediate, trigger::to_generic(n), trigger::to_generic(n), 0, r_lo, r_hi);
+		return;
+	}
 	if(state.world.free_national_event_get_is_major(e)) {
 		notification::post(state, notification::message{
 			[ev = pending_human_f_n_event{r_lo, r_hi + 1, state.current_date, e, n}](sys::state& state, text::layout_base& contents) {

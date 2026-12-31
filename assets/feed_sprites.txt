@@ -7,6 +7,6 @@ spriteTypes = {
 	spriteType = {
 		name = "GFX_alice_feed_alerts"
 		texturefile = "assets\\feed_alerts.png"
-		noOfFrames = 16
+		noOfFrames = 17
 	}
 }

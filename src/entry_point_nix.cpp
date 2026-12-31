@@ -395,6 +395,8 @@ int main(int argc, char* argv[]) {
 		for(int i = 1; i < argc; ++i)
 			headless::forecast.on = headless::forecast.on || std::string(argv[i]) == "-forecast";
 		for(int i = 1; i + 2 < argc; ++i) {
+			if(std::string(argv[i]) == "-focus-clock-test")
+				return headless::run_focus_clock_test(game_state, argv[i + 1]);
 			if(std::string(argv[i]) == "-focus-test")
 				return headless::run_focus_test(game_state, argv[i + 1], std::atoi(argv[i + 2]));
 			if(std::string(argv[i]) == "-watch") {

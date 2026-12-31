@@ -440,6 +440,14 @@ guiTypes = {
             buttonFont = "vic_18"
         }
 
+        guiButtonType = {
+            name = "alert16"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
     }
 
 }
