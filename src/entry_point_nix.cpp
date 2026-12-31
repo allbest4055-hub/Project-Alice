@@ -395,6 +395,8 @@ int main(int argc, char* argv[]) {
 		for(int i = 1; i < argc; ++i)
 			headless::forecast.on = headless::forecast.on || std::string(argv[i]) == "-forecast";
 		for(int i = 1; i + 2 < argc; ++i) {
+			if(std::string(argv[i]) == "-focus-test")
+				return headless::run_focus_test(game_state, argv[i + 1], std::atoi(argv[i + 2]));
 			if(std::string(argv[i]) == "-watch") {
 				headless::watch.tag = argv[i + 1];
 				headless::watch.prefix = argv[i + 2];
@@ -409,8 +411,6 @@ int main(int argc, char* argv[]) {
 				return headless::run_fire_all(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
 			if(std::string(argv[i]) == "-invasion-test")
 				return headless::run_invasion_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), 0);
-			if(std::string(argv[i]) == "-focus-test")
-				return headless::run_focus_test(game_state, argv[i + 1], std::atoi(argv[i + 2]));
 			if(std::string(argv[i]) == "-garrison-test")
 				return headless::run_garrison_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
 			if(std::string(argv[i]) == "-fleet-test")

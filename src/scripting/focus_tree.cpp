@@ -117,7 +117,9 @@ void load(sys::state& state) {
 		return;
 
 	auto folder = simple_fs::open_directory(simple_fs::get_root(state.common_fs), NATIVE("focus"));
-	for(auto& f : simple_fs::list_files(folder, NATIVE("_layout.txt"))) {
+	for(auto& f : simple_fs::list_files(folder, NATIVE(".txt"))) {
+		if(!simple_fs::native_to_utf8(simple_fs::get_file_name(f)).ends_with("_layout.txt"))
+			continue;
 		if(auto file = simple_fs::open_file(f); file) {
 			auto content = simple_fs::view_contents(*file);
 			tree t;
