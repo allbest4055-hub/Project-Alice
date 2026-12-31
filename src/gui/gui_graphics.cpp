@@ -316,31 +316,33 @@ int32_t ui_height(sys::state const& state) {
 	return int32_t(state.y_size / state.user_settings.ui_scale);
 }
 
-// The front bar is described in files of its own that are read at every start. Everything in the .gui and .gfx files is part of the
+// The newer windows are described in files of their own that are read at every start. Everything in the .gui and .gfx files is part of the
 // scenario, and changing it would make existing saved games refuse to load.
-static void load_front_bar_definitions(sys::state& state) {
+static void load_runtime_definitions(sys::state& state) {
 	auto rt = get_root(state.common_fs);
 	auto assets = open_directory(rt, NATIVE("assets"));
 	parsers::building_gfx_context context{ state, state.ui_defs };
 	parsers::error_handler err{ "" };
-	if(auto sprites = open_file(assets, NATIVE("front_bar_sprites.txt")); sprites) {
-		auto content = view_contents(*sprites);
-		err.file_name = "front_bar_sprites.txt";
-		parsers::token_generator gen(content.data, content.data + content.file_size);
-		parsers::parse_gfx_files(gen, err, context);
-	}
-	if(auto windows = open_file(assets, NATIVE("front_bar_windows.txt")); windows) {
-		auto content = view_contents(*windows);
-		err.file_name = "front_bar_windows.txt";
-		parsers::token_generator gen(content.data, content.data + content.file_size);
-		parsers::parse_gui_files(gen, err, context);
+	for(native_string name : { NATIVE("front_bar"), NATIVE("feed"), NATIVE("war"), NATIVE("orders") }) {
+		if(auto sprites = open_file(assets, name + NATIVE("_sprites.txt")); sprites) {
+			auto content = view_contents(*sprites);
+			err.file_name = simple_fs::native_to_utf8(name) + "_sprites.txt";
+			parsers::token_generator gen(content.data, content.data + content.file_size);
+			parsers::parse_gfx_files(gen, err, context);
+		}
+		if(auto windows = open_file(assets, name + NATIVE("_windows.txt")); windows) {
+			auto content = view_contents(*windows);
+			err.file_name = simple_fs::native_to_utf8(name) + "_windows.txt";
+			parsers::token_generator gen(content.data, content.data + content.file_size);
+			parsers::parse_gui_files(gen, err, context);
+		}
 	}
 	if(!err.accumulated_errors.empty())
 		window::emit_error_message(err.accumulated_errors, false);
 }
 
 void populate_definitions_map(sys::state& state) {
-	load_front_bar_definitions(state);
+	load_runtime_definitions(state);
 	for(size_t i = state.ui_defs.gui.size(); i-- > 0;) {
 		if(state.ui_defs.gui[dcon::gui_def_id(dcon::gui_def_id::value_base_t(i))].is_top_level()) {
 			auto value = element_target{nullptr, dcon::gui_def_id(dcon::gui_def_id::value_base_t(i))};
