@@ -5,6 +5,7 @@
 #include "lua_alice_api.hpp"
 #include "map_modes.hpp"
 #include "opengl_wrapper.hpp"
+#include "ui_theme.hpp"
 #include "window.hpp"
 #include "blake2.h"
 #include "fif_common.hpp"
@@ -1234,6 +1235,13 @@ void state::on_create() {
 		auto content = view_contents(*uitemplates);
 		serialization::in_buffer buffer(content.data, content.file_size);
 		ui_templates = template_project::bytes_to_project(buffer);
+		ogl::load_ui_theme(*this);
+		for(auto& c : ui_templates.colors) {
+			auto readable = ui_theme::text_on_dark(ui_theme::rgb{ c.r, c.g, c.b });
+			c.r = readable.r;
+			c.g = readable.g;
+			c.b = readable.b;
+		}
 		ui_templates.svg_directory.pop_back();
 		svg_image_files.root_directory = simple_fs::utf16_to_native(ui_templates.svg_directory);
 		auto svgdir = simple_fs::open_directory(assets, simple_fs::utf16_to_native(ui_templates.svg_directory));

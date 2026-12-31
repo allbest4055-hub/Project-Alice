@@ -1,5 +1,6 @@
 #include "immediate_mode.hpp"
 #include "system_state.hpp"
+#include "ui_theme.hpp"
 
 namespace iui {
 
@@ -84,15 +85,18 @@ void iui_state::panel(
 		}
 	}
 
+	bool const dark = ui_theme::active();
+	auto const border = dark ? ui_theme::rim() : ui_theme::rgb{ 0.f, 0.f, 0.f };
+	auto const fill = dark ? ui_theme::plate() : ui_theme::rgb{ 1.f, 1.f, 1.f };
 	ogl::render_colored_rect(
 		state,
-		r.x , r.y , r.w , r.h , 0.f, 0.f, 0.f,
+		r.x , r.y , r.w , r.h , border.r, border.g, border.b,
 		ui::rotation::upright, false, false
 	);
 
-	ogl::render_simple_rect(
+	ogl::render_colored_rect(
 		state,
-		r.x + 1.f, r.y + 1.f, r.w - 2.f, r.h - 2.f,
+		r.x + 1.f, r.y + 1.f, r.w - 2.f, r.h - 2.f, fill.r, fill.g, fill.b,
 		ui::rotation::upright, false, false
 	);
 }

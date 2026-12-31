@@ -3,6 +3,7 @@
 #include <charconv>
 #include "glew.h"
 #include "system_state.hpp"
+#include "ui_theme.hpp"
 
 namespace asvg {
 
@@ -231,6 +232,7 @@ uint32_t svg::make_new_render(sys::state& state, float size_x, float size_y, int
 	doc->render(bmp, lunasvg::Matrix{ }.scale(scale * float(grid_size) / 500.0f, scale * float(grid_size) / 500.0f));
 
 	bmp.convertToRGBA();
+	ui_theme::restyle_vector_background(bmp.data(), int32_t(size_x * scale * grid_size), int32_t(size_y * scale * grid_size));
 
 	svg_instance new_inst((char const*)(bmp.data()),
 		int32_t(size_x * scale * grid_size),

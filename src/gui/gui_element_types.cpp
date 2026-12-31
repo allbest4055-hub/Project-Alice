@@ -21,6 +21,7 @@
 #include "gui_templates.hpp"
 #include "gui_province_window.hpp"
 #include "commands.hpp"
+#include "ui_theme.hpp"
 
 namespace ui {
 
@@ -393,7 +394,7 @@ void render_text_chunk(
 			cmod,
 			x,
 			baseline_y,
-			text_color,
+			themed_text_color(text_color), // here, because many windows ask for black by themselves
 			font_id
 		);
 	}
@@ -534,7 +535,12 @@ void tinted_button_element_base::render(sys::state& state, int32_t x, int32_t y)
 	}
 }
 
-ogl::color3f get_text_color(sys::state& state, text::text_color text_color) {
+ogl::color3f themed_text_color(ogl::color3f c) {
+	auto readable = ui_theme::text_on_dark(ui_theme::rgb{ c.r, c.g, c.b });
+	return ogl::color3f{ readable.r, readable.g, readable.b };
+}
+
+static ogl::color3f get_classic_text_color(sys::state& state, text::text_color text_color) {
 	if(state.user_settings.color_blind_mode == sys::color_blind_mode::achroma) {
 		if(text_color == text::text_color::black
 		|| text_color == text::text_color::unspecified) {
@@ -608,6 +614,10 @@ ogl::color3f get_text_color(sys::state& state, text::text_color text_color) {
 	default:
 		return ogl::color3f{0.f, 0.f, 0.f};
 	}
+}
+
+ogl::color3f get_text_color(sys::state& state, text::text_color text_color) {
+	return themed_text_color(get_classic_text_color(state, text_color));
 }
 
 void button_element_base::set_button_text(sys::state& state, std::string const& new_text) {
@@ -2311,6 +2321,7 @@ void edit_box_element_base::render(sys::state& state, int32_t x, int32_t y) noex
 						float(max_x - min_x), float(lineheight + 1),
 						base_color.r, base_color.g, base_color.b, 1.0f);
 
+					ui_theme::exact_text_colours dark_on_light;
 					for(auto& t : internal_layout.contents) {
 						render_text_chunk(
 							state, t,
@@ -2386,6 +2397,7 @@ void edit_box_element_base::render(sys::state& state, int32_t x, int32_t y) noex
 						float(max_x - min_x), float(lineheight + 1),
 						base_color.r, base_color.g, base_color.b, 1.0f);
 
+					ui_theme::exact_text_colours dark_on_light;
 					for(auto& t : internal_layout.contents) {
 						render_text_chunk(
 							state, t,

@@ -16,6 +16,7 @@
 #include "float_from_chars.cpp"
 #include "fonts.cpp"
 #include "texture.cpp"
+#include "ui_theme.cpp"
 #include "date_interface.cpp"
 #include "serialization.cpp"
 #include "nations.cpp"
