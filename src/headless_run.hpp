@@ -848,7 +848,9 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			state.world.force_create_player_nation(us, state.local_player_id);
 		state.local_player_nation = dcon::nation_id{}; // nobody listens: there is no sound here to announce peace with
 		focus_tree::load(state);
+		state.world.nation_set_is_player_controlled(us, true); // the ai has its own decision and sees no tree
 		t = focus_tree::tree_of(state, us);
+		state.world.nation_set_is_player_controlled(us, player);
 	};
 	auto look = [&]() {
 		std::vector<status> s;
