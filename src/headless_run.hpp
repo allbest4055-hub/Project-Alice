@@ -921,6 +921,16 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		if(second && (flag(b.missed_flag) || flag(b.late_flag)))
 			check(false, b.key + (flag(b.late_flag) ? " was late" : " was missed"));
 	}
+	if(second) {
+		std::string left; // what the scenes on the way have set
+		for(uint32_t i = 0; i < state.national_definitions.flag_variable_names.size(); ++i) {
+			dcon::national_flag_id f{ dcon::national_flag_id::value_base_t(i) };
+			auto name = std::string(state.to_string_view(state.national_definitions.flag_variable_names[f]));
+			if(name.starts_with("foc_") && flag(f) && !name.ends_with("_done"))
+				left += " " + name;
+		}
+		printf("  flags:%s\n", left.c_str());
+	}
 	check(done >= 40 || !second, "a careful player finishes " + std::to_string(done) + " projects and waits " + std::to_string(idle) + " days");
 	// 4: late, missed and repaired (only when asked for)
 	if(parts.find('4') != std::string::npos) {
