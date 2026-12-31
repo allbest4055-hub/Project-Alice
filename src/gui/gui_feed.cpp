@@ -377,7 +377,19 @@ using crisis_alert = lamp_alert<topbar_crisis_icon, alert_crisis, 0, 1, &ui::sta
 using great_power_alert = lamp_alert<topbar_losing_gp_status_icon, alert_great_power, 0, 0, &ui::state::diplomacy_subwindow>;
 using influence_alert = lamp_alert<topbar_sphere_icon, alert_influence, 0, 0, &ui::state::diplomacy_subwindow>;
 using closed_factories_alert = lamp_alert<topbar_closed_factories_icon, alert_closed_factories, 0, 0, &ui::state::production_subwindow>;
-using unemployed_alert = lamp_alert<topbar_unemployment_icon, alert_unemployed, 0, 0, &ui::state::production_subwindow>;
+class unemployed_alert : public lamp_alert<topbar_unemployment_icon, alert_unemployed, 0, 0, &ui::state::production_subwindow> {
+public:
+	void on_update(sys::state& state) noexcept override {
+		lamp_alert::on_update(state);
+		// a few people between two jobs are normal
+		float workers = 0.0f, working = 0.0f;
+		for(auto type : { state.culture_definitions.primary_factory_worker, state.culture_definitions.secondary_factory_worker }) {
+			workers += state.world.nation_get_demographics(state.local_player_nation, demographics::to_key(state, type));
+			working += state.world.nation_get_demographics(state.local_player_nation, demographics::to_employment_key(state, type));
+		}
+		shown = shown && workers > 0.0f && working < workers * 0.9f;
+	}
+};
 using election_alert = lamp_alert<topbar_ongoing_election_icon, alert_election, 0, 0, &ui::state::politics_subwindow>;
 using decision_alert = lamp_button_alert<topbar_available_decisions_icon, alert_decision, 0, 0>;
 using reform_alert = lamp_button_alert<topbar_available_reforms_icon, alert_reform, 0, 0>;
@@ -550,30 +562,30 @@ public:
 } // namespace
 
 template<typename T>
-std::unique_ptr<element_base> alert_window::alert(sys::state& state, dcon::gui_def_id id) {
+std::unique_ptr<element_base> alert_window::alert(sys::state& state, dcon::gui_def_id id, int32_t picture) {
 	auto ptr = make_element_by_type<T>(state, id);
-	entries.push_back(entry{ ptr.get(), ptr.get() });
+	entries.push_back(entry{ ptr.get(), ptr.get(), picture });
 	return ptr;
 }
 
 std::unique_ptr<element_base> alert_window::make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept {
 	switch(feed::number_after(name, "alert")) {
-	case alert_occupied: return alert<occupied_alert>(state, id);
-	case alert_money: return alert<money_alert>(state, id);
-	case alert_great_power: return alert<great_power_alert>(state, id);
-	case alert_rebels: return alert<rebels_alert>(state, id);
-	case alert_crisis: return alert<crisis_alert>(state, id);
-	case alert_research: return alert<research_alert>(state, id);
-	case alert_focus: return alert<focus_alert>(state, id);
-	case alert_idle_units: return alert<idle_units_alert>(state, id);
-	case alert_no_general: return alert<no_general_alert>(state, id);
-	case alert_closed_factories: return alert<closed_factories_alert>(state, id);
-	case alert_unemployed: return alert<unemployed_alert>(state, id);
-	case alert_election: return alert<election_alert>(state, id);
-	case alert_decision: return alert<decision_alert>(state, id);
-	case alert_reform: return alert<reform_alert>(state, id);
-	case alert_influence: return alert<influence_alert>(state, id);
-	case alert_colony: return alert<colony_alert>(state, id);
+	case alert_occupied: return alert<occupied_alert>(state, id, alert_occupied);
+	case alert_money: return alert<money_alert>(state, id, alert_money);
+	case alert_great_power: return alert<great_power_alert>(state, id, alert_great_power);
+	case alert_rebels: return alert<rebels_alert>(state, id, alert_rebels);
+	case alert_crisis: return alert<crisis_alert>(state, id, alert_crisis);
+	case alert_research: return alert<research_alert>(state, id, alert_research);
+	case alert_focus: return alert<focus_alert>(state, id, alert_focus);
+	case alert_idle_units: return alert<idle_units_alert>(state, id, alert_idle_units);
+	case alert_no_general: return alert<no_general_alert>(state, id, alert_no_general);
+	case alert_closed_factories: return alert<closed_factories_alert>(state, id, alert_closed_factories);
+	case alert_unemployed: return alert<unemployed_alert>(state, id, alert_unemployed);
+	case alert_election: return alert<election_alert>(state, id, alert_election);
+	case alert_decision: return alert<decision_alert>(state, id, alert_decision);
+	case alert_reform: return alert<reform_alert>(state, id, alert_reform);
+	case alert_influence: return alert<influence_alert>(state, id, alert_influence);
+	case alert_colony: return alert<colony_alert>(state, id, alert_colony);
 	default: return nullptr;
 	}
 }
@@ -581,6 +593,10 @@ std::unique_ptr<element_base> alert_window::make_child(sys::state& state, std::s
 void alert_window::on_update(sys::state& state) noexcept {
 	if(!state.local_player_nation)
 		return;
+	if(!sorted) {
+		std::sort(entries.begin(), entries.end(), [](entry const& a, entry const& b) { return a.picture < b.picture; });
+		sorted = true;
+	}
 	int32_t x = 0;
 	for(auto& e : entries) {
 		e.icon->impl_on_update(state);

@@ -2,7 +2,7 @@ alice_feed_tt;Click: open. Right click: throw away.
 alice_feed_more;and $x$ more
 alice_feed_battle_won;Victory at $x$
 alice_feed_battle_lost;Defeat at $x$
-alice_alert_money;We cannot pay for everything: the money is running out. Click to open the budget.
+alice_alert_money;Not everything in the budget can be paid for at the moment. Click to open the budget.
 alice_alert_research;Nothing is being researched. Click to choose a technology.
 alice_alert_focus;Unused national focuses: $x$. Click for the capital; a focus is set in the province window of a state.
 alice_alert_occupied;Provinces of ours that are occupied or under siege. Click to go there, one after the other.

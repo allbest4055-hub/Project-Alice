@@ -25,10 +25,12 @@ class alert_window : public window_element_base {
 	struct entry {
 		element_base* icon = nullptr;
 		alert_flag* flag = nullptr;
+		int32_t picture = 0; // the most urgent have the lowest
 	};
 	std::vector<entry> entries;
+	bool sorted = false;
 	template<typename T>
-	std::unique_ptr<element_base> alert(sys::state& state, dcon::gui_def_id id);
+	std::unique_ptr<element_base> alert(sys::state& state, dcon::gui_def_id id, int32_t picture);
 
 public:
 	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept override;
