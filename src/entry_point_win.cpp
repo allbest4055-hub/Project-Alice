@@ -17,6 +17,7 @@
 #include "window.hpp"
 
 #include "network/webapi/controllers.hpp"
+#include "test_war.hpp"
 
 #pragma comment(lib, "Ole32.lib")
 #pragma comment(lib, "Shell32.lib")
@@ -218,6 +219,8 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 		int headless_speed = 6;
 		bool headless_repeat = false;
 		bool headless = false;
+		std::string test_war_me;
+		std::string test_war_enemy;
 
 		network::port_forwarder forwarding_apparatus;
 
@@ -368,6 +371,12 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 					game_state.network_state.as_v6 = false;
 				} else if(native_string(parsed_cmd[i]) == NATIVE("-headless")) {
 					headless = true;
+				} else if(native_string(parsed_cmd[i]) == NATIVE("-test-war")) {
+					if(i + 2 < num_params) {
+						test_war_me = simple_fs::native_to_utf8(native_string(parsed_cmd[i + 1]));
+						test_war_enemy = simple_fs::native_to_utf8(native_string(parsed_cmd[i + 2]));
+						i += 2;
+					}
 				} else if(native_string(parsed_cmd[i]) == NATIVE("-repeat")) {
 					headless_repeat = true;
 				} else if(native_string(parsed_cmd[i]) == NATIVE("-speed")) {
@@ -439,6 +448,8 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPWSTR
 				game_state.game_loop();
 			}
 		} else {
+			if(!test_war_me.empty())
+				test_war::prepare(game_state, test_war_me, test_war_enemy);
 			std::thread update_thread([&]() { 
 				game_state.game_loop(); 
 			});
