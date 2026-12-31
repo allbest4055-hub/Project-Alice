@@ -869,6 +869,8 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	std::vector<bool> paid(t->boxes.size(), false);
 	bool first = parts.find('1') != std::string::npos, second = parts.find('2') != std::string::npos, third = parts.find('3') != std::string::npos;
 	while(first && state.current_date < end()) {
+		if(auto d = state.current_date.to_ymd(state.start_date); d.month == 1 && d.day == 1)
+			printf("  %d treasury %.0f, unrest %.2f\n", d.year, state.world.nation_get_treasury(us), state.world.nation_get_demographics(us, demographics::militancy) / std::max(1.0f, state.world.nation_get_demographics(us, demographics::total)));
 		state.single_game_tick();
 		for(size_t i = 0; i < t->boxes.size(); ++i) {
 			auto& b = t->boxes[i];
