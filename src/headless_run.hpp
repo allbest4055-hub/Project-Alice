@@ -845,6 +845,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag) {
 		state.world.nation_set_is_player_controlled(us, player);
 		if(player)
 			state.world.force_create_player_nation(us, state.local_player_id);
+		state.local_player_nation = dcon::nation_id{}; // nobody listens: there is no sound here to announce peace with
 		focus_tree::load(state);
 		t = focus_tree::tree_of(state, us);
 	};

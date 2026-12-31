@@ -252,14 +252,15 @@ def main():
         c = get(f.b, 'cancel_if')
         if c:
             evs.append([('id', str(f.ev + 2)), ('title', f'"{f.name}_title"'), ('desc', f'"{f.name}_stopped"'), ('picture', '"Administration"'),
-                ('trigger', owner + FLAG(f.name + '_run') + c), ('mean_time_to_happen', [('days', '1')]), ('option', [('name', f'"foc_stopped_ok"')] + clear(f))])
+                ('trigger', owner + FLAG(f.name + '_run') + c), ('mean_time_to_happen', [('days', '1')]), ('immediate', clear(f)), ('option', [('name', '"foc_stopped_ok"')])])
         if f.due and f.leads:
             group = [f] + [F[o] for o in f.ex if F[o].due]
             over = owner + since(following(f.due)) + [('NOT', [('has_country_flag', g.name + s)]) for g in group for s in ('_done', '_run', '_missed', '_void')]
             u = get(f.b, 'unless')
             evs.append([('id', str(f.ev + 3)), ('title', f'"{f.name}_missed_title"'), ('desc', f'"{f.name}_missed_text"'), ('picture', '"Administration"'),
                 ('trigger', over + get(f.b, 'reveal', []) + (NOT([('AND', u)]) if u else [])), ('mean_time_to_happen', [('days', '1')]),
-                ('option', [('name', '"foc_missed_ok"')] + [('set_country_flag', g.name + '_missed') for g in group] + f.missed)])
+                ('immediate', [('set_country_flag', g.name + '_missed') for g in group]), # at once: the player may leave the news lying for a month
+                ('option', [('name', '"foc_missed_ok"')] + f.missed)])
             if u:
                 evs.append([('id', str(f.ev + 4)), ('title', f'"{f.name}_void"'), ('trigger', over + u), ('mean_time_to_happen', [('days', '1')]),
                     ('immediate', [('set_country_flag', g.name + '_void') for g in group])])
