@@ -1,0 +1,128 @@
+# Loaded when the game starts, not stored in scenarios: changing it keeps scenarios and saved games valid
+# The game sets sizes and places itself, from the length of the text
+guiTypes = {
+    windowType = {
+        name = "alice_story"
+        position = { 0 0 }
+        size = { 600 400 }
+        moveable = 1
+        Orientation = "UPPER_LEFT"
+
+        iconType = {
+            name = "background"
+            spriteType = "GFX_alice_story_panel"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        iconType = {
+            name = "page"
+            spriteType = "GFX_alice_story_page"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        iconType = {
+            name = "event_images"
+            spriteType = "GFX_alice_story_rule"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        iconType = {
+            name = "frame"
+            spriteType = "GFX_alice_story_frame"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        iconType = {
+            name = "rule"
+            spriteType = "GFX_alice_story_rule"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "title"
+            position = { x = 0 y = 0 }
+            font = "vic_29"
+            text = ""
+            maxWidth = 500
+            maxHeight = 30
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "date"
+            position = { x = 0 y = 0 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 300
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "place"
+            position = { x = 0 y = 0 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 300
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "description"
+            position = { x = 0 y = 0 }
+            font = "Arial20"
+            text = ""
+            maxWidth = 500
+            maxHeight = 200
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "facts"
+            position = { x = 0 y = 0 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 300
+            maxHeight = 200
+            fixedsize = yes
+            format = left
+        }
+
+    }
+
+    windowType = {
+        name = "alice_story_option"
+        position = { 0 0 }
+        size = { 500 34 }
+        moveable = 1
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "opt_button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_story_button"
+            buttonText = ""
+            buttonFont = "Arial18"
+        }
+
+        guiButtonType = {
+            name = "auto_button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_event_auto"
+            buttonText = ""
+            buttonFont = "Arial18"
+        }
+
+    }
+
+}

@@ -1,0 +1,31 @@
+spriteTypes = {
+	corneredTileSpriteType = {
+		name = "GFX_alice_story_panel"
+		texturefile = "assets\\story_panel.png"
+		size = { x = 64 y = 64 }
+		borderSize = { x = 24 y = 24 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_alice_story_page"
+		texturefile = "assets\\story_page.png"
+		size = { x = 32 y = 32 }
+		borderSize = { x = 8 y = 8 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_alice_story_button"
+		texturefile = "assets\\story_button.png"
+		size = { x = 48 y = 48 }
+		borderSize = { x = 8 y = 8 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_alice_story_frame"
+		texturefile = "assets\\story_frame.png"
+		size = { x = 32 y = 32 }
+		borderSize = { x = 8 y = 8 }
+	}
+	spriteType = {
+		name = "GFX_alice_story_rule"
+		texturefile = "assets\\story_rule.png"
+		noOfFrames = 1
+	}
+}

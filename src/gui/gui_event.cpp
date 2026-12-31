@@ -124,6 +124,7 @@ enum event_pool_slot : uint8_t {
 	country_election,
 	country_major,
 	province,
+	story,
 	count
 };
 class base_event_option_listbox : public listbox_element_base<event_option_button_row, int32_t> {
@@ -156,6 +157,9 @@ public:
 	}
 	virtual event_pool_slot get_pool_slot() noexcept {
 		return event_pool_slot::country;
+	}
+	virtual event_pool_slot get_count_slot() noexcept { // whose pause setting applies
+		return get_pool_slot();
 	}
 	event_image* image = nullptr;
 	event_data_wrapper event_data;
@@ -473,39 +477,23 @@ void event_auto_button::button_action(sys::state& state) noexcept {
 	send(state, parent, option_taken_notification{});
 }
 
+static void describe_event_option(sys::state& state, text::layout_base& contents, event_data_wrapper const& content, int32_t index) {
+	if(auto n = std::get_if<event::pending_human_n_event>(&content); n)
+		effect_description(state, contents, state.world.national_event_get_options(n->e)[index].effect, n->primary_slot, trigger::to_generic(n->n), n->from_slot, n->r_lo, n->r_hi);
+	else if(auto fn = std::get_if<event::pending_human_f_n_event>(&content); fn)
+		effect_description(state, contents, state.world.free_national_event_get_options(fn->e)[index].effect, trigger::to_generic(fn->n), trigger::to_generic(fn->n), -1, fn->r_lo, fn->r_hi);
+	else if(auto p = std::get_if<event::pending_human_p_event>(&content); p)
+		effect_description(state, contents, state.world.provincial_event_get_options(p->e)[index].effect, trigger::to_generic(p->p), trigger::to_generic(p->p), p->from_slot, p->r_lo, p->r_hi);
+	else if(auto fp = std::get_if<event::pending_human_f_p_event>(&content); fp)
+		effect_description(state, contents, state.world.free_provincial_event_get_options(fp->e)[index].effect, trigger::to_generic(fp->p), trigger::to_generic(fp->p), -1, fp->r_lo, fp->r_hi);
+}
+
 void event_option_button::update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept {
 	event_data_wrapper content = retrieve<event_data_wrapper>(state, parent);
 	auto index = retrieve<int32_t>(state, parent);
-
-	if(std::holds_alternative<event::pending_human_n_event>(content)) {
-		auto const& phe = std::get<event::pending_human_n_event>(content);
-		if(index == 0) {
-			text::add_line(state, contents, "event_taken_auto", text::variable_type::date, phe.date + (int32_t)state.defines.alice_event_taken_auto_days);
-		}
-		effect_description(state, contents, state.world.national_event_get_options(phe.e)[index].effect, phe.primary_slot,
-				trigger::to_generic(phe.n), phe.from_slot, phe.r_lo, phe.r_hi);
-	} else if(std::holds_alternative<event::pending_human_f_n_event>(content)) {
-		auto const& phe = std::get<event::pending_human_f_n_event>(content);
-		if(index == 0) {
-			text::add_line(state, contents, "event_taken_auto", text::variable_type::date, phe.date + (int32_t)state.defines.alice_event_taken_auto_days);
-		}
-		effect_description(state, contents, state.world.free_national_event_get_options(phe.e)[index].effect,
-				trigger::to_generic(phe.n), trigger::to_generic(phe.n), -1, phe.r_lo, phe.r_hi);
-	} else if(std::holds_alternative<event::pending_human_p_event>(content)) {
-		auto const& phe = std::get<event::pending_human_p_event>(content);
-		if(index == 0) {
-			text::add_line(state, contents, "event_taken_auto", text::variable_type::date, phe.date + (int32_t)state.defines.alice_event_taken_auto_days);
-		}
-		effect_description(state, contents, state.world.provincial_event_get_options(phe.e)[index].effect,
-				trigger::to_generic(phe.p), trigger::to_generic(phe.p), phe.from_slot, phe.r_lo, phe.r_hi);
-	} else if(std::holds_alternative<event::pending_human_f_p_event>(content)) {
-		auto const& phe = std::get<event::pending_human_f_p_event>(content);
-		if(index == 0) {
-			text::add_line(state, contents, "event_taken_auto", text::variable_type::date, phe.date + (int32_t)state.defines.alice_event_taken_auto_days);
-		}
-		effect_description(state, contents, state.world.free_provincial_event_get_options(phe.e)[index].effect,
-				trigger::to_generic(phe.p), trigger::to_generic(phe.p), -1, phe.r_lo, phe.r_hi);
-	}
+	if(index == 0)
+		text::add_line(state, contents, "event_taken_auto", text::variable_type::date, std::visit([](auto const& e) { return e.date; }, content) + (int32_t)state.defines.alice_event_taken_auto_days);
+	describe_event_option(state, contents, content, index);
 }
 
 void event_option_button::button_action(sys::state& state) noexcept {
@@ -1285,8 +1273,8 @@ message_result base_event_window::get(sys::state& state, Cyto::Any& payload) noe
 		if(uptr) {
 			auto slot = uint8_t(get_pool_slot());
 			std::unique_ptr<base_event_window> ptr(static_cast<base_event_window*>(uptr.release()));
+			--pending_events[uint8_t(ptr->get_count_slot())];
 			event_pool[slot].push_back(std::move(ptr));
-			--pending_events[slot];
 		}
 		return message_result::consumed;
 	} else if(payload.holds_type<politics_issue_sort_order>()) {
@@ -1345,6 +1333,383 @@ void base_event_window::on_update(sys::state& state) noexcept {
 	}
 }
 
+//
+// The reading window: long scenes get a second page for the picture and the consequences, short news stays small
+//
+class story_option_button : public event_option_button {
+	text::layout lines;
+public:
+	void arrange(sys::state& state, int32_t width) { // sets its own height from the text
+		event_data_wrapper content = retrieve<event_data_wrapper>(state, parent);
+		auto index = retrieve<int32_t>(state, parent);
+		dcon::text_key name;
+		if(auto n = std::get_if<event::pending_human_n_event>(&content); n)
+			name = state.world.national_event_get_options(n->e)[index].name;
+		else if(auto fn = std::get_if<event::pending_human_f_n_event>(&content); fn)
+			name = state.world.free_national_event_get_options(fn->e)[index].name;
+		else if(auto p = std::get_if<event::pending_human_p_event>(&content); p)
+			name = state.world.provincial_event_get_options(p->e)[index].name;
+		else if(auto fp = std::get_if<event::pending_human_f_p_event>(&content); fp)
+			name = state.world.free_provincial_event_get_options(fp->e)[index].name;
+		text::substitution_map sub{};
+		populate_event_submap(state, sub, content);
+		auto font = base_data.data.button.font_handle;
+		auto contents = text::create_endless_layout(state, lines, text::layout_parameters{ 0, 0, int16_t(width - 40), 200, font, 0, text::alignment::center, text::text_color::white, false });
+		auto box = text::open_layout_box(contents);
+		text::add_to_layout_box(state, contents, box, name, sub);
+		text::close_layout_box(contents, box);
+		auto line = state.font_collection.line_height(state, font);
+		base_data.size.x = int16_t(width);
+		base_data.size.y = int16_t(std::max(1, int32_t(lines.number_of_lines)) * line + 14.0f);
+	}
+	void on_update(sys::state& state) noexcept override { }
+	void render(sys::state& state, int32_t x, int32_t y) noexcept override {
+		image_element_base::render(state, x, y);
+		for(auto& t : lines.contents)
+			render_text_chunk(state, t, float(x) + 20.0f + t.x, float(y) + 7.0f + t.y, base_data.data.button.font_handle, ogl::color3f{ 0.97f, 0.92f, 0.79f }, ogl::color_modification::none);
+	}
+};
+
+class story_option_row : public window_element_base {
+public:
+	int32_t index = 0;
+	story_option_button* button = nullptr;
+	element_base* always = nullptr;
+
+	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept override {
+		if(name == "opt_button") {
+			auto ptr = make_element_by_type<story_option_button>(state, id);
+			button = ptr.get();
+			return ptr;
+		} else if(name == "auto_button") {
+			auto ptr = make_element_by_type<event_auto_button>(state, id);
+			always = ptr.get();
+			return ptr;
+		}
+		return nullptr;
+	}
+	message_result get(sys::state& state, Cyto::Any& payload) noexcept override {
+		if(payload.holds_type<int32_t>()) {
+			payload.emplace<int32_t>(index);
+			return message_result::consumed;
+		}
+		return message_result::unseen;
+	}
+	void arrange(sys::state& state, int32_t width, bool can_repeat) {
+		button->arrange(state, can_repeat ? width - 34 : width);
+		base_data.size = xy_pair{ int16_t(width), button->base_data.size.y };
+		always->base_data.position = xy_pair{ int16_t(width - 28), int16_t((base_data.size.y - always->base_data.size.y) / 2) };
+		always->set_visible(state, can_repeat);
+	}
+};
+
+class story_text : public scrollable_text {
+public:
+	void on_create(sys::state& state) noexcept override {
+		scrollable_text::on_create(state);
+		delegate->black_text = false;
+	}
+	void resize(sys::state& state, int32_t width, int32_t height) {
+		base_data.size = xy_pair{ int16_t(width), int16_t(height) };
+		delegate->base_data.size = base_data.size;
+		delegate->visible_lines = std::max(1, int32_t(float(height) / delegate->line_height));
+		delegate->current_line = 0;
+		text_scrollbar->scale_to_parent();
+		calibrate_scrollbar(state);
+		if(text_scrollbar->is_visible())
+			text_scrollbar->update_raw_value(state, 0);
+	}
+	template<typename F>
+	int32_t write(sys::state& state, int32_t width, F const& fill) { // returns the height it needs
+		auto contents = text::create_endless_layout(state, delegate->internal_layout, text::layout_parameters{ 0, 0, int16_t(width), 4000,
+			delegate->base_data.data.text.font_handle, 0, text::alignment::left, text::text_color::white, false });
+		fill(contents);
+		for(auto& l : delegate->internal_layout.contents) {
+			if(l.color == text::text_color::black)
+				l.color = text::text_color::white;
+		}
+		return int32_t(std::ceil(float(delegate->internal_layout.number_of_lines) * delegate->line_height)) + 2;
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
+		return type == mouse_probe_type::scroll ? message_result::consumed : message_result::unseen;
+	}
+};
+
+class story_window : public base_event_window {
+	element_base* background = nullptr;
+	element_base* page = nullptr;
+	element_base* frame = nullptr;
+	element_base* rule = nullptr;
+	simple_text_element_base* date = nullptr;
+	element_base* place = nullptr;
+	multiline_text_element_base* title = nullptr;
+	story_text* description = nullptr;
+	story_text* facts = nullptr;
+	std::vector<story_option_row*> rows;
+
+	int32_t options() const {
+		int32_t count = 0;
+		while(count < sys::max_event_options && event::is_valid_option(option(count)))
+			++count;
+		return count;
+	}
+	sys::event_option option(int32_t i) const;
+	sys::state* owner = nullptr;
+
+public:
+	static constexpr std::string_view window_element_name = "alice_story";
+	event_pool_slot counted = event_pool_slot::country;
+	xy_pair arranged_for{ 0, 0 };
+
+	event_pool_slot get_pool_slot() noexcept override {
+		return event_pool_slot::story;
+	}
+	event_pool_slot get_count_slot() noexcept override {
+		return counted;
+	}
+	void on_create(sys::state& state) noexcept override {
+		owner = &state;
+		window_element_base::on_create(state);
+		for(int32_t i = 0; i < sys::max_event_options; ++i) {
+			auto row = make_element_by_type<story_option_row>(state, "alice_story_option");
+			row->index = i;
+			row->set_visible(state, false);
+			rows.push_back(row.get());
+			add_child_to_front(std::move(row));
+		}
+	}
+	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept override {
+		auto keep = [](auto ptr, auto& where) -> std::unique_ptr<element_base> {
+			where = ptr.get();
+			return ptr;
+		};
+		if(name == "background")
+			return keep(make_element_by_type<draggable_target>(state, id), background);
+		if(name == "page")
+			return keep(make_element_by_type<image_element_base>(state, id), page);
+		if(name == "event_images")
+			return keep(make_element_by_type<event_image>(state, id), image);
+		if(name == "frame")
+			return keep(make_element_by_type<image_element_base>(state, id), frame);
+		if(name == "rule")
+			return keep(make_element_by_type<image_element_base>(state, id), rule);
+		if(name == "date")
+			return keep(make_element_by_type<event_date_text>(state, id), date);
+		if(name == "place")
+			return keep(make_element_by_type<event_province_text>(state, id), place);
+		if(name == "title")
+			return keep(make_element_by_type<multiline_text_element_base>(state, id), title);
+		if(name == "description")
+			return keep(make_element_by_type<story_text>(state, id), description);
+		if(name == "facts")
+			return keep(make_element_by_type<story_text>(state, id), facts);
+		return nullptr;
+	}
+	void arrange(sys::state& state);
+	void on_update(sys::state& state) noexcept override {
+		base_event_window::on_update(state);
+		if(arranged_for.x != state.ui_state.root->base_data.size.x || arranged_for.y != state.ui_state.root->base_data.size.y)
+			arrange(state);
+	}
+};
+
+sys::event_option story_window::option(int32_t i) const {
+	auto& world = owner->world;
+	if(auto n = std::get_if<event::pending_human_n_event>(&event_data); n)
+		return world.national_event_get_options(n->e)[i];
+	if(auto fn = std::get_if<event::pending_human_f_n_event>(&event_data); fn)
+		return world.free_national_event_get_options(fn->e)[i];
+	if(auto p = std::get_if<event::pending_human_p_event>(&event_data); p)
+		return world.provincial_event_get_options(p->e)[i];
+	return world.free_provincial_event_get_options(std::get<event::pending_human_f_p_event>(event_data).e)[i];
+}
+
+void story_window::arrange(sys::state& state) {
+	constexpr int32_t margin = 24;
+	constexpr int32_t scrollbar_space = 18;
+	auto screen = state.ui_state.root->base_data.size;
+	arranged_for = screen;
+	bool province = std::holds_alternative<event::pending_human_p_event>(event_data) || std::holds_alternative<event::pending_human_f_p_event>(event_data);
+
+	dcon::text_key name;
+	dcon::text_key text_key;
+	dcon::effect_key immediate;
+	if(auto n = std::get_if<event::pending_human_n_event>(&event_data); n) {
+		name = state.world.national_event_get_name(n->e);
+		text_key = state.world.national_event_get_description(n->e);
+		immediate = state.world.national_event_get_immediate_effect(n->e);
+	} else if(auto fn = std::get_if<event::pending_human_f_n_event>(&event_data); fn) {
+		name = state.world.free_national_event_get_name(fn->e);
+		text_key = state.world.free_national_event_get_description(fn->e);
+		immediate = state.world.free_national_event_get_immediate_effect(fn->e);
+	} else if(auto p = std::get_if<event::pending_human_p_event>(&event_data); p) {
+		name = state.world.provincial_event_get_name(p->e);
+		text_key = state.world.provincial_event_get_description(p->e);
+		immediate = state.world.provincial_event_get_immediate_effect(p->e);
+	} else if(auto fp = std::get_if<event::pending_human_f_p_event>(&event_data); fp) {
+		name = state.world.free_provincial_event_get_name(fp->e);
+		text_key = state.world.free_provincial_event_get_description(fp->e);
+		immediate = state.world.free_provincial_event_get_immediate_effect(fp->e);
+	}
+	text::substitution_map sub{};
+	populate_event_submap(state, sub, event_data);
+	auto write_description = [&](text::endless_layout& contents) {
+		auto box = text::open_layout_box(contents);
+		text::add_to_layout_box(state, contents, box, text_key, sub);
+		text::close_layout_box(contents, box);
+		if(!immediate)
+			return;
+		if(auto n = std::get_if<event::pending_human_n_event>(&event_data); n)
+			effect_description(state, contents, immediate, n->primary_slot, trigger::to_generic(n->n), n->from_slot, n->r_lo, n->r_hi);
+		else if(auto fn = std::get_if<event::pending_human_f_n_event>(&event_data); fn)
+			effect_description(state, contents, immediate, trigger::to_generic(fn->n), trigger::to_generic(fn->n), -1, fn->r_lo, fn->r_hi);
+		else if(auto p = std::get_if<event::pending_human_p_event>(&event_data); p)
+			effect_description(state, contents, immediate, trigger::to_generic(p->p), trigger::to_generic(p->p), p->from_slot, p->r_lo, p->r_hi);
+		else if(auto fp = std::get_if<event::pending_human_f_p_event>(&event_data); fp)
+			effect_description(state, contents, immediate, trigger::to_generic(fp->p), trigger::to_generic(fp->p), -1, fp->r_lo, fp->r_hi);
+	};
+
+	// the picture in its own proportions
+	image->on_update(state);
+	int32_t picture_w = 0;
+	int32_t picture_h = 0;
+	if(auto gfx = image->base_data.data.image.gfx_object; gfx && !province) {
+		auto const& def = state.ui_defs.gfx[gfx];
+		if(def.primary_texture_handle && ogl::get_texture_handle(state, def.primary_texture_handle, def.is_partially_transparent())) {
+			picture_w = state.open_gl.asset_textures[def.primary_texture_handle].size_x / std::max(1, int32_t(def.number_of_frames));
+			picture_h = state.open_gl.asset_textures[def.primary_texture_handle].size_y;
+		}
+	}
+	bool has_picture = picture_w > 0 && picture_h > 0;
+
+	constexpr int32_t text_w = 540;
+	constexpr int32_t left_w = 360;
+	auto needed = description->write(state, text_w, write_description);
+	bool book = needed > 200 && screen.x >= 1080;
+	int32_t width = margin * 2 + text_w + scrollbar_space + (book ? left_w + margin : 0);
+	int32_t text_x = book ? margin * 2 + left_w : margin;
+
+	// title over the whole width
+	int32_t y = 16;
+	{
+		title->black_text = false;
+		auto contents = text::create_endless_layout(state, title->internal_layout, text::layout_parameters{ 0, 0, int16_t(width - 2 * margin), 200,
+			title->base_data.data.text.font_handle, 0, text::alignment::center, text::text_color::white, false });
+		auto box = text::open_layout_box(contents);
+		text::add_to_layout_box(state, contents, box, name, sub);
+		text::close_layout_box(contents, box);
+		auto h = int32_t(std::ceil(std::max(1, int32_t(title->internal_layout.number_of_lines)) * title->line_height));
+		title->base_data.position = xy_pair{ int16_t(margin), int16_t(y) };
+		title->base_data.size = xy_pair{ int16_t(width - 2 * margin), int16_t(h) };
+		title->visible_lines = title->internal_layout.number_of_lines;
+		y += h + 2;
+	}
+	rule->base_data.size = xy_pair{ int16_t(std::min(width - 2 * margin, 480)), 7 };
+	rule->base_data.position = xy_pair{ int16_t((width - rule->base_data.size.x) / 2), int16_t(y) };
+	y += 16;
+	int32_t top = y;
+
+	// options, below the text: with a single one it is the last line of the scene
+	auto count = options();
+	int32_t options_h = 0;
+	for(int32_t i = 0; i < int32_t(rows.size()); ++i) {
+		rows[i]->set_visible(state, i < count);
+		if(i < count) {
+			rows[i]->arrange(state, text_w + scrollbar_space, count > 1);
+			options_h += rows[i]->base_data.size.y + 6;
+		}
+	}
+
+	// how tall may it be, and what the text gets of it
+	int32_t limit = std::min(screen.y - 90, 860);
+	int32_t shown_h = 0;
+	int32_t shown_w = 0;
+	if(has_picture) {
+		shown_w = book ? left_w - 16 : std::min(picture_w, text_w + scrollbar_space);
+		shown_h = picture_h * shown_w / picture_w;
+	}
+	int32_t above_text = book ? 0 : (has_picture ? shown_h + 12 : 0) + 22;
+	int32_t text_h = std::clamp(limit - top - above_text - options_h - 14 - margin, 80, std::max(80, needed));
+	int32_t inner = above_text + text_h + 14 + options_h - 6;
+	if(book)
+		inner = std::max(inner, std::min(limit - top - margin, has_picture ? shown_h + 120 : 200));
+
+	if(!book) {
+		if(has_picture) {
+			image->base_data.position = xy_pair{ int16_t((width - shown_w) / 2), int16_t(y) };
+			y += shown_h + 12;
+		}
+		date->base_data.position = xy_pair{ int16_t(province ? margin : (width - 300) / 2), int16_t(y - 2) };
+		place->base_data.position = xy_pair{ int16_t(width - margin - 300), int16_t(y - 2) };
+		y += 22;
+	}
+	description->base_data.position = xy_pair{ int16_t(text_x), int16_t(book ? top : y) };
+	description->resize(state, text_w, text_h);
+	int32_t row_y = (book ? top : y) + text_h + 14;
+	if(book)
+		row_y = std::max(row_y, top + inner - options_h + 6);
+	for(int32_t i = 0; i < count; ++i) {
+		rows[i]->base_data.position = xy_pair{ int16_t(text_x), int16_t(row_y) };
+		row_y += rows[i]->base_data.size.y + 6;
+	}
+
+	// the other page: picture, date and what every order would do
+	page->set_visible(state, book);
+	facts->set_visible(state, book);
+	place->set_visible(state, province);
+	image->set_visible(state, has_picture);
+	frame->set_visible(state, has_picture);
+	if(book) {
+		page->base_data.position = xy_pair{ int16_t(margin), int16_t(top) };
+		page->base_data.size = xy_pair{ int16_t(left_w), int16_t(inner) };
+		int32_t left_y = top + 8;
+		if(has_picture) {
+			image->base_data.position = xy_pair{ int16_t(margin + 8), int16_t(left_y) };
+			left_y += shown_h + 8;
+		}
+		date->base_data.position = xy_pair{ int16_t(margin + (left_w - 300) / 2), int16_t(left_y) };
+		left_y += 20;
+		if(province) {
+			place->base_data.position = xy_pair{ int16_t(margin + (left_w - 300) / 2), int16_t(left_y) };
+			left_y += 20;
+		}
+		left_y += 6;
+		facts->base_data.position = xy_pair{ int16_t(margin + 14), int16_t(left_y) };
+		facts->write(state, left_w - 28 - scrollbar_space, [&](text::endless_layout& contents) {
+			for(int32_t i = 0; i < count; ++i) {
+				auto before = facts->delegate->internal_layout.contents.size();
+				auto lines_before = contents.base_layout.number_of_lines;
+				auto y_before = contents.y_cursor;
+				if(count > 1) {
+					auto box = text::open_layout_box(contents);
+					text::add_to_layout_box(state, contents, box, text::resolve_string_substitution(state, option(i).name, sub), text::text_color::yellow);
+					text::close_layout_box(contents, box);
+				}
+				auto after_name = contents.y_cursor;
+				describe_event_option(state, contents, event_data, i);
+				if(contents.y_cursor == after_name) { // it does nothing that can be told now
+					facts->delegate->internal_layout.contents.resize(before);
+					contents.base_layout.number_of_lines = lines_before;
+					contents.y_cursor = y_before;
+				} else if(i + 1 < count) {
+					text::add_line_break_to_layout(state, contents);
+				}
+			}
+		});
+		facts->resize(state, left_w - 28 - scrollbar_space, std::max(20, top + inner - left_y - 8));
+	}
+	if(has_picture) {
+		image->base_data.size = xy_pair{ int16_t(shown_w), int16_t(shown_h) };
+		frame->base_data.position = xy_pair{ int16_t(image->base_data.position.x - 2), int16_t(image->base_data.position.y - 2) };
+		frame->base_data.size = xy_pair{ int16_t(shown_w + 4), int16_t(shown_h + 4) };
+	}
+
+	base_data.size = xy_pair{ int16_t(width), int16_t(top + inner + margin) };
+	background->base_data.size = base_data.size;
+	base_data.position = xy_pair{ int16_t((screen.x - base_data.size.x) / 2), int16_t(std::max(8, std::min((screen.y - base_data.size.y) / 2 + 30, screen.y - base_data.size.y - 8))) };
+}
+
+
 void close_expired_event_windows(sys::state& state) {
 	for(auto e : pending_closure)
 		send(state, e, option_taken_notification{});
@@ -1388,6 +1753,24 @@ void new_event_window_1(sys::state& state, event_data_wrapper& dat, event_pool_s
 	}
 }
 
+static void new_story_window(sys::state& state, event_data_wrapper const& dat, event_pool_slot counted) {
+	auto& pool = event_pool[uint8_t(event_pool_slot::story)];
+	std::unique_ptr<element_base> window;
+	if(pool.empty()) {
+		window = make_element_by_type<story_window>(state, story_window::window_element_name);
+	} else {
+		window = std::move(pool.back());
+		pool.pop_back();
+	}
+	auto story = static_cast<story_window*>(window.get());
+	story->event_data = dat;
+	story->counted = counted;
+	story->arranged_for = xy_pair{ 0, 0 };
+	state.ui_state.root->add_child_to_front(std::move(window));
+	story->set_visible(state, true);
+	story->impl_on_update(state);
+}
+
 void new_event_window(sys::state& state, event_data_wrapper dat) {
 	auto slot = event_pool_slot::country;
 	if(std::holds_alternative<event::pending_human_n_event>(dat)) {
@@ -1408,6 +1791,11 @@ void new_event_window(sys::state& state, event_data_wrapper dat) {
 		slot = event_pool_slot::province;
 	} else if(std::holds_alternative<event::pending_human_f_p_event>(dat)) {
 		slot = event_pool_slot::province;
+	}
+	if(slot != event_pool_slot::country_election && state.ui_state.defs_by_name.find(state.lookup_key(story_window::window_element_name)) != state.ui_state.defs_by_name.end()) {
+		new_story_window(state, dat, slot);
+		++pending_events[uint8_t(slot)];
+		return;
 	}
 	switch(slot) {
 	case event_pool_slot::country:
