@@ -1,6 +1,7 @@
 #include "texture.hpp"
 #include "system_state.hpp"
 #include "simple_fs.hpp"
+#include "ui_theme.hpp"
 
 #define STB_IMAGE_IMPLEMENTATION 1
 #define STBI_NO_STDIO 1
@@ -886,6 +887,68 @@ GLuint load_file_and_return_handle(native_string const& native_name, simple_fs::
 	return 0;
 }
 
+void load_ui_theme(sys::state& state) {
+	if(ui_theme::rules_loaded())
+		return;
+	std::string text;
+	auto root = get_root(state.common_fs);
+	auto assets = simple_fs::open_directory(root, NATIVE("assets"));
+	if(auto file = simple_fs::open_file(assets, NATIVE("look_rules.txt")); file) {
+		auto content = simple_fs::view_contents(*file);
+		text.assign(content.data, content.file_size);
+	}
+#ifndef _WIN32
+	// for a quick comparison without touching the file: ALICE_THEME=classic or ALICE_THEME=dark (test runs)
+	if(auto const* wish = std::getenv("ALICE_THEME"); wish)
+		text += std::string("\ntheme = ") + wish + "\n";
+#endif
+	ui_theme::load_rules(text);
+}
+
+void texture::apply_ui_theme(sys::state& state, std::string_view path, bool keep_data) {
+	if(!texture_handle || size_x <= 0 || size_y <= 0)
+		return;
+	load_ui_theme(state);
+	if(!ui_theme::applies_to(path))
+		return;
+	if(auto const* how = ui_theme::find_rule(path); how && how->action == ui_theme::treatment::keep && how->cleared.empty())
+		return;
+
+	// the driver unpacks compressed pictures, so that all kinds of files look the same from here on
+	auto* pixels = static_cast<uint8_t*>(STBI_MALLOC(4 * size_t(size_x) * size_t(size_y)));
+	if(!pixels)
+		return;
+	glGetTextureImage(texture_handle, 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(4 * size_x * size_y), pixels);
+	if(!ui_theme::restyle(pixels, size_x, size_y, path)) {
+		STBI_FREE(pixels);
+		return;
+	}
+
+	GLuint restyled = 0;
+	glGenTextures(1, &restyled);
+	if(!restyled) {
+		STBI_FREE(pixels);
+		return;
+	}
+	glBindTexture(GL_TEXTURE_2D, restyled);
+	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, size_x, size_y);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size_x, size_y, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDeleteTextures(1, &texture_handle);
+	texture_handle = restyled;
+
+	if(keep_data) {
+		STBI_FREE(data);
+		data = pixels;
+	} else {
+		STBI_FREE(pixels);
+	}
+}
+
 native_string flag_type_to_name(sys::state& state, dcon::government_flag_id type) {
 	if (type)
 		return NATIVE("_") + simple_fs::utf8_to_native( std::string{ state.to_string_view(state.world.government_flag_get_filename(type)) } );
@@ -999,7 +1062,9 @@ GLuint get_late_load_texture_handle(sys::state& state, dcon::texture_id& id, std
 		id = new_id;
 		state.open_gl.late_loaded_map.insert_or_assign(std::string(asset_name), new_id);
 		native_string nname = native_string(NATIVE("assets")) + NATIVE_DIR_SEPARATOR + simple_fs::correct_slashes(simple_fs::utf8_to_native(asset_name));
-		return load_file_and_return_handle(nname, state.common_fs, state.open_gl.asset_textures.back(), false);
+		load_file_and_return_handle(nname, state.common_fs, state.open_gl.asset_textures.back(), false);
+		state.open_gl.asset_textures.back().apply_ui_theme(state, std::string("assets/") + std::string(asset_name), false);
+		return state.open_gl.asset_textures.back().texture_handle;
 	}
 }
 
@@ -1011,7 +1076,9 @@ GLuint get_texture_handle(sys::state& state, dcon::texture_id id, bool keep_data
 		auto fname_view = state.to_string_view(fname);
 		auto native_name = simple_fs::win1250_to_native(fname_view);
 
-		return load_file_and_return_handle(native_name, state.common_fs, state.open_gl.asset_textures[id], keep_data);
+		load_file_and_return_handle(native_name, state.common_fs, state.open_gl.asset_textures[id], keep_data);
+		state.open_gl.asset_textures[id].apply_ui_theme(state, fname_view, keep_data);
+		return state.open_gl.asset_textures[id].texture_handle;
 	} // end else (not already loaded)
 }
 

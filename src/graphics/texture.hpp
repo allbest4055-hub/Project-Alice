@@ -26,6 +26,7 @@ GLuint get_rebel_flag_handle(sys::state& state, dcon::rebel_faction_id faction);
 GLuint get_rebel_flag_overlay(sys::state& state);
 GLuint load_file_and_return_handle(native_string const& native_name, simple_fs::file_system const& fs, texture& asset_texture, bool keep_data);
 GLuint get_late_load_texture_handle(sys::state& state, dcon::texture_id& id, std::string_view asset_name);
+void load_ui_theme(sys::state& state); // reads assets/look_rules.txt, does nothing the second time
 
 enum {
 	SOIL_FLAG_TEXTURE_REPEATS = 4,
@@ -53,6 +54,7 @@ public:
 	texture& operator=(texture&& other) noexcept;
 
 	GLuint get_texture_handle() const;
+	void apply_ui_theme(sys::state& state, std::string_view path, bool keep_data);
 
 	friend GLuint get_texture_handle(sys::state& state, dcon::texture_id id, bool keep_data);
 	friend GLuint load_file_and_return_handle(native_string const& native_name, simple_fs::file_system const& fs,

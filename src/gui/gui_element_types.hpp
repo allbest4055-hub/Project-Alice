@@ -31,6 +31,7 @@ void render_text_chunk(
 
 ogl::color_modification get_color_modification(bool is_under_mouse, bool is_disabled, bool is_interactable);
 ogl::color3f get_text_color(sys::state& state, text::text_color text_color);
+ogl::color3f themed_text_color(ogl::color3f c); // readable on the plates of the dark look
 
 class container_base : public element_base {
 public:

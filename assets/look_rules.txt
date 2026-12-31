@@ -1,0 +1,217 @@
+# The dark look of the interface.
+#
+# The pictures of the interface are read from your own game and from its mods and are recoloured in memory while the game
+# loads them. No file is changed. This list says how.
+#
+# theme = dark      the dark look
+# theme = classic   everything as it was (restart the game after changing it)
+theme = dark
+
+# picture = treatment options
+#   * stands for any letters. The ending (.dds, .tga, .png) may be left out. If several lines fit, the LAST one counts.
+#   Pictures directly in gfx/interface that are not named here are judged by their colours. Pictures in assets, and in folders
+#   below gfx/interface, are only changed when they are named here.
+# treatments
+#   keep        unchanged
+#   panel       backgrounds: marble, paper and wood become dark plates, gold becomes a thin rim
+#   button      the same with more contrast
+#   glyph       a button with dark symbols: the symbols become light
+#   symbol      a coloured symbol on a plain field: only the field becomes a plate
+#   bar         a filled bar with text on it: the colour stays, dark enough for light text
+#   engrave     a drawing with dark ink on paper: light ink on a dark plate
+#   invert      dark symbols without a background become light
+#   mute        ornaments stay, but darker
+#   frame       only the golden parts are changed
+#   desaturate  paler and darker
+#   hide        invisible
+#   auto        judge by the colours
+# options (x, y, width, height are parts of the picture from 0 to 1)
+#   keep(x, y, w, h)    this part stays as it was
+#   clear(x, y, w, h)   this part becomes invisible
+#   flat(x, y, w, h)    this part is filled with the colours to the left and right of it (removes scrollwork)
+#   bright(1.2)         brighter or darker
+
+# ---- symbols, flags and bars carry a meaning by their colour
+gfx/interface/*mask* = keep
+gfx/interface/*progress* = keep
+gfx/interface/*strip* = keep
+gfx/interface/*icon* = keep
+gfx/interface/*flag_overlay* = keep
+gfx/interface/*flag_shadow* = keep
+gfx/interface/*piebig* = keep
+gfx/interface/*piesmall* = keep
+gfx/interface/chart_* = keep
+gfx/interface/*_alert_* = keep
+gfx/interface/resources* = keep
+gfx/interface/modifiers = keep
+gfx/interface/naval_combat_bar* = keep
+gfx/interface/combat_end_land* = keep
+gfx/interface/combat_end_naval* = keep
+gfx/interface/combat_terrain* = keep
+gfx/interface/unit_folder* = mute
+gfx/interface/unit_panel_color = keep
+gfx/interface/highlight_tiles = keep
+gfx/interface/minimap = keep
+gfx/interface/frontend_main_bg = keep
+gfx/interface/endgame_bg = keep
+gfx/interface/bg_mainshadow = keep
+gfx/interface/background_map = keep
+gfx/interface/tutorial* = keep
+gfx/interface/transparency = keep
+gfx/interface/cursor* = keep
+gfx/interface/naval_combat_slot_highlight = keep
+gfx/interface/prod_people_bar = keep
+gfx/interface/bp_* = keep
+gfx/interface/checkbox* = mute
+gfx/interface/toggle_default = mute
+
+# ---- bars that text is written on
+gfx/interface/default_progress? = bar
+gfx/interface/military_progress? = bar
+gfx/interface/folder_progress? = bar
+gfx/interface/tech_progress? = bar
+gfx/interface/topbar_tech_progress? = bar
+gfx/interface/unciv_progress? = bar
+gfx/interface/investrail_progress? = bar
+gfx/interface/diplo_war_progress? = bar
+gfx/interface/diplo_crisis_temperature_progress? = bar
+gfx/interface/unitbuild_progress1 = button bright(1.3)
+gfx/interface/unitbuild_progress2 = button
+gfx/interface/tech_start_research = bar
+
+# ---- top bar
+gfx/interface/topbar_bg = button clear(0.945, 0, 0.055, 1)
+gfx/interface/topbar_button* = button
+gfx/interface/topbar_paper* = button
+gfx/interface/topbar_notech = button
+gfx/interface/topbar_graph_bg = panel
+gfx/interface/topbar_flag_overlay* = mute
+gfx/interface/topbar = panel
+gfx/interface/time_bg = button
+gfx/interface/menubar_bg = panel
+
+# ---- windows
+gfx/interface/*_bg = panel
+gfx/interface/*_bg? = panel
+gfx/interface/bg_* = panel
+gfx/interface/frontend_main_bg = keep
+gfx/interface/endgame_bg = keep
+gfx/interface/bg_mainshadow = keep
+gfx/interface/topbar_bg = button clear(0.945, 0, 0.055, 1)
+gfx/interface/topbar_graph_bg = panel
+gfx/interface/time_bg = button
+gfx/interface/*_panel_bg = frame
+gfx/interface/unit_toppanel_bg = panel
+gfx/interface/log_bg = frame
+gfx/interface/menu_*bg = panel
+gfx/interface/province_infra_tab = panel keep(0.026, 0.225, 0.104, 0.108) keep(0.026, 0.354, 0.104, 0.107) keep(0.026, 0.479, 0.104, 0.107) keep(0.026, 0.6, 0.104, 0.108)
+gfx/interface/province_others_tab = panel
+gfx/interface/province_bg = panel keep(0.058, 0.752, 0.091, 0.048) keep(0.058, 0.810, 0.091, 0.045)
+gfx/interface/popdetails_bg = panel
+gfx/interface/politics_bg = panel flat(0.562, 0.672, 0.236, 0.047)
+gfx/interface/tiles_dialog* = panel
+gfx/interface/small_tiles_dialog = panel
+gfx/interface/frontend_tile = keep
+gfx/interface/menu = panel
+gfx/interface/cover_up* = panel
+gfx/interface/budget_debt_tab = panel
+
+# ---- drawings with ink on paper
+gfx/interface/event_major_background = engrave
+gfx/interface/minimap_bg = engrave
+gfx/interface/politics_unciv_overlay = panel
+
+# ---- buttons, tabs and list rows
+gfx/interface/button_* = button
+gfx/interface/sortbutton_* = button
+gfx/interface/sort_* = button
+gfx/interface/sort_factories = glyph
+gfx/interface/sort_industry_rank = glyph
+gfx/interface/sort_military_rank = glyph
+gfx/interface/sort_prestige_rank = glyph
+gfx/interface/sortbutton_percent = glyph
+gfx/interface/sortbutton_relation = glyph
+gfx/interface/sortbutton_soi = glyph
+gfx/interface/sortbutton_totalrank = glyph
+gfx/interface/*_tab_button = button
+gfx/interface/message_cat_tab = button
+gfx/interface/tech_folder_army = button
+gfx/interface/scrollbar_* = mute
+gfx/interface/scrollbar_sliderbackground* = panel
+gfx/interface/sort_mov_size = symbol
+gfx/interface/sort_radical = symbol
+gfx/interface/sortbutton_cash = symbol
+gfx/interface/sortbutton_change = symbol
+gfx/interface/sortbutton_con = symbol
+gfx/interface/sortbutton_eve = symbol
+gfx/interface/sortbutton_folder = glyph
+gfx/interface/sortbutton_ideo = symbol
+gfx/interface/sortbutton_issu = symbol
+gfx/interface/sortbutton_lif = symbol
+gfx/interface/sortbutton_literacy = symbol
+gfx/interface/sortbutton_lux = symbol
+gfx/interface/sortbutton_mil = symbol
+gfx/interface/sortbutton_rr = symbol
+gfx/interface/sortbutton_unempl = symbol
+gfx/interface/button_goto = symbol
+gfx/interface/menubar_ledger = symbol
+gfx/interface/menubar_menu = symbol
+gfx/interface/map_zoom_* = symbol
+gfx/interface/unit_attach_button = mute
+gfx/interface/unit_detach_button = mute
+gfx/interface/unit_load_button = mute
+gfx/interface/unit_unload_button = mute
+gfx/interface/unit_hunt_rebel* = mute
+gfx/interface/invest_factory_button = mute
+gfx/interface/invest_rail_button = mute
+gfx/interface/open_popscreen = mute
+gfx/interface/diplo_message_icons = mute
+gfx/interface/province_recruit_* = button
+gfx/interface/province_recruit_bg* = panel
+gfx/interface/prod_build_factory = mute
+gfx/interface/prod_filter = button
+gfx/interface/prod_filter_button = button
+gfx/interface/prod_closed_overlay = panel
+gfx/interface/event_window_separator = desaturate
+gfx/interface/combat_panel_bg = panel
+gfx/interface/politics_reform_select = button
+gfx/interface/pops_expand_button = invert
+gfx/interface/mapmode_* = engrave bright(1.5)
+gfx/interface/button_speed* = mute
+gfx/interface/button_arrow* = mute
+gfx/interface/slider_* = mute
+gfx/interface/diplo_gp_overlay* = mute
+gfx/interface/diplo_2nd_overlay = mute
+
+# ---- pictures that come with this engine
+assets/alice_unit_bottom_bg = panel
+assets/bg-1022-822 = panel
+assets/bg-310-410 = panel
+assets/bg-700-547 = panel
+assets/bg-150-100 = panel
+assets/bg-280-50 = button
+assets/bg-90-50-bronze* = button
+assets/bg-90-50-gold = button
+assets/bg-commodity = panel
+assets/bg-factory-type* = panel
+assets/bg-page-selector = panel
+assets/bg-96-16-* = button
+assets/naval_combat_bg_2 = panel
+assets/new_minimap_bg = panel
+assets/sub-minimap = panel
+assets/alice_save_entry = button
+assets/leader_select_replacement = button
+assets/button-280-50 = button
+assets/button-25-25 = button
+assets/economy-item-selector = button
+assets/map-label = panel
+assets/election_event_auto = glyph
+assets/event_auto = glyph
+assets/solid-color-light = panel
+assets/solid-color-light-50 = panel
+assets/solid-color-gray-210-50 = panel
+assets/mapmode_* = engrave bright(1.5)
+assets/arrow16_* = invert
+assets/budget_section_* = invert
+assets/close_button24 = invert
+assets/pop_*ico* = invert
