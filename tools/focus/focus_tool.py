@@ -315,7 +315,7 @@ def main():
         if get(f.b, 'settled_if'): lay += '\tsettles\n'
         lay += f'\ttime {f.a[0]} {f.a[1]} {f.z[0]} {f.z[1]} {f.era}\n'
         if f.due: lay += f'\tdeadline {f.kind} {(f if f.leads else next(F[o] for o in f.ex if F[o].leads)).name}\n'
-        if any(k in ('country_event', 'province_event') for r in ('start', 'result', 'result_otherwise') for k, v in get(f.b, r, [])): lay += '\tevent\n'
+        if any(k in ('country_event', 'province_event') or k == 'if' and any(x[0] == 'country_event' for x in v) for r in ('start', 'result', 'result_otherwise') for k, v in get(f.b, r, [])): lay += '\tevent\n'
     open(f'{a.out}/focus/{tid}_layout.txt', 'w').write(lay)
     if a.texts:
         t = dict(texts)
