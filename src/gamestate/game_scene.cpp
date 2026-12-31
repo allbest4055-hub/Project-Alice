@@ -1206,6 +1206,12 @@ void center_on_capital(sys::state& state, dcon::nation_id nation) {
 void in_game_hotkeys(sys::state& state, sys::virtual_key keycode, sys::key_modifiers mod) {
 	if(keycode == sys::virtual_key::ESCAPE && ui::war_overview::close(state))
 		return;
+	if(keycode == sys::virtual_key::ESCAPE && state.ui_state.topbar_subwindow && state.ui_state.topbar_subwindow->is_visible()) {
+		// an open screen closes before any army behind it is let go
+		if(state.ui_state.root->impl_on_key_down(state, keycode, mod) != ui::message_result::consumed)
+			state.ui_state.topbar_subwindow->set_visible(state, false);
+		return;
+	}
 	if(front_hotkeys(state, keycode))
 		return;
 	if(state.ui_state.root->impl_on_key_down(state, keycode, mod) != ui::message_result::consumed) {
