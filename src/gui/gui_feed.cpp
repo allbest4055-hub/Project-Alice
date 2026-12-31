@@ -93,6 +93,12 @@ static int32_t count_options(O const& options) {
 	return n;
 }
 
+// a text of some length is a scene of a story: it opens by itself, except in the middle of a war
+static bool is_scene(sys::state& state, dcon::text_key text) {
+	constexpr size_t scene_length = 600; // characters, about a hundred words
+	return text && !state.world.nation_get_is_at_war(state.local_player_nation) && text::produce_simple_string(state, text).length() >= scene_length;
+}
+
 bool take_event(sys::state& state, event_data_wrapper const& e) {
 	if(!state.ui_state.feed)
 		return false;
@@ -105,6 +111,10 @@ bool take_event(sys::state& state, event_data_wrapper const& e) {
 		decided = count_options(state.world.provincial_event_get_options(p->e)) == 1;
 	else if(auto fp = std::get_if<event::pending_human_f_p_event>(&e); fp)
 		decided = count_options(state.world.free_provincial_event_get_options(fp->e)) == 1;
+	if(auto n = std::get_if<event::pending_human_n_event>(&e); n && decided)
+		decided = !is_scene(state, state.world.national_event_get_description(n->e));
+	else if(auto fn = std::get_if<event::pending_human_f_n_event>(&e); fn && decided)
+		decided = !is_scene(state, state.world.free_national_event_get_description(fn->e));
 	if(decided)
 		add(state, kind::event, news{ e });
 	return decided;

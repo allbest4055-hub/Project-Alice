@@ -17,6 +17,7 @@ alice_focus_open_tt;National projects (F11). One runs at a time and takes the da
 alice_focus_state_hinted;Something is stirring
 alice_focus_state_locked;Something else has to come first
 alice_focus_state_waiting;Not possible at the moment
+alice_focus_state_busy;Another project is under way
 alice_focus_state_available;Can begin now
 alice_focus_state_running;Under way
 alice_focus_state_done;Completed

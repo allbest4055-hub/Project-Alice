@@ -1,11 +1,14 @@
 #pragma once
 #include "commands.hpp"
+#include "focus_tree.hpp"
+#include "gui_focus_tree.hpp"
 #include "military.hpp"
 #include "nations.hpp"
 #include "network.hpp"
 #include "system_state.hpp"
 
 // -test-war ME ENEMY: skips the menu and starts as ME, already at war with ENEMY and looking at the border between them.
+// With PEACE as the enemy there is no war, and the focus tree opens if ME has one.
 // For trying out a new version quickly. Its saves go into a folder of their own, so that no campaign is overwritten.
 namespace test_war {
 
@@ -35,12 +38,13 @@ inline bool prepare(sys::state& state, std::string const& me, std::string const&
 		if(tag == enemy)
 			them = n;
 	});
-	if(!us || !them || us == them)
+	bool peace = enemy == "PEACE";
+	if(!us || (!peace && (!them || us == them)))
 		return false;
 	state.mod_save_dir += NATIVE(" test");
 	if(state.local_player_nation != us)
 		network::switch_one_player(state, us, state.local_player_nation, state.local_player_id);
-	if(!military::are_at_war(state, us, them)) {
+	if(!peace && !military::are_at_war(state, us, them)) {
 		dcon::cb_type_id cb;
 		state.world.for_each_cb_type([&](dcon::cb_type_id t) {
 			if(!cb && (state.world.cb_type_get_type_bits(t) & military::cb_flag::po_annex) != 0)
@@ -52,11 +56,15 @@ inline bool prepare(sys::state& state, std::string const& me, std::string const&
 	while(state.new_messages.front())
 		state.new_messages.pop();
 	static dcon::province_id look_at;
-	look_at = border_between(state, us, them);
+	look_at = peace ? state.world.nation_get_capital(us) : border_between(state, us, them);
+	static bool open_tree;
+	open_tree = peace;
 	state.ui_state.invoke_on_ui_thread([](sys::state& state, ui::ui_function_argument) {
 		command::notify_start_game(state);
 		state.map_state.set_zoom(15.0f);
 		state.map_state.center_map_on_province(state, look_at);
+		if(open_tree)
+			ui::toggle_focus_tree(state);
 	});
 	return true;
 }

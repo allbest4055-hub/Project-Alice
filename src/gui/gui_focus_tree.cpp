@@ -378,7 +378,9 @@ void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tr
 	}
 }
 
-std::string_view state_key(focus_tree::status s) {
+std::string_view state_key(focus_tree::status s, std::vector<focus_tree::status> const& all) {
+	if(s == focus_tree::status::waiting && std::find(all.begin(), all.end(), focus_tree::status::running) != all.end())
+		return "alice_focus_state_busy";
 	switch(s) {
 	case focus_tree::status::hinted: return "alice_focus_state_hinted";
 	case focus_tree::status::locked: return "alice_focus_state_locked";
@@ -500,7 +502,7 @@ public:
 			y += h + 2;
 		}
 		state_line->base_data.position = xy_pair{ int16_t(x + 12), int16_t(y) };
-		state_line->set_text(state, words(state, state_key(st)));
+		state_line->set_text(state, words(state, state_key(st, canvas->states)));
 		y += 22;
 		rule->base_data.position = xy_pair{ int16_t(x + 20), int16_t(y) };
 		y += 14;
@@ -621,7 +623,7 @@ void focus_canvas::update_tooltip(sys::state& state, int32_t x, int32_t y, text:
 		return;
 	if(states[i] != focus_tree::status::hinted) {
 		write_line(state, contents, box_name(state, tree->boxes[i]), text::text_color::yellow);
-		write_line(state, contents, words(state, state_key(states[i])));
+		write_line(state, contents, words(state, state_key(states[i], states)));
 		text::add_line_break_to_layout(state, contents);
 	}
 	describe_box(state, contents, *tree, states, i, days_left);
