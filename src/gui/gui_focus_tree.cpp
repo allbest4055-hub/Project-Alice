@@ -1043,7 +1043,7 @@ void focus_canvas::update_tooltip(sys::state& state, int32_t x, int32_t y, text:
 		return;
 	}
 	auto i = box_at(x, y);
-	if(!tree || i < 0)
+	if(!tree || i < 0 || i == selected) // of that one the page beside it tells all
 		return;
 	if(states[i] != focus_tree::status::hinted) {
 		write_line(state, contents, box_name(state, tree->boxes[i]), text::text_color::yellow);
