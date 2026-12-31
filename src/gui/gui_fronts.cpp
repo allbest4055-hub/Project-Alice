@@ -21,9 +21,9 @@ enum front_icon : int32_t {
 	icon_front = 0, icon_offensive = 2, icon_spearhead = 4, icon_fallback = 6, icon_execute = 8, icon_halt = 9,
 	icon_withdraw = 10, icon_stance = 12, icon_add = 16, icon_release = 17, icon_delete = 18, icon_invasion = 19, icon_marshal = 21, icon_recruit = 23
 };
-constexpr int32_t card_height = 114;
-constexpr int32_t card_step = 96;
-constexpr int32_t row_height = 32;
+constexpr int32_t army_card_height = 114;
+constexpr int32_t army_card_step = 96;
+constexpr int32_t list_row_height = 32;
 
 bool front_selected(sys::state& state) {
 	return military::fronts::is_ours(state, state.selected_front);
@@ -944,7 +944,7 @@ public:
 		button_element_base::render(state, x, y);
 		// standing bars: morale, strength
 		auto standing = [&](int32_t at, float filled, float r, float g, float b) {
-			auto h = float(row_height - 12);
+			auto h = float(list_row_height - 12);
 			auto part = h * std::clamp(filled, 0.0f, 1.0f);
 			ogl::render_alpha_colored_rect(state, float(x + at), float(y + 5), 5.0f, h, 0.04f, 0.05f, 0.04f, 1.0f);
 			ogl::render_alpha_colored_rect(state, float(x + at), float(y + 5) + h - part, 5.0f, part, r, g, b, 1.0f);
@@ -1157,17 +1157,17 @@ void front_bar_window::on_update(sys::state& state) noexcept {
 	order.push_back(new_card);
 
 	auto screen_width = int32_t(float(state.x_size) / state.user_settings.ui_scale);
-	auto per_row = std::clamp((screen_width - 760) / card_step, 5, 11);
+	auto per_row = std::clamp((screen_width - 760) / army_card_step, 5, 11);
 	auto slots = int32_t(order.size());
 	auto rows = (slots + per_row - 1) / per_row;
 	for(int32_t i = 0; i < slots; ++i) {
 		auto row = i / per_row; // the first row is the lowest
 		auto in_row = std::min(per_row, slots - row * per_row);
-		auto left = (base_data.size.x - in_row * card_step) / 2;
-		order[i]->base_data.position.x = int16_t(left + (i % per_row) * card_step);
-		order[i]->base_data.position.y = int16_t(base_data.size.y - (row + 1) * (card_height + 4));
+		auto left = (base_data.size.x - in_row * army_card_step) / 2;
+		order[i]->base_data.position.x = int16_t(left + (i % per_row) * army_card_step);
+		order[i]->base_data.position.y = int16_t(base_data.size.y - (row + 1) * (army_card_height + 4));
 	}
-	auto top = base_data.size.y - rows * (card_height + 4);
+	auto top = base_data.size.y - rows * (army_card_height + 4);
 	toolbar->set_visible(state, tools);
 	toolbar->base_data.position.x = int16_t((base_data.size.x - toolbar->base_data.size.x) / 2);
 	toolbar->base_data.position.y = int16_t(top - toolbar->base_data.size.y - 4);
@@ -1201,7 +1201,7 @@ void front_bar_window::render(sys::state& state, int32_t x, int32_t y) noexcept 
 		auto marshal = static_cast<marshal_card*>(m)->marshal;
 		auto behind = [&](element_base* card) {
 			ogl::render_alpha_colored_rect(state, float(x + card->base_data.position.x - 3), float(y + card->base_data.position.y - 3),
-				float(card_step + 2), float(card_height + 6), 0.62f, 0.48f, 0.2f, 0.75f);
+				float(army_card_step + 2), float(army_card_height + 6), 0.62f, 0.48f, 0.2f, 0.75f);
 		};
 		behind(m);
 		for(auto c : cards) {
@@ -1216,7 +1216,7 @@ void army_list_window::on_create(sys::state& state) noexcept {
 	window_element_base::on_create(state);
 	for(int32_t i = 0; i < row_count; ++i) {
 		auto row = make_element_by_type<army_list_row>(state, "alice_army_list_row");
-		row->base_data.position.y = int16_t(header_height + i * row_height);
+		row->base_data.position.y = int16_t(header_height + i * list_row_height);
 		rows.push_back(row.get());
 		add_child_to_front(std::move(row));
 	}
@@ -1249,7 +1249,7 @@ void army_list_window::on_update(sys::state& state) noexcept {
 }
 message_result army_list_window::test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept {
 	auto shown = std::count_if(rows.begin(), rows.end(), [](element_base* r) { return r->is_visible(); });
-	return y < header_height + int32_t(shown) * row_height ? message_result::consumed : message_result::unseen;
+	return y < header_height + int32_t(shown) * list_row_height ? message_result::consumed : message_result::unseen;
 }
 message_result army_list_window::on_scroll(sys::state& state, int32_t x, int32_t y, float amount, sys::key_modifiers mods) noexcept {
 	first += amount > 0.0f ? -1 : 1;
