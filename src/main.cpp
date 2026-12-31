@@ -90,6 +90,8 @@
 #include "gui_fronts.cpp"
 #include "gui_feed.cpp"
 #include "gui_fleets.cpp"
+#include "gui_battle_bubbles.cpp"
+#include "gui_war_overview.cpp"
 #include "gui_unit_panel_subwindow.cpp"
 #include "gui_diplomacy_request.cpp"
 #include "gui_lookup.cpp"

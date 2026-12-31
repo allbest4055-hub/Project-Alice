@@ -472,20 +472,11 @@ public:
 			shift_cas = casualties_shift_small_y;
 		}
 
-		{
-			auto& item = progress;
-			auto shift = child_relative_location(state, *this, item);
-			item.impl_render(state, x + shift.x, y + shift.y + shift_bar);
-		}
-		{
-			auto& item = overlay_right;
-			auto shift = child_relative_location(state, *this, item);
-			item.impl_render(state, x + shift.x, y + shift.y + shift_bar);
-		}
-		{
-			auto& item = overlay_left;
-			auto shift = child_relative_location(state, *this, item);
-			item.impl_render(state, x + shift.x, y + shift.y + shift_bar);
+		if(!state.ui_state.battle_bubbles) { // they tell the same as the bar
+			for(auto item : std::initializer_list<element_base*>{ &progress, &overlay_right, &overlay_left }) {
+				auto shift = child_relative_location(state, *this, *item);
+				item->impl_render(state, x + shift.x, y + shift.y + shift_bar);
+			}
 		}
 		{
 			auto& item = defender_casualties;
@@ -1216,7 +1207,7 @@ public:
 			}
 
 			auto to_battle = add_shift(child_relative_location(state, *this, battle), child_relative_location(state, battle, battle.progress));
-			if(active_battles[prov.index()] && test_rect(x, y, to_battle, battle.base_data)) {
+			if(!state.ui_state.battle_bubbles && active_battles[prov.index()] && test_rect(x, y, to_battle, battle.base_data)) {
 				hovered_part = unit_counter_part::battle;
 				hovered_icon = prov;
 				return true;
@@ -1265,7 +1256,7 @@ public:
 			
 			auto to_battle = add_shift(child_relative_location(state, *this, battle), child_relative_location(state, battle, battle.progress));
 			to_battle.y += battle_progress_shift_small_y;
-			if(active_battles[prov.index()] && test_rect(x, y, to_battle, battle.base_data)) {
+			if(!state.ui_state.battle_bubbles && active_battles[prov.index()] && test_rect(x, y, to_battle, battle.base_data)) {
 				hovered_part = unit_counter_part::battle;
 				hovered_icon = prov;
 				return true;

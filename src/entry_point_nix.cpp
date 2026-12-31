@@ -392,6 +392,8 @@ int main(int argc, char* argv[]) {
 		// headless: network::init gave the rank-1 nation to a local player; nobody plays it, so hand it back to the AI
 		for(auto n : game_state.world.in_nation)
 			n.set_is_player_controlled(false);
+		for(int i = 1; i < argc; ++i)
+			headless::forecast.on = headless::forecast.on || std::string(argv[i]) == "-forecast";
 		for(int i = 1; i + 2 < argc; ++i) {
 			if(std::string(argv[i]) == "-watch") {
 				headless::watch.tag = argv[i + 1];

@@ -8,6 +8,8 @@
 #include "gui_chat_window.hpp"
 #include "gui_event.hpp"
 #include "gui_map_icons.hpp"
+#include "gui_battle_bubbles.hpp"
+#include "gui_war_overview.hpp"
 #include "simple_fs.hpp"
 #include "user_interactions.hpp"
 #include "gui_combat.hpp"
@@ -150,6 +152,8 @@ bool belongs_on_map(sys::state& state, ui::element_base* checked_element) {
 		if(checked_element == state.ui_state.units_root.get())
 			return true;
 		if(checked_element == state.ui_state.unit_counter_box.get())
+			return true;
+		if(checked_element == state.ui_state.battle_bubbles.get())
 			return true;
 		if(checked_element == state.ui_state.unit_details_box.get())
 			return true;
@@ -1200,6 +1204,8 @@ void center_on_capital(sys::state& state, dcon::nation_id nation) {
 }
 
 void in_game_hotkeys(sys::state& state, sys::virtual_key keycode, sys::key_modifiers mod) {
+	if(keycode == sys::virtual_key::ESCAPE && ui::war_overview::close(state))
+		return;
 	if(front_hotkeys(state, keycode))
 		return;
 	if(state.ui_state.root->impl_on_key_down(state, keycode, mod) != ui::message_result::consumed) {
@@ -1355,6 +1361,8 @@ void render_units(sys::state& state) {
 
 	auto counter = (static_cast<ui::unit_counter_window*>(state.ui_state.unit_counter_box.get()));
 	counter->impl_render(state, 0, 0);
+	if(state.ui_state.battle_bubbles)
+		state.ui_state.battle_bubbles->impl_render(state, 0, 0);
 }
 
 void render_units_info_box(sys::state& state) {
@@ -1377,7 +1385,8 @@ void render_ui_ingame(sys::state& state) {
 	if(state.ui_state.tl_chat_list) {
 		state.ui_state.root->move_child_to_back(state.ui_state.tl_chat_list);
 	}
-	if(state.map_state.get_zoom() > map::zoom_close) {
+	bool show_units = state.map_state.get_zoom() > map::zoom_close;
+	if(show_units || state.map_state.get_zoom() > ui::battle_bubble_cutoff) {
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glUseProgram(state.open_gl.ui_shader_program);
@@ -1394,7 +1403,7 @@ void render_ui_ingame(sys::state& state) {
 		iui::shrink(label_text_rect, 2.f);
 		auto screen_size = glm::vec2(state.x_size, state.y_size) / state.user_settings.ui_scale;
 
-		if(state.map_state.active_map_mode == map_mode::mode::admin) {
+		if(show_units && state.map_state.active_map_mode == map_mode::mode::admin) {
 			state.world.for_each_nation([&](auto nid) {
 				auto capital = state.world.nation_get_capital(nid);
 				auto& midpoint = state.world.province_get_mid_point(capital);
@@ -1451,10 +1460,13 @@ void render_ui_ingame(sys::state& state) {
 			&& (state.map_state.active_map_mode == map_mode::mode::rgo_output
 			|| state.map_state.active_map_mode == map_mode::mode::infrastructure
 			|| state.map_state.active_map_mode == map_mode::mode::naval)) {
-				state.ui_state.rgos_root->impl_render(state, 0, 0);
-			} else {
+				if(show_units)
+					state.ui_state.rgos_root->impl_render(state, 0, 0);
+			} else if(show_units) {
 				render_units(state);
 				render_units_info_box(state);
+			} else if(state.ui_state.battle_bubbles) {
+				state.ui_state.battle_bubbles->impl_render(state, 0, 0);
 			}
 		} else if(state.map_state.get_zoom() >= ui::big_counter_cutoff && state.ui_state.province_details_root) {
 			state.ui_state.province_details_root->impl_render(state, 0, 0);
@@ -1506,10 +1518,20 @@ ui::mouse_probe recalculate_mouse_probe_units_details(sys::state& state, ui::mou
 	);
 }
 
+ui::mouse_probe probe_battle_bubbles(sys::state& state, ui::mouse_probe_type type) {
+	if(!state.ui_state.battle_bubbles)
+		return ui::mouse_probe{ nullptr, ui::xy_pair{} };
+	return state.ui_state.battle_bubbles->impl_probe_mouse(state, int32_t(state.mouse_x_position / state.user_settings.ui_scale),
+		int32_t(state.mouse_y_position / state.user_settings.ui_scale), type);
+}
+
 ui::mouse_probe recalculate_mouse_probe_units(sys::state& state, ui::mouse_probe mouse_probe, ui::mouse_probe tooltip_probe) {
 	float scaled_mouse_x = state.mouse_x_position / state.user_settings.ui_scale;
 	float scaled_mouse_y = state.mouse_y_position / state.user_settings.ui_scale;
 
+	if(!mouse_probe.under_mouse) {
+		mouse_probe = probe_battle_bubbles(state, ui::mouse_probe_type::click);
+	}
 	if(!mouse_probe.under_mouse) {
 		mouse_probe =  state.ui_state.unit_counter_box->impl_probe_mouse(
 				state,
@@ -1556,6 +1578,8 @@ ui::mouse_probe recalculate_mouse_probe_basic(sys::state& state, ui::mouse_probe
 		// RGO doesn't need clicks... yet
 		return mouse_probe;
 	}
+	if(state.map_state.get_zoom() <= map::zoom_close)
+		return probe_battle_bubbles(state, ui::mouse_probe_type::click);
 	return recalculate_mouse_probe_units_and_details(state, mouse_probe, tooltip_probe);
 }
 
@@ -1594,6 +1618,9 @@ ui::mouse_probe recalculate_tooltip_probe_units_and_details(sys::state& state, u
 			ui::mouse_probe_type::tooltip);
 	}
 	if(!tooltip_probe.under_mouse) {
+		tooltip_probe = probe_battle_bubbles(state, ui::mouse_probe_type::tooltip);
+	}
+	if(!tooltip_probe.under_mouse) {
 		tooltip_probe = state.ui_state.units_root->impl_probe_mouse(
 			state,
 			int32_t(scaled_mouse_x),
@@ -1628,6 +1655,8 @@ ui::mouse_probe recalculate_tooltip_probe_basic(sys::state& state, ui::mouse_pro
 	if(tooltip_probe.under_mouse) {
 		return tooltip_probe;
 	}
+	if(state.map_state.get_zoom() <= map::zoom_close)
+		return probe_battle_bubbles(state, ui::mouse_probe_type::tooltip);
 	return recalculate_tooltip_probe_units_and_details(state, mouse_probe, tooltip_probe);
 }
 
@@ -1751,6 +1780,8 @@ void update_ui_unit_details(sys::state& state) {
 		state.ui_state.colonization_icons_root->impl_on_update(state);
 		state.ui_state.unit_counter_box->impl_on_update(state);
 	}
+	if(state.ui_state.battle_bubbles)
+		state.ui_state.battle_bubbles->impl_on_update(state);
 }
 
 void update_ui_state_basic(sys::state& state) {

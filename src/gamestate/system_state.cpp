@@ -975,7 +975,8 @@ void state::render() { // called to render the frame may (and should) delay retu
 	auto tooltip_probe = root_elm->impl_probe_mouse(*this, int32_t(mouse_x_position / user_settings.ui_scale),
 		int32_t(mouse_y_position / user_settings.ui_scale), ui::mouse_probe_type::tooltip);
 
-	bool recalculate_probes = !mouse_probe.under_mouse && map_state.get_zoom() > map::zoom_close;
+	// zoomed out there are no units, but still the battle bubbles
+	bool recalculate_probes = !mouse_probe.under_mouse && (map_state.get_zoom() > map::zoom_close || current_scene.id == game_scene::scene_id::in_game_basic);
 	if(recalculate_probes) {
 		mouse_probe = current_scene.recalculate_mouse_probe(*this, mouse_probe, tooltip_probe);
 	}

@@ -1,5 +1,7 @@
 #include "gui_fronts.hpp"
 #include "gui_feed.hpp"
+#include "gui_battle_bubbles.hpp"
+#include "gui_war_overview.hpp"
 #include "create_windows.hpp"
 #include "system_state.hpp"
 #include "gui_templates.hpp"
@@ -321,6 +323,17 @@ void create_in_game_windows(sys::state& state) {
 		list->set_visible(state, false);
 		state.ui_state.root->add_child_to_front(std::move(list));
 	}
+	if(state.ui_state.defs_by_name.find(state.lookup_key("alice_battle_bubbles")) != state.ui_state.defs_by_name.end()
+			&& state.ui_state.gfx_by_name.find(state.lookup_key("GFX_alice_battle_bubble")) != state.ui_state.gfx_by_name.end()) {
+		state.ui_state.battle_bubbles = ui::make_element_by_type<ui::battle_bubbles_window>(state, "alice_battle_bubbles");
+	}
+	if(state.ui_state.defs_by_name.find(state.lookup_key("alice_war_overview")) != state.ui_state.defs_by_name.end()) {
+		state.ui_state.root->add_child_to_front(ui::make_element_by_type<ui::war_chips_window>(state, "alice_war_chips"));
+		auto window = ui::make_element_by_type<ui::war_overview_window>(state, "alice_war_overview");
+		window->set_visible(state, false);
+		state.ui_state.war_overview = window.get();
+		state.ui_state.root->add_child_to_front(std::move(window));
+	}
 	{
 		auto alerts = ui::make_element_by_type<ui::alert_window>(state, "alice_alerts");
 		state.ui_state.alerts = alerts.get();
@@ -502,5 +515,15 @@ void adjust_in_game_windows(sys::state& state) {
 		state.ui_state.r_chat_window = new_elm.get();
 		state.ui_state.nation_picker->add_child_to_front(std::move(new_elm));
 	}
+}
+
+void open_peace_offer(sys::state& state, dcon::nation_id target) {
+	state.open_diplomacy(target);
+	send(state, state.ui_state.diplomacy_subwindow, diplomacy_action::make_peace);
+}
+void open_war_diplomacy(sys::state& state, dcon::nation_id target) {
+	state.open_diplomacy(target);
+	send(state, state.ui_state.diplomacy_subwindow, diplomacy_window_tab::wars);
+	state.ui_state.diplomacy_subwindow->impl_on_update(state);
 }
 }

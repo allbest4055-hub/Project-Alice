@@ -8,6 +8,7 @@
 #include "gui_message_window.hpp"
 #include "gui_templates.hpp"
 #include "gui_error_window.hpp"
+#include "gui_war_overview.hpp"
 #include "commands.hpp"
 
 namespace sys {
@@ -28,6 +29,8 @@ void on_mouse_wheel(sys::state& state, int32_t x, int32_t y, key_modifiers mod, 
 			if(b == state.ui_state.unit_details_box.get())
 				return true;
 			if(b == state.ui_state.unit_counter_box.get())
+				return true;
+			if(b == state.ui_state.battle_bubbles.get())
 				return true;
 			b = b->parent;
 		}
@@ -124,6 +127,7 @@ void process_dialog_boxes(sys::state& state) {
 	{
 		auto* lr = state.land_battle_reports.front();
 		while(lr) {
+			ui::war_overview::remember(state, *lr);
 			if(state.local_player_nation) {
 				if(lr->player_on_winning_side == true && (!lr->attacking_nation || !lr->defending_nation)) {
 					if(state.user_settings.notify_rebels_defeat) {
@@ -144,6 +148,7 @@ void process_dialog_boxes(sys::state& state) {
 	{
 		auto* lr = state.naval_battle_reports.front();
 		while(lr) {
+			ui::war_overview::remember(state, *lr);
 			if(!ui::feed::take_battle(state, *lr))
 				ui::naval_combat_end_popup::make_new_report(state, *lr);
 			state.naval_battle_reports.pop();
