@@ -1,4 +1,5 @@
 #include "gui_fronts.hpp"
+#include "gui_feed.hpp"
 #include "create_windows.hpp"
 #include "system_state.hpp"
 #include "gui_templates.hpp"
@@ -319,6 +320,14 @@ void create_in_game_windows(sys::state& state) {
 		state.ui_state.army_list = list.get();
 		list->set_visible(state, false);
 		state.ui_state.root->add_child_to_front(std::move(list));
+	}
+	{
+		auto alerts = ui::make_element_by_type<ui::alert_window>(state, "alice_alerts");
+		state.ui_state.alerts = alerts.get();
+		state.ui_state.root->add_child_to_front(std::move(alerts));
+		auto news = ui::make_element_by_type<ui::feed_window>(state, "alice_feed");
+		state.ui_state.feed = news.get();
+		state.ui_state.root->add_child_to_front(std::move(news));
 	}
 	{
 		auto new_elm = ui::make_element_by_type<ui::diplomacy_request_window>(state, "defaultdialog");

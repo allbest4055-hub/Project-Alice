@@ -1,6 +1,7 @@
 #include "system_state.hpp"
 #include "gui_element_base.hpp"
 #include "gui_event.hpp"
+#include "gui_feed.hpp"
 #include "gui_combat.hpp"
 #include "gui_diplomacy_request_templates.hpp"
 #include "gui_message_settings_window.hpp"
@@ -60,7 +61,8 @@ void process_dialog_boxes(sys::state& state) {
 	while(c1) {
 		auto auto_choice = state.world.national_event_get_auto_choice(c1->e);
 		if(auto_choice == 0) {
-			ui::new_event_window(state, *c1);
+			if(!ui::feed::take_event(state, *c1))
+				ui::new_event_window(state, *c1);
 			if(state.world.national_event_get_is_major(c1->e)) {
 				sound::play_effect(state, sound::get_major_event_sound(state), state.user_settings.effects_volume * state.user_settings.master_volume);
 			} else {
@@ -77,7 +79,8 @@ void process_dialog_boxes(sys::state& state) {
 	while(c2) {
 		auto auto_choice = state.world.free_national_event_get_auto_choice(c2->e);
 		if(auto_choice == 0) {
-			ui::new_event_window(state, *c2);
+			if(!ui::feed::take_event(state, *c2))
+				ui::new_event_window(state, *c2);
 			if(state.world.free_national_event_get_is_major(c2->e)) {
 				sound::play_effect(state, sound::get_major_event_sound(state), state.user_settings.effects_volume * state.user_settings.master_volume);
 			} else {
@@ -94,7 +97,8 @@ void process_dialog_boxes(sys::state& state) {
 	while(c3) {
 		auto auto_choice = state.world.provincial_event_get_auto_choice(c3->e);
 		if(auto_choice == 0) {
-			ui::new_event_window(state, *c3);
+			if(!ui::feed::take_event(state, *c3))
+				ui::new_event_window(state, *c3);
 			sound::play_effect(state, sound::get_minor_event_sound(state), state.user_settings.effects_volume * state.user_settings.master_volume);
 		} else {
 			command::make_event_choice(state, *c3, uint8_t(auto_choice - 1));
@@ -107,7 +111,8 @@ void process_dialog_boxes(sys::state& state) {
 	while(c4) {
 		auto auto_choice = state.world.free_provincial_event_get_auto_choice(c4->e);
 		if(auto_choice == 0) {
-			ui::new_event_window(state, *c4);
+			if(!ui::feed::take_event(state, *c4))
+				ui::new_event_window(state, *c4);
 			sound::play_effect(state, sound::get_minor_event_sound(state), state.user_settings.effects_volume * state.user_settings.master_volume);
 		} else {
 			command::make_event_choice(state, *c4, uint8_t(auto_choice - 1));
@@ -122,11 +127,12 @@ void process_dialog_boxes(sys::state& state) {
 			if(state.local_player_nation) {
 				if(lr->player_on_winning_side == true && (!lr->attacking_nation || !lr->defending_nation)) {
 					if(state.user_settings.notify_rebels_defeat) {
-						ui::land_combat_end_popup::make_new_report(state, *lr);
+						if(!ui::feed::take_battle(state, *lr))
+							ui::land_combat_end_popup::make_new_report(state, *lr);
 					} else {
 						//do not pester user with defeat of rebels
 					}
-				} else {
+				} else if(!ui::feed::take_battle(state, *lr)) {
 					ui::land_combat_end_popup::make_new_report(state, *lr);
 				}
 			}
@@ -138,7 +144,8 @@ void process_dialog_boxes(sys::state& state) {
 	{
 		auto* lr = state.naval_battle_reports.front();
 		while(lr) {
-			ui::naval_combat_end_popup::make_new_report(state, *lr);
+			if(!ui::feed::take_battle(state, *lr))
+				ui::naval_combat_end_popup::make_new_report(state, *lr);
 			state.naval_battle_reports.pop();
 			lr = state.naval_battle_reports.front();
 		}
@@ -200,7 +207,7 @@ void process_dialog_boxes(sys::state& state) {
 		if(settings_bits & message_response::popup) {
 			if(c6->source == state.local_player_nation && (base_type == message_base_type::major_event || base_type == message_base_type::national_event || base_type == message_base_type::province_event)) {
 				// do nothing -- covered by event window logic
-			} else {
+			} else if(!ui::feed::take_message(state, *c6, (settings_bits & message_response::pause) != 0)) {
 				if(state.ui_state.msg_window) {
 					static_cast<ui::message_window*>(state.ui_state.msg_window)->messages.push_back(*c6);
 				}

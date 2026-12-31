@@ -1,0 +1,12 @@
+spriteTypes = {
+	spriteType = {
+		name = "GFX_alice_feed_icons"
+		texturefile = "assets\\feed_icons.png"
+		noOfFrames = 15
+	}
+	spriteType = {
+		name = "GFX_alice_feed_alerts"
+		texturefile = "assets\\feed_alerts.png"
+		noOfFrames = 16
+	}
+}

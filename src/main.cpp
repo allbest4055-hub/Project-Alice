@@ -86,6 +86,7 @@
 #include "gui_tooltips.cpp"
 #include "gui_units.cpp"
 #include "gui_fronts.cpp"
+#include "gui_feed.cpp"
 #include "gui_unit_panel_subwindow.cpp"
 #include "gui_diplomacy_request.cpp"
 #include "gui_lookup.cpp"

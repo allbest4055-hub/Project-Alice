@@ -134,6 +134,9 @@ struct state {
 	element_base* army_group_window_land = nullptr;
 	element_base* front_bar = nullptr;
 	element_base* army_list = nullptr;
+	element_base* feed = nullptr;
+	element_base* alerts = nullptr;
+	element_base* budget_subwindow = nullptr;
 	element_base* multi_unit_selection_window = nullptr;
 	element_base* msg_log_window = nullptr;
 	element_base* msg_window = nullptr;

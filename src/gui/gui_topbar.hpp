@@ -2284,6 +2284,7 @@ public:
 			auto tab = alice_ui::make_budgetwindow_main(state);
 			tab->set_visible(state, false);
 			btn->topbar_subwindow = tab.get();
+			state.ui_state.budget_subwindow = tab.get();
 			state.ui_state.root->add_child_to_back(std::move(tab));
 			return btn;
 		} else if(name == "topbarbutton_tech") {

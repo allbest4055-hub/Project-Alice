@@ -1,0 +1,445 @@
+# Read when the game starts, not stored in scenarios. Written by a script
+guiTypes = {
+    windowType = {
+        name = "alice_feed"
+        position = { 0 4 }
+        size = { 510 60 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "icon0"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon1"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon2"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon3"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon4"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon5"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon6"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon7"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon8"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon9"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon10"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon11"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon12"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon13"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "icon14"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_icons"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        instantTextBoxType = {
+            name = "count0"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count1"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count2"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count3"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count4"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count5"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count6"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count7"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count8"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count9"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count10"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count11"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count12"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count13"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "count14"
+            position = { x = 0 y = 0 }
+            font = "Arial12"
+            text = ""
+            maxWidth = 30
+            maxHeight = 14
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "latest"
+            position = { x = 0 y = 40 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 500
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+    }
+
+    windowType = {
+        name = "alice_alerts"
+        position = { 560 86 }
+        size = { 560 34 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "alert0"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert1"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert2"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert3"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert4"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert5"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert6"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert7"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert8"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert9"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert10"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert11"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert12"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert13"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert14"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "alert15"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_feed_alerts"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+    }
+
+}
