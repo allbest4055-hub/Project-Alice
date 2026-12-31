@@ -407,6 +407,10 @@ int main(int argc, char* argv[]) {
 				return headless::run_fire_all(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
 			if(std::string(argv[i]) == "-invasion-test")
 				return headless::run_invasion_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), 0);
+			if(std::string(argv[i]) == "-garrison-test")
+				return headless::run_garrison_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
+			if(std::string(argv[i]) == "-fleet-test")
+				return headless::run_fleet_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
 			if(std::string(argv[i]) == "-front-test")
 				return headless::run_front_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), i + 4 < argc ? std::atoi(argv[i + 4]) : 2, i + 5 < argc ? std::atoi(argv[i + 5]) : 0);
 		}

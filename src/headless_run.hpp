@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <unordered_map>
 
 #include "commands.hpp"
 #include "economy_stats.hpp"
@@ -15,6 +16,7 @@
 #include "demographics_templates.hpp"
 #include "province.hpp"
 #include "fronts.hpp"
+#include "fleets.hpp"
 #include "military.hpp"
 #include "nations.hpp"
 
@@ -600,6 +602,227 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 	if(!loaded || before != after)
 		return 1;
 	return battles_seen > 0 || peak_occupied > 0 || stance == 0 ? 0 : 1;
+}
+
+// both tests below play US without the ai, in a war against THEM
+inline bool begin_orders_test(sys::state& state, std::string const& tag, std::string const& enemy, dcon::nation_id& us, dcon::nation_id& them) {
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(state.world.nation_get_owned_province_count(n) == 0)
+			return;
+		if(tag_of(state, n) == tag) us = n;
+		if(tag_of(state, n) == enemy) them = n;
+	});
+	if(!us || !them || us == them) {
+		printf("ORDERS nation not found\n");
+		return false;
+	}
+	state.local_player_nation = us;
+	state.world.nation_set_is_player_controlled(us, true);
+	state.world.force_create_player_nation(us, state.local_player_id);
+	state.user_settings.autosaves = sys::autosave_frequency::none;
+	state.single_game_tick();
+	if(!military::are_at_war(state, us, them)) {
+		dcon::cb_type_id cb;
+		state.world.for_each_cb_type([&](dcon::cb_type_id t) {
+			if(!cb && (state.world.cb_type_get_type_bits(t) & military::cb_flag::po_annex) != 0)
+				cb = t;
+		});
+		military::create_war(state, us, them, cb, dcon::state_definition_id{}, dcon::national_identity_id{}, dcon::nation_id{});
+	}
+	return true;
+}
+inline std::string province_label(sys::state& state, dcon::province_id p) {
+	return p ? text::produce_simple_string(state, state.world.province_get_name(p)) : std::string("nowhere");
+}
+
+// -headless -garrison-test TAG ENEMY DAYS: the nearest armies of TAG guard its states along the border with ENEMY, or all coastal states if
+// there is no border. Exits with 1 if no post was ever held or the order did not survive a save.
+inline int run_garrison_test(sys::state& state, std::string const& tag, std::string const& enemy, int days) {
+	dcon::nation_id us, them;
+	if(!begin_orders_test(state, tag, enemy, us, them))
+		return 1;
+	std::vector<dcon::province_id> border, coast;
+	for(auto pc : state.world.nation_get_province_control(us)) {
+		auto p = pc.get_province();
+		if(p.get_is_coast())
+			coast.push_back(p);
+		for(auto adj : p.get_province_adjacency_as_connected_provinces()) {
+			auto o = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
+			if(o.get_nation_from_province_control() == them && (adj.get_type() & (province::border::impassible_bit | province::border::coastal_bit)) == 0) {
+				border.push_back(p);
+				break;
+			}
+		}
+	}
+	auto& chosen = border.empty() ? coast : border;
+	if(chosen.empty()) {
+		printf("GARRISON nothing to guard\n");
+		return 1;
+	}
+	std::vector<std::pair<float, dcon::army_id>> by_distance;
+	for(auto a : military::fronts::list_free_armies(state)) {
+		auto at = state.world.army_get_location_from_army_location(a);
+		by_distance.emplace_back(at == chosen[0] ? 0.0f : province::direct_distance_km(state, at, chosen[0]), a);
+	}
+	std::sort(by_distance.begin(), by_distance.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+	std::vector<dcon::army_id> units;
+	for(size_t i = 0; i < by_distance.size() && i < 10; ++i)
+		units.push_back(by_distance[i].second);
+	auto f = military::fronts::create_army(state, units);
+	if(!military::fronts::set_garrison(state, f, chosen)) {
+		printf("GARRISON order refused\n");
+		return 1;
+	}
+	printf("GARRISON %d units, %d states, %d provinces, has_line=%d marshal_possible=%d executable=%d front_line=%d\n", int(units.size()), int(state.world.battle_front_get_fallback_line(f).size()),
+		int(military::fronts::garrison_area(state, f).size()), int(military::fronts::has_line(state, f)), int(military::fronts::can_have_marshal(state, f)),
+		int(military::fronts::can_execute(state, f)), int(military::fronts::compute_front_line(state, f).size()));
+
+	std::unordered_map<int32_t, dcon::province_id> going_to;
+	std::unordered_map<int32_t, bool> was_fighting;
+	int32_t moves = 0, battles = 0, best_held = 0;
+	for(int d = 0; d < days && state.world.battle_front_is_valid(f); ++d) {
+		military::fronts::update_all(state);
+		command::execute_pending_commands(state);
+		for(auto a : military::fronts::list_armies(state, f)) {
+			auto path = state.world.army_get_path(a);
+			auto to = path.size() > 0 ? path[0] : dcon::province_id{};
+			if(to && going_to[a.index()] != to)
+				++moves;
+			going_to[a.index()] = to;
+		}
+		state.single_game_tick();
+		if(!state.world.battle_front_is_valid(f))
+			break;
+		for(auto a : military::fronts::list_armies(state, f)) {
+			bool fighting = bool(state.world.army_get_battle_from_army_battle_participation(a));
+			battles += fighting && !was_fighting[a.index()] ? 1 : 0;
+			was_fighting[a.index()] = fighting;
+		}
+		auto g = military::fronts::get_garrison_state(state, f);
+		best_held = std::max(best_held, g.held);
+		if(d % 10 == 0) {
+			int32_t lost = 0;
+			for(auto p : military::fronts::garrison_area(state, f))
+				lost += state.world.province_get_nation_from_province_control(p) == us ? 0 : 1;
+			printf("DAY %d posts=%d/%d area=%d lost=%d fighting=%d hunting=%d retaking=%d enemy=%.1f battles=%d moves=%d at_war=%d\n", d, g.held, g.posts, g.provinces, lost, g.fighting, g.hunting,
+				g.retaking, g.enemy_strength, battles, moves, int(military::are_at_war(state, us, them)));
+			for(auto p : military::fronts::garrison_posts(f)) {
+				int32_t here = 0;
+				for(auto a : military::fronts::list_armies(state, f))
+					here += state.world.army_get_location_from_army_location(a) == p ? 1 : 0;
+				printf("  %s: %d\n", province_label(state, p).c_str(), here);
+			}
+			fflush(stdout);
+		}
+	}
+	printf("GARRISON RESULT best_held=%d battles=%d moves=%d\n", best_held, battles, moves);
+	auto describe = [&]() {
+		std::string r;
+		state.world.for_each_battle_front([&](dcon::battle_front_id o) {
+			r += "garrison " + std::to_string(int(military::fronts::is_garrison(state, o))) + " options " + std::to_string(int(state.world.battle_front_get_stance(o)))
+				+ " area " + std::to_string(military::fronts::garrison_area(state, o).size()) + " units " + std::to_string(military::fronts::list_armies(state, o).size()) + "; ";
+		});
+		return r;
+	};
+	auto before = describe();
+	sys::write_save_file(state, sys::save_type::normal, "garrison test", "garrison_test");
+	if(state.world.battle_front_is_valid(f))
+		state.world.delete_battle_front(f);
+	bool loaded = sys::try_read_save_file(state, NATIVE("garrison_test.bin")).has_value();
+	auto after = describe();
+	printf("GARRISON SAVE loaded=%d identical=%d\n  %s\n", int(loaded), int(before == after), after.c_str());
+	return best_held > 0 && loaded && before == after ? 0 : 1;
+}
+
+// -headless -fleet-test TAG ENEMY DAYS: the largest fleet of TAG patrols off its best port, the second one blockades the nearest coast of
+// ENEMY. With a single fleet, it does the one until half time and then the other. Exits with 1 if none of them ever reached its station.
+inline int run_fleet_test(sys::state& state, std::string const& tag, std::string const& enemy, int days) {
+	dcon::nation_id us, them;
+	if(!begin_orders_test(state, tag, enemy, us, them))
+		return 1;
+	auto size_of = [&](dcon::navy_id n) {
+		auto m = state.world.navy_get_navy_membership(n);
+		return int32_t(m.end() - m.begin());
+	};
+	std::vector<dcon::navy_id> navies;
+	for(auto nc : state.world.nation_get_navy_control(us))
+		navies.push_back(nc.get_navy());
+	std::sort(navies.begin(), navies.end(), [&](dcon::navy_id a, dcon::navy_id b) { return size_of(a) != size_of(b) ? size_of(a) > size_of(b) : a.index() < b.index(); });
+	dcon::province_id home; // the port with the largest base
+	int32_t best_base = -1;
+	for(auto pc : state.world.nation_get_province_control(us)) {
+		auto p = pc.get_province().id;
+		auto base = int32_t(state.world.province_get_building_level(p, uint8_t(economy::province_building_type::naval_base)));
+		if(state.world.province_get_port_to(p) && base > best_base) {
+			best_base = base;
+			home = p;
+		}
+	}
+	if(navies.empty() || !home) {
+		printf("FLEET no fleet or no port\n");
+		return 1;
+	}
+	std::vector<dcon::province_id> route{ state.world.province_get_port_to(home) };
+	for(size_t i = 0; i < route.size() && route.size() < 4; ++i) {
+		for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(route[i])) {
+			auto o = adj.get_connected_provinces(adj.get_connected_provinces(0) == route[i] ? 1 : 0).id;
+			if(route.size() < 4 && o.index() >= state.province_definitions.first_sea_province.index() && std::find(route.begin(), route.end(), o) == route.end())
+				route.push_back(o);
+		}
+	}
+	dcon::province_id target;
+	float nearest = 1000000.0f;
+	for(auto pc : state.world.nation_get_province_control(them)) {
+		auto p = pc.get_province().id;
+		if(auto d = province::direct_distance_km(state, p, home); state.world.province_get_port_to(p) && d < nearest) {
+			nearest = d;
+			target = p;
+		}
+	}
+	bool patrolling = military::fleets::set_patrol(state, { navies[0] }, route);
+	bool blockading = navies.size() > 1 && military::fleets::set_blockade(state, { navies[1] }, { target });
+	printf("FLEET patrol off %s with %d points ordered=%d, blockade of %s ordered=%d\n", province_label(state, home).c_str(), int(route.size()), int(patrolling), province_label(state, target).c_str(), int(blockading));
+
+	static constexpr char const* activities[] = { "waiting", "sailing", "on station", "engaging", "fighting", "retreating", "to port", "repairing", "sheltering", "following", "by hand", "carrying", "invading" };
+	using military::fleets::activity;
+	std::unordered_map<int32_t, activity> last;
+	int32_t engagements = 0, repairs = 0, on_station = 0, most_blockaded = 0;
+	for(int d = 0; d < days; ++d) {
+		if(d == days / 2 && !blockading)
+			blockading = military::fleets::set_blockade(state, { navies[0] }, { target });
+		military::fronts::update_all(state);
+		for(auto n : navies) {
+			auto s = military::fleets::get_state(state, n);
+			if(s.kind == military::fleets::order::none)
+				continue;
+			engagements += s.doing == activity::fighting && last[n.index()] != activity::fighting ? 1 : 0;
+			repairs += s.doing == activity::repairing && last[n.index()] != activity::repairing ? 1 : 0;
+			on_station += s.doing == activity::on_station ? 1 : 0;
+			last[n.index()] = s.doing;
+		}
+		command::execute_pending_commands(state);
+		state.single_game_tick();
+		int32_t blockaded = 0, ports = 0;
+		for(auto pc : state.world.nation_get_province_control(them)) {
+			if(state.world.province_get_port_to(pc.get_province())) {
+				++ports;
+				blockaded += military::province_is_blockaded(state, pc.get_province()) ? 1 : 0;
+			}
+		}
+		most_blockaded = std::max(most_blockaded, blockaded);
+		if(d % 10 == 0) {
+			printf("DAY %d enemy ports blockaded=%d/%d engagements=%d repairs=%d at_war=%d\n", d, blockaded, ports, engagements, repairs, int(military::are_at_war(state, us, them)));
+			for(auto n : navies) {
+				auto s = military::fleets::get_state(state, n);
+				if(s.kind != military::fleets::order::none)
+					printf("  fleet %d (%d ships, strength %.2f) order %d in %s: %s %s\n", n.index(), size_of(n), military::unit_get_strength(state, n) / float(std::max(1, size_of(n))), int(s.kind),
+						province_label(state, state.world.navy_get_location_from_navy_location(n)).c_str(), activities[int(s.doing)], province_label(state, s.place).c_str());
+			}
+			fflush(stdout);
+		}
+	}
+	printf("FLEET RESULT days_on_station=%d engagements=%d repairs=%d most_ports_blockaded=%d\n", on_station, engagements, repairs, most_blockaded);
+	return on_station > 0 ? 0 : 1;
 }
 
 } // namespace headless
