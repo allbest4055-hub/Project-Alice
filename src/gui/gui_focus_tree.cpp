@@ -46,11 +46,11 @@ class focus_canvas : public element_base {
 	struct label {
 		text::layout lines;
 		float height = 0.0f;
+		uint16_t font = 0;
 	};
 	std::vector<label> labels;
 	int32_t labels_for_zoom = -1;
 	focus_tree::tree const* labels_for = nullptr;
-	uint16_t font = 0;
 
 public:
 	focus_tree::tree const* tree = nullptr;
@@ -119,15 +119,20 @@ public:
 		labels_for = tree;
 		labels_for_zoom = zoom;
 		constexpr std::string_view fonts[] = { "Arial10", "Arial12", "Arial14", "Arial16", "Arial18" };
-		font = text::name_into_font_id(state, fonts[zoom]);
 		labels.clear();
 		labels.resize(tree->boxes.size());
 		for(size_t i = 0; i < labels.size(); ++i) {
-			auto contents = text::create_endless_layout(state, labels[i].lines, text::layout_parameters{ 0, 0, int16_t((box_w - 14.0f) * zooms[zoom]), 200, font, 0, text::alignment::center, text::text_color::white, false });
-			auto box = text::open_layout_box(contents);
-			text::add_to_layout_box(state, contents, box, tree->boxes[i].name);
-			text::close_layout_box(contents, box);
-			labels[i].height = float(labels[i].lines.number_of_lines) * state.font_collection.line_height(state, font);
+			auto& l = labels[i];
+			for(int32_t smaller = 0; smaller < 2; ++smaller) { // a name of three lines is set in a smaller letter
+				l.font = text::name_into_font_id(state, fonts[std::max(0, zoom - smaller)]);
+				auto contents = text::create_endless_layout(state, l.lines, text::layout_parameters{ 0, 0, int16_t((box_w - 12.0f) * zooms[zoom]), 200, l.font, 0, text::alignment::center, text::text_color::white, false });
+				auto box = text::open_layout_box(contents);
+				text::add_to_layout_box(state, contents, box, tree->boxes[i].name);
+				text::close_layout_box(contents, box);
+				l.height = float(l.lines.number_of_lines) * state.font_collection.line_height(state, l.font);
+				if(l.lines.number_of_lines <= 2)
+					break;
+			}
 		}
 	}
 
@@ -241,7 +246,7 @@ public:
 				auto color = faint ? ogl::color3f{ 0.55f, 0.55f, 0.48f } : ogl::color3f{ 0.97f, 0.92f, 0.79f };
 				auto at = plate_y * z + ((box_h - plate_y - 4.0f) * z - labels[i].height) / 2.0f;
 				for(auto& t : labels[i].lines.contents)
-					render_text_chunk(state, t, float(x0) + x + 7.0f * z + t.x, float(y0) + y + at + t.y, font, color, none);
+					render_text_chunk(state, t, float(x0) + x + 5.0f * z + t.x, float(y0) + y + at + t.y, labels[i].font, color, none);
 			}
 			if(st == focus_tree::status::running && tree->boxes[i].days > 0) {
 				auto part = std::clamp(1.0f - float(days_left) / float(tree->boxes[i].days), 0.0f, 1.0f);

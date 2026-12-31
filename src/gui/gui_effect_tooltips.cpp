@@ -2227,8 +2227,12 @@ uint32_t ef_change_tag_no_core_switch_culture(EFFECT_DISPLAY_PARAMS) {
 	}
 	return 0;
 }
+// the focus tree keeps its state in flags and variables that mean nothing to the player
+static bool is_tree_name(sys::state& ws, dcon::text_key name) {
+	return ws.to_string_view(name).starts_with("foc_");
+}
 uint32_t ef_set_country_flag(EFFECT_DISPLAY_PARAMS) {
-	if(ws.user_settings.spoilers) {
+	if(ws.user_settings.spoilers && !is_tree_name(ws, ws.national_definitions.flag_variable_names[trigger::payload(tval[1]).natf_id])) {
 		auto box = text::open_layout_box(layout, indentation);
 		text::substitution_map m;
 		text::add_to_substitution_map(m, text::variable_type::text,
@@ -2239,7 +2243,7 @@ uint32_t ef_set_country_flag(EFFECT_DISPLAY_PARAMS) {
 	return 0;
 }
 uint32_t ef_clr_country_flag(EFFECT_DISPLAY_PARAMS) {
-	if(ws.user_settings.spoilers) {
+	if(ws.user_settings.spoilers && !is_tree_name(ws, ws.national_definitions.flag_variable_names[trigger::payload(tval[1]).natf_id])) {
 		auto box = text::open_layout_box(layout, indentation);
 		text::substitution_map m;
 		text::add_to_substitution_map(m, text::variable_type::text,
@@ -5694,7 +5698,7 @@ uint32_t ef_sub_unit_current(EFFECT_DISPLAY_PARAMS) {
 	return 0;
 }
 uint32_t ef_set_variable(EFFECT_DISPLAY_PARAMS) {
-	if(!ws.user_settings.spoilers) // like the flags: bookkeeping of a story, under an internal name
+	if(!ws.user_settings.spoilers || is_tree_name(ws, ws.national_definitions.variable_names[trigger::payload(tval[1]).natv_id])) // bookkeeping of a story, under an internal name
 		return 0;
 	{
 		auto box = text::open_layout_box(layout, indentation);
@@ -5708,7 +5712,7 @@ uint32_t ef_set_variable(EFFECT_DISPLAY_PARAMS) {
 	return 0;
 }
 uint32_t ef_change_variable(EFFECT_DISPLAY_PARAMS) {
-	if(!ws.user_settings.spoilers) // like the flags: bookkeeping of a story, under an internal name
+	if(!ws.user_settings.spoilers || is_tree_name(ws, ws.national_definitions.variable_names[trigger::payload(tval[1]).natv_id])) // bookkeeping of a story, under an internal name
 		return 0;
 	auto amount = trigger::read_float_from_payload(tval + 2);
 	if(amount >= 0) {

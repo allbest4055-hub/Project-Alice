@@ -124,7 +124,6 @@ def main():
         spend = -sum(float(v) for k, v in get(f.b, 'cost', []) if k == 'treasury')
         if spend > 0: r.append(('money', '%g' % spend))
         r += get(f.b, 'reveal', []) + get(f.b, 'needs', [])
-        r.append(('NOT', [('year', str(y1))]))
         r.append(('NOT', [('has_country_flag', busy)]))
         if f.rev: r.append(('NOT', [('check_variable', [('which', f.name + '_tickets'), ('value', '1')])]))
         return r
@@ -153,8 +152,8 @@ def main():
         return r
     window = owner + [('year', str(y0))]
     for f in order:
-        dec.append((f.name, [('potential', owner + [('ai', 'no'), ('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])]),
-            ('allow', [('year', str(y0))] + allow(f)), ('effect', start(f)), ('ai_will_do', [('factor', '0')])]))
+        dec.append((f.name, [('potential', owner + [('ai', 'no'), ('year', str(y0)), ('NOT', [('year', str(y1))]), ('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])]),
+            ('allow', allow(f)), ('effect', start(f)), ('ai_will_do', [('factor', '0')])]))
         s = get(f.b, 'settled_if')
         if s:
             dec.append((f.name + '_settle', [('potential', owner + [('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])]),
@@ -179,7 +178,7 @@ def main():
     groups = [order[i:i+11] for i in range(0, len(order), 11)]
     ai0 = first + 10 * len(order)
     open_any = [('AND', NOT(FLAG(f.name + '_done')) + allow(f)) for f in order]
-    dec.append((f'foc_{tid}_ai', [('potential', owner + [('ai', 'yes'), ('year', str(y0)), ('NOT', [('has_country_flag', busy)])]), ('allow', [('OR', open_any)]),
+    dec.append((f'foc_{tid}_ai', [('potential', owner + [('ai', 'yes'), ('year', str(y0)), ('NOT', [('year', str(y1))]), ('NOT', [('has_country_flag', busy)])]), ('allow', [('OR', open_any)]),
         ('effect', [('random_list', [(str(max(1, len(g))), [('country_event', [('id', str(ai0 + i)), ('days', '0')])]) for i, g in enumerate(groups)])] if len(groups) > 1 else [('country_event', [('id', str(ai0)), ('days', '0')])]),
         ('ai_will_do', [('factor', '1')])]))
     for i, g in enumerate(groups):

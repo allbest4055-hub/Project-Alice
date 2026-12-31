@@ -2480,7 +2480,7 @@ void tf_exists_tag(TRIGGER_DISPLAY_PARAMS) {
 	text::close_layout_box(layout, box);
 }
 void tf_has_country_flag(TRIGGER_DISPLAY_PARAMS) {
-	if(ws.user_settings.spoilers) {
+	if(ws.user_settings.spoilers && !ws.to_string_view(ws.national_definitions.flag_variable_names[trigger::payload(tval[1]).natf_id]).starts_with("foc_")) {
 		auto box = text::open_layout_box(layout, indentation);
 		make_condition(tval, ws, layout, primary_slot, this_slot, from_slot, indentation, show_condition, desaturate, box);
 		display_with_comparison(tval[0],
