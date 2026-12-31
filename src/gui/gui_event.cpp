@@ -477,6 +477,17 @@ void event_auto_button::button_action(sys::state& state) noexcept {
 	send(state, parent, option_taken_notification{});
 }
 
+// what a story writes about its own option, under the option's key with _tt behind it, comes before what the engine can tell
+static bool describe_in_words(sys::state& state, text::layout_base& contents, dcon::text_key name) {
+	auto key = state.lookup_key(std::string(state.to_string_view(name)) + "_tt");
+	if(!key || !state.key_is_localized(key))
+		return false;
+	auto box = text::open_layout_box(contents);
+	text::add_to_layout_box(state, contents, box, key);
+	text::close_layout_box(contents, box);
+	return true;
+}
+
 static void describe_event_option(sys::state& state, text::layout_base& contents, event_data_wrapper const& content, int32_t index) {
 	if(auto n = std::get_if<event::pending_human_n_event>(&content); n)
 		effect_description(state, contents, state.world.national_event_get_options(n->e)[index].effect, n->primary_slot, trigger::to_generic(n->n), n->from_slot, n->r_lo, n->r_hi);
@@ -1686,7 +1697,8 @@ void story_window::arrange(sys::state& state) {
 					text::close_layout_box(contents, box);
 				}
 				auto after_name = contents.y_cursor;
-				describe_event_option(state, contents, event_data, i);
+				if(!describe_in_words(state, contents, option(i).name))
+					describe_event_option(state, contents, event_data, i);
 				if(contents.y_cursor == after_name) { // it does nothing that can be told now
 					facts->delegate->internal_layout.contents.resize(before);
 					contents.base_layout.number_of_lines = lines_before;

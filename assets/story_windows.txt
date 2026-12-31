@@ -118,7 +118,7 @@ guiTypes = {
         guiButtonType = {
             name = "auto_button"
             position = { 0 0 }
-            quadTextureSprite = "GFX_alice_event_auto"
+            quadTextureSprite = "GFX_alice_story_auto"
             buttonText = ""
             buttonFont = "Arial18"
         }

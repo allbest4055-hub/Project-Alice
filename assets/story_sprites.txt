@@ -28,4 +28,9 @@ spriteTypes = {
 		texturefile = "assets\\story_rule.png"
 		noOfFrames = 1
 	}
+	spriteType = {
+		name = "GFX_alice_story_auto"
+		texturefile = "assets\\event_auto.png"
+		noOfFrames = 1
+	}
 }

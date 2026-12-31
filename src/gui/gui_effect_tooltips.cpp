@@ -5686,6 +5686,8 @@ uint32_t ef_sub_unit_current(EFFECT_DISPLAY_PARAMS) {
 	return 0;
 }
 uint32_t ef_set_variable(EFFECT_DISPLAY_PARAMS) {
+	if(!ws.user_settings.spoilers) // like the flags: bookkeeping of a story, under an internal name
+		return 0;
 	{
 		auto box = text::open_layout_box(layout, indentation);
 		text::substitution_map m;
@@ -5698,6 +5700,8 @@ uint32_t ef_set_variable(EFFECT_DISPLAY_PARAMS) {
 	return 0;
 }
 uint32_t ef_change_variable(EFFECT_DISPLAY_PARAMS) {
+	if(!ws.user_settings.spoilers) // like the flags: bookkeeping of a story, under an internal name
+		return 0;
 	auto amount = trigger::read_float_from_payload(tval + 2);
 	if(amount >= 0) {
 		auto box = text::open_layout_box(layout, indentation);
