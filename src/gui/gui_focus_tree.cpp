@@ -326,8 +326,9 @@ void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tr
 		return;
 	}
 	bool open = st == focus_tree::status::available || st == focus_tree::status::waiting || st == focus_tree::status::locked;
-	if(open && (!b.after.empty() || !b.any.empty())) {
+	if(open)
 		heading("alice_focus_needs");
+	if(open) {
 		auto one = [&](int32_t i, int32_t indent) {
 			bool ok = focus_tree::is_done(state, n, t.boxes[i]);
 			write_line(state, contents, box_name(state, t.boxes[i]), ok ? text::text_color::green : text::text_color::red, indent);
