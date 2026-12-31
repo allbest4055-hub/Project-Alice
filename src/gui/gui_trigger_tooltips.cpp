@@ -6996,7 +6996,7 @@ void tf_relation_from_province(TRIGGER_DISPLAY_PARAMS) {
 	text::close_layout_box(layout, box);
 }
 void tf_check_variable(TRIGGER_DISPLAY_PARAMS) {
-	if(ws.to_string_view(ws.national_definitions.variable_names[trigger::payload(tval[1]).natv_id]).starts_with("foc_"))
+	if(ws.to_string_view(ws.national_definitions.variable_names[trigger::payload(tval[3]).natv_id]).starts_with("foc_"))
 		return; // the focus tree's own bookkeeping
 	auto box = text::open_layout_box(layout, indentation);
 	make_condition(tval, ws, layout, primary_slot, this_slot, from_slot, indentation, show_condition, desaturate, box);

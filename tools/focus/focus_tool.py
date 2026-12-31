@@ -117,16 +117,19 @@ def main():
     if errors: fail(errors)
 
     busy = f'foc_{tid}_busy'
-    def allow(f):
+    def order_rules(f): # what the window draws by itself: earlier boxes, rivals, one at a time
         r = [('has_country_flag', F[o].name + '_done') for o in f.after]
         for g in f.any: r.append(('OR', [('has_country_flag', F[o].name + '_done') for o in g]))
         r += [('NOT', [('has_country_flag', F[o].name + '_done')]) for o in f.ex]
-        spend = -sum(float(v) for k, v in get(f.b, 'cost', []) if k == 'treasury')
-        if spend > 0: r.append(('money', '%g' % spend))
-        r += get(f.b, 'reveal', []) + get(f.b, 'needs', [])
         r.append(('NOT', [('has_country_flag', busy)]))
         if f.rev: r.append(('NOT', [('check_variable', [('which', f.name + '_tickets'), ('value', '1')])]))
         return r
+    def needs(f): # what the player is told
+        r = []
+        spend = -sum(float(v) for k, v in get(f.b, 'cost', []) if k == 'treasury')
+        if spend > 0: r.append(('money', '%g' % spend))
+        return r + get(f.b, 'needs', [])
+    def allow(f): return order_rules(f) + get(f.b, 'reveal', []) + needs(f)
     def clear(f):
         r = [('clr_country_flag', f.name + '_run'), ('clr_country_flag', busy)]
         if get(f.b, 'while_running'): r.append(('remove_country_modifier', f.name + '_upkeep'))
@@ -152,8 +155,8 @@ def main():
         return r
     window = owner + [('year', str(y0))]
     for f in order:
-        dec.append((f.name, [('potential', owner + [('ai', 'no'), ('year', str(y0)), ('NOT', [('year', str(y1))]), ('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])]),
-            ('allow', allow(f)), ('effect', start(f)), ('ai_will_do', [('factor', '0')])]))
+        dec.append((f.name, [('potential', owner + [('ai', 'no'), ('year', str(y0)), ('NOT', [('year', str(y1))]), ('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])] + order_rules(f) + get(f.b, 'reveal', [])),
+            ('allow', needs(f) or [('always', 'yes')]), ('effect', start(f)), ('ai_will_do', [('factor', '0')])]))
         s = get(f.b, 'settled_if')
         if s:
             dec.append((f.name + '_settle', [('potential', owner + [('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])]),

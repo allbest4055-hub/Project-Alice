@@ -15,6 +15,7 @@ public:
 		base_data.size = xy_pair{ int16_t(width), int16_t(height) };
 		delegate->base_data.size = base_data.size;
 		delegate->visible_lines = std::max(1, int32_t(float(height) / delegate->line_height));
+		delegate->base_data.size.y = int16_t(float(delegate->visible_lines) * delegate->line_height); // no half lines
 		delegate->current_line = 0;
 		text_scrollbar->scale_to_parent();
 		calibrate_scrollbar(state);

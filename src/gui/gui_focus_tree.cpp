@@ -326,7 +326,7 @@ void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tr
 		return;
 	}
 	bool open = st == focus_tree::status::available || st == focus_tree::status::waiting || st == focus_tree::status::locked;
-	if(open)
+	if(open && (!b.after.empty() || !b.any.empty() || state.world.decision_get_allow(b.start)))
 		heading("alice_focus_needs");
 	if(open) {
 		auto one = [&](int32_t i, int32_t indent) {
