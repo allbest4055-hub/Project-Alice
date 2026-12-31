@@ -10,6 +10,8 @@ class front_bar_window : public window_element_base {
 	element_base* recruits = nullptr;
 	element_base* stances = nullptr;
 	element_base* new_card = nullptr;
+	element_base* fleets = nullptr;    // takes the place of the toolbar while fleets are selected
+	element_base* garrisons = nullptr; // the options of a garrison
 	std::vector<element_base*> cards;
 	std::vector<element_base*> marshal_cards;
 

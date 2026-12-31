@@ -1,0 +1,130 @@
+# Loaded when the game starts, not stored in scenarios: changing it keeps scenarios and saved games valid
+# Written by a script; positions are in pixels
+guiTypes = {
+    guiButtonType = {
+            name = "alice_orders_garrison"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+    windowType = {
+        name = "alice_garrison_window"
+        position = { 0 0 }
+        size = { 146 72 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        iconType = {
+            name = "background"
+            spriteType = "GFX_alice_orders_garrison_window"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "title"
+            position = { x = 6 y = 4 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 134
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        guiButtonType = {
+            name = "coasts"
+            position = { 12 26 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "borders"
+            position = { 54 26 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "rebels"
+            position = { 96 26 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+    }
+
+    windowType = {
+        name = "alice_fleet_toolbar"
+        position = { 0 0 }
+        size = { 440 69 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        iconType = {
+            name = "background"
+            spriteType = "GFX_alice_orders_fleet_bar"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "title"
+            position = { x = 10 y = 4 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 420
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        guiButtonType = {
+            name = "patrol"
+            position = { 111 25 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "blockade"
+            position = { 153 25 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "escort"
+            position = { 195 25 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "port"
+            position = { 243 25 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+        guiButtonType = {
+            name = "stop"
+            position = { 291 25 }
+            quadTextureSprite = "GFX_alice_orders_tools"
+            buttonText = ""
+            buttonFont = "vic_18"
+        }
+
+    }
+
+}
