@@ -1,0 +1,39 @@
+alice_garrison_tt;Garrison (G). Click or drag over your own or occupied land. The army spreads over those states and guards them by itself: it holds the ports, forts and borders worth most, takes back what is lost and beats rebels it is strong enough for.
+alice_garrison_hint;Click or drag over the states to guard. Esc cancels.
+alice_garrison_title;Garrison duties
+alice_garrison_coasts_tt;Guard coasts: ports and shores within the reach of an enemy with ships matter more.
+alice_garrison_borders_tt;Guard borders: provinces next to the enemy matter more.
+alice_garrison_rebels_tt;Hunt rebels: attacks rebels in the area when it can win, takes back what they hold, and keeps an eye on restless provinces.
+alice_garrison_guarding;Guarding
+alice_garrison_hunting;Hunting rebels
+alice_garrison_retaking;Retaking land
+alice_garrison_row_guard;On guard
+alice_garrison_info;Posts held: $x$ of $y$, in an area of $val$ provinces
+alice_fleet_patrol_tt;Patrol (C). Click or drag over sea provinces. The fleet cruises between them, attacks enemies it can beat and avoids the others. It goes to port when damaged or tired, and comes back when repaired.
+alice_fleet_blockade_tt;Blockade (B). Click an enemy coast. The fleet lies off its ports, the clicked one first. Several fleets spread along the coast.
+alice_fleet_escort_tt;Escort (V). Follows the nearest naval invasion or transports with troops aboard, and waits in port while there are none.
+alice_fleet_port_tt;Return to the nearest port. The order ends there.
+alice_fleet_stop_tt;Stop (Del). Ends the order and the movement.
+alice_fleet_rules_tt;A fleet with orders is not used for naval invasions. Moved by hand, it returns to its orders three days after arriving. These orders are not kept in saved games: give them again after loading.
+alice_fleet_hint_patrol;Click or drag over the sea to patrol. Esc cancels.
+alice_fleet_hint_blockade;Click an enemy coast or port. Esc cancels.
+alice_fleet_ships;$x$ ships
+alice_fleet_one_ship;1 ship
+alice_fleet_mixed;Different orders
+alice_fleet_no_orders;No orders
+alice_fleet_waiting;Waiting
+alice_fleet_no_transports;No transports to escort
+alice_fleet_sailing;Sailing to $x$
+alice_fleet_patrolling;Patrolling
+alice_fleet_blockading;Blockading
+alice_fleet_engaging;Attacking near $x$
+alice_fleet_fighting;In battle
+alice_fleet_retreating;Retreating
+alice_fleet_returning;Returning to $x$
+alice_fleet_to_repairs;To $x$ for repairs
+alice_fleet_repairing;Repairing in $x$
+alice_fleet_sheltering;Avoiding a stronger enemy
+alice_fleet_escorting;Escorting
+alice_fleet_by_hand;Moved by hand
+alice_fleet_carrying;Carrying troops
+alice_fleet_invading;Serving an invasion

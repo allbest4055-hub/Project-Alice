@@ -5,6 +5,7 @@
 
 #include "fronts.hpp"
 #include "game_scene.hpp"
+#include "gui_fleets.hpp"
 #include "gui_templates.hpp"
 #include "opengl_wrapper.hpp"
 #include "prng.hpp"
@@ -21,6 +22,8 @@ enum front_icon : int32_t {
 	icon_front = 0, icon_offensive = 2, icon_spearhead = 4, icon_fallback = 6, icon_execute = 8, icon_halt = 9,
 	icon_withdraw = 10, icon_stance = 12, icon_add = 16, icon_release = 17, icon_delete = 18, icon_invasion = 19, icon_marshal = 21, icon_recruit = 23
 };
+constexpr int32_t orders_icon_garrison = 0; // in orders_tools.png
+constexpr int32_t orders_icon_options = 11;
 constexpr int32_t army_card_height = 114;
 constexpr int32_t army_card_step = 96;
 constexpr int32_t list_row_height = 32;
@@ -43,6 +46,9 @@ bool any_of_commanded(sys::state& state, F&& func) {
 }
 bool only_invasion(sys::state& state) {
 	return front_selected(state) && military::fronts::is_invasion(state, state.selected_front);
+}
+bool only_garrison(sys::state& state) {
+	return front_selected(state) && military::fronts::is_garrison(state, state.selected_front);
 }
 void execute_all(sys::state& state, std::vector<dcon::battle_front_id> const& fronts) {
 	bool running = std::any_of(fronts.begin(), fronts.end(), [&](dcon::battle_front_id f) { return state.world.battle_front_get_executing(f); });
@@ -88,6 +94,13 @@ std::string front_title(sys::state& state, dcon::battle_front_id f) {
 	if(military::fronts::is_invasion(state, f)) {
 		if(auto targets = state.world.battle_front_get_offensive_targets(f); targets.size() > 0)
 			return army_name(state, f) + ": " + text::get_name_as_string(state, dcon::fatten(state.world, targets[0]));
+	}
+	if(military::fronts::is_garrison(state, f)) { // the first state, and how many more
+		auto states = state.world.battle_front_get_fallback_line(f);
+		auto title = army_name(state, f);
+		if(states.size() > 0)
+			title += ": " + text::get_dynamic_state_name(state, state.world.province_get_state_membership(states[0]));
+		return states.size() > 1 ? title + " +" + std::to_string(states.size() - 1) : title;
 	}
 	return army_name(state, f) + ": " + text::get_name_as_string(state, state.world.battle_front_get_target(f));
 }
@@ -173,10 +186,28 @@ std::string marshal_name(sys::state& state, int32_t marshal) {
 	return leader_name(state, military::fronts::marshal_leader(state, marshal));
 }
 
+std::string garrison_status(sys::state& state, dcon::battle_front_id f) {
+	auto g = military::fronts::get_garrison_state(state, f);
+	std::string_view key = "alice_garrison_guarding";
+	if(military::fronts::list_armies(state, f).empty())
+		key = "alice_front_status_empty";
+	else if(g.fighting > 0)
+		key = "alice_front_status_fighting";
+	else if(g.hunting > 0)
+		key = "alice_garrison_hunting";
+	else if(g.retaking > 0)
+		key = "alice_garrison_retaking";
+	text::substitution_map sub{};
+	text::add_to_substitution_map(sub, text::variable_type::x, int64_t(g.fighting));
+	return text::resolve_string_substitution(state, key, sub);
+}
+
 // a word or two on how things stand; the bars of the card tell the rest
 std::string front_status(sys::state& state, dcon::battle_front_id f) {
 	if(military::fronts::is_invasion(state, f))
 		return invasion_status(state, f);
+	if(military::fronts::is_garrison(state, f))
+		return garrison_status(state, f);
 	auto s = military::fronts::summarize(state, f);
 	std::string_view key = "alice_front_status_preparing";
 	if(s.armies == 0)
@@ -233,7 +264,7 @@ public:
 		if constexpr(order == sys::army_group_order::front_create || order == sys::army_group_order::front_invasion)
 			disabled = false;
 		else
-			disabled = only_invasion(state) || !any_of_commanded(state, [&](dcon::battle_front_id f) { return military::fronts::has_line(state, f); });
+			disabled = only_invasion(state) || only_garrison(state) || !any_of_commanded(state, [&](dcon::battle_front_id f) { return military::fronts::has_line(state, f); });
 		frame = int32_t(icon) + (state.selected_army_group_order == order ? 1 : 0);
 	}
 };
@@ -245,10 +276,65 @@ public:
 		toggle_front_withdrawal(state);
 	}
 	void on_update(sys::state& state) noexcept override {
-		disabled = !any_of_commanded(state, [&](dcon::battle_front_id f) { return state.world.battle_front_get_fallback_line(f).size() > 0; });
+		disabled = !any_of_commanded(state, [&](dcon::battle_front_id f) { return military::fronts::has_fallback(state, f); });
 		frame = icon_withdraw + (any_of_commanded(state, [&](dcon::battle_front_id f) { return state.world.battle_front_get_falling_back(f); }) ? 1 : 0);
 	}
 };
+
+// the garrison of an area, for an army or for the units picked on the map
+class front_garrison_button : public front_button_base {
+public:
+	std::string_view explanation(sys::state& state) noexcept override { return "alice_garrison_tt"; }
+	void button_action(sys::state& state) noexcept override {
+		game_scene::pick_front_tool(state, sys::army_group_order::front_garrison);
+	}
+	void on_update(sys::state& state) noexcept override {
+		disabled = state.selected_marshal != 0 || (!front_selected(state) && state.selected_armies.empty());
+		frame = orders_icon_garrison + (state.selected_army_group_order == sys::army_group_order::front_garrison || only_garrison(state) ? 1 : 0);
+	}
+};
+template<uint8_t option, int32_t place>
+class garrison_option_button : public front_button_base {
+public:
+	std::string_view explanation(sys::state& state) noexcept override {
+		if constexpr(option == military::fronts::garrison_coasts)
+			return "alice_garrison_coasts_tt";
+		else if constexpr(option == military::fronts::garrison_borders)
+			return "alice_garrison_borders_tt";
+		else
+			return "alice_garrison_rebels_tt";
+	}
+	void button_action(sys::state& state) noexcept override {
+		military::fronts::toggle_garrison_option(state, state.selected_front, option);
+		refresh(state);
+	}
+	void on_update(sys::state& state) noexcept override {
+		frame = orders_icon_options + place * 2 + (front_selected(state) && military::fronts::garrison_option(state, state.selected_front, option) ? 1 : 0);
+	}
+};
+class garrison_window_text : public simple_text_element_base {
+public:
+	void on_update(sys::state& state) noexcept override { set_text(state, text::produce_simple_string(state, "alice_garrison_title")); }
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override { return message_result::unseen; }
+};
+class garrison_window : public window_element_base {
+public:
+	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept override {
+		if(name == "title")
+			return make_element_by_type<garrison_window_text>(state, id);
+		if(name == "coasts")
+			return make_element_by_type<garrison_option_button<military::fronts::garrison_coasts, 0>>(state, id);
+		if(name == "borders")
+			return make_element_by_type<garrison_option_button<military::fronts::garrison_borders, 1>>(state, id);
+		if(name == "rebels")
+			return make_element_by_type<garrison_option_button<military::fronts::garrison_rebels, 2>>(state, id);
+		return nullptr;
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override { return message_result::consumed; }
+};
+bool orders_defined(sys::state& state, std::string_view name) { // the files may be missing
+	return state.ui_state.defs_by_name.find(state.lookup_key(name)) != state.ui_state.defs_by_name.end();
+}
 
 // how to attack: the button shows the present choice and opens the others
 bool choosing_stance = false;
@@ -261,7 +347,7 @@ public:
 	}
 	void on_update(sys::state& state) noexcept override {
 		auto fronts = commanded(state);
-		disabled = fronts.empty() || only_invasion(state);
+		disabled = fronts.empty() || only_invasion(state) || only_garrison(state);
 		frame = icon_stance + int32_t(fronts.empty() ? military::fronts::stance::balanced : military::fronts::get_stance(state, fronts[0]));
 	}
 	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
@@ -427,6 +513,7 @@ public:
 		case sys::army_group_order::front_spearhead: key = "alice_front_hint_spearhead"; break;
 		case sys::army_group_order::front_fallback: key = "alice_front_hint_fallback"; break;
 		case sys::army_group_order::front_invasion: key = "alice_front_hint_invasion"; break;
+		case sys::army_group_order::front_garrison: key = "alice_garrison_hint"; break;
 		default: break;
 		}
 		auto who = state.selected_marshal != 0 ? text::produce_simple_string(state, "alice_marshal_title") + " " + marshal_name(state, state.selected_marshal) : (front_selected(state) ? front_title(state, state.selected_front) : std::string());
@@ -438,6 +525,8 @@ public:
 				key = "";
 			else if(!military::fronts::has_line(state, f))
 				key = "alice_front_hint_no_line";
+			else if(only_garrison(state))
+				key = "";
 			else if(only_invasion(state)) {
 				if(!state.world.battle_front_get_executing(f))
 					key = military::fronts::get_invasion_state(state, f).outgunned ? "alice_front_hint_embark_danger" : "alice_front_hint_embark";
@@ -453,7 +542,24 @@ public:
 };
 
 class front_toolbar : public window_element_base {
+	static constexpr int32_t button_step = 38;
 public:
+	// The garrison button belongs between the fallback line and the withdrawal, but has files of its own: the others make room for it
+	void on_create(sys::state& state) noexcept override {
+		window_element_base::on_create(state);
+		auto fallback = get_child_by_name(state, "alice_front_tool_fallback");
+		if(!fallback || !orders_defined(state, "alice_orders_garrison"))
+			return;
+		auto before = fallback->base_data.position.x;
+		for(auto& c : children) {
+			if(c->base_data.get_element_type() == element_type::button)
+				c->base_data.position.x = int16_t(c->base_data.position.x + (c->base_data.position.x <= before ? -button_step / 2 : button_step / 2));
+		}
+		auto button = make_element_by_type<front_garrison_button>(state, "alice_orders_garrison");
+		button->base_data.position.x = int16_t(fallback->base_data.position.x + button_step);
+		button->base_data.position.y = fallback->base_data.position.y;
+		add_child_to_front(std::move(button));
+	}
 	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept override {
 		if(name == "title")
 			return make_element_by_type<toolbar_text>(state, id);
@@ -675,6 +781,8 @@ public:
 			return;
 		}
 		auto s = military::fronts::summarize(state, f);
+		if(military::fronts::is_garrison(state, f))
+			s.enemy_strength = military::fronts::get_garrison_state(state, f).enemy_strength;
 		{
 			auto title = front_title(state, f) + " (" + leader_name(state, army_leader(state, f)) + ")";
 			auto box = text::open_layout_box(contents);
@@ -690,7 +798,10 @@ public:
 		text::add_line(state, contents, "alice_front_info_planning", text::variable_type::x, text::fp_percentage{ s.average_planning });
 		if(!military::fronts::has_line(state, f))
 			text::add_line(state, contents, "alice_front_info_no_orders");
-		else if(s.line_length == 0)
+		else if(military::fronts::is_garrison(state, f)) {
+			auto g = military::fronts::get_garrison_state(state, f);
+			text::add_line(state, contents, "alice_garrison_info", text::variable_type::x, int64_t(g.held), text::variable_type::y, int64_t(g.posts), text::variable_type::val, int64_t(g.provinces));
+		} else if(s.line_length == 0)
 			text::add_line(state, contents, "alice_front_info_no_border");
 		text::add_line_break_to_layout(state, contents);
 		text::add_line(state, contents, "alice_front_card_tt");
@@ -994,6 +1105,8 @@ public:
 				key = "alice_front_row_siege";
 			else if(std::find(line.begin(), line.end(), here) != line.end())
 				key = "alice_front_row_line";
+			else if(auto& posts = military::fronts::garrison_posts(f); f && military::fronts::is_garrison(state, f) && std::find(posts.begin(), posts.end(), here) != posts.end())
+				key = "alice_garrison_row_guard";
 			set_text(state, text::produce_simple_string(state, key));
 		}
 	}
@@ -1083,6 +1196,15 @@ void front_bar_window::on_create(sys::state& state) noexcept {
 		marshal_cards.push_back(card.get());
 		add_child_to_front(std::move(card));
 	}
+	if(auto bar = make_fleet_toolbar(state); bar) {
+		fleets = bar.get();
+		add_child_to_front(std::move(bar));
+	}
+	if(orders_defined(state, "alice_garrison_window")) {
+		auto options = make_element_by_type<garrison_window>(state, "alice_garrison_window");
+		garrisons = options.get();
+		add_child_to_front(std::move(options));
+	}
 }
 
 std::unique_ptr<element_base> front_bar_window::make_child(sys::state& state, std::string_view name, dcon::gui_def_id id) noexcept {
@@ -1168,6 +1290,13 @@ void front_bar_window::on_update(sys::state& state) noexcept {
 		order[i]->base_data.position.y = int16_t(base_data.size.y - (row + 1) * (army_card_height + 4));
 	}
 	auto top = base_data.size.y - rows * (army_card_height + 4);
+	if(fleets) {
+		bool ships = fleet_toolbar_wanted(state) && state.selected_army_group_order != sys::army_group_order::front_create && state.selected_army_group_order != sys::army_group_order::front_invasion;
+		tools = tools && !ships;
+		fleets->set_visible(state, ships);
+		fleets->base_data.position.x = int16_t((base_data.size.x - fleets->base_data.size.x) / 2);
+		fleets->base_data.position.y = int16_t((show ? top : int32_t(base_data.size.y)) - fleets->base_data.size.y - 4); // without cards it sinks to the bottom
+	}
 	toolbar->set_visible(state, tools);
 	toolbar->base_data.position.x = int16_t((base_data.size.x - toolbar->base_data.size.x) / 2);
 	toolbar->base_data.position.y = int16_t(top - toolbar->base_data.size.y - 4);
@@ -1176,8 +1305,13 @@ void front_bar_window::on_update(sys::state& state) noexcept {
 	recruits->set_visible(state, recruits_open);
 	recruits->base_data.position.x = int16_t((base_data.size.x - recruits->base_data.size.x) / 2);
 	recruits->base_data.position.y = int16_t(toolbar->base_data.position.y - recruits->base_data.size.y - 4);
-	if(!any || only_invasion(state))
+	if(!any || only_invasion(state) || only_garrison(state))
 		choosing_stance = false;
+	if(garrisons) { // above its button
+		garrisons->set_visible(state, tools && !recruits_open && only_garrison(state));
+		garrisons->base_data.position.x = int16_t(toolbar->base_data.position.x + 361 - garrisons->base_data.size.x / 2);
+		garrisons->base_data.position.y = int16_t(toolbar->base_data.position.y - garrisons->base_data.size.y - 4);
+	}
 	stances->set_visible(state, tools && choosing_stance);
 	stances->base_data.position.x = int16_t(toolbar->base_data.position.x);
 	stances->base_data.position.y = int16_t(toolbar->base_data.position.y - stances->base_data.size.y - 4);
@@ -1259,7 +1393,7 @@ message_result army_list_window::on_scroll(sys::state& state, int32_t x, int32_t
 
 void toggle_front_withdrawal(sys::state& state) {
 	auto with_line = commanded(state);
-	std::erase_if(with_line, [&](dcon::battle_front_id f) { return state.world.battle_front_get_fallback_line(f).size() == 0; });
+	std::erase_if(with_line, [&](dcon::battle_front_id f) { return !military::fronts::has_fallback(state, f); });
 	bool running = std::any_of(with_line.begin(), with_line.end(), [&](dcon::battle_front_id f) { return state.world.battle_front_get_falling_back(f); });
 	for(auto f : with_line) {
 		if(state.world.battle_front_get_falling_back(f) == running)
@@ -1286,7 +1420,7 @@ void delete_front_orders(sys::state& state) {
 	if(state.selected_army_group_order != sys::army_group_order::none)
 		state.selected_army_group_order = sys::army_group_order::none;
 	bool plans = std::any_of(fronts.begin(), fronts.end(), [&](dcon::battle_front_id f) {
-		return !military::fronts::is_invasion(state, f) && (state.world.battle_front_get_offensive_targets(f).size() > 0 || state.world.battle_front_get_fallback_line(f).size() > 0);
+		return !military::fronts::is_invasion(state, f) && (state.world.battle_front_get_offensive_targets(f).size() > 0 || military::fronts::has_fallback(state, f));
 	});
 	if(plans) {
 		for(auto f : fronts)

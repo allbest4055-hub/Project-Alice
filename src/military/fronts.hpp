@@ -55,9 +55,21 @@ struct invasion_state {
 	bool outgunned = false;         // the enemy has the stronger navy
 };
 
-// An army is made of units and may have orders: a front line, or a naval invasion. Without a target it has none and stays where it is.
+// how an army with a garrison order is doing
+struct garrison_state {
+	int32_t fighting = 0;  // units in battle
+	int32_t hunting = 0;   // on their way against rebels, or to a province held by them
+	int32_t retaking = 0;  // the same against the enemy
+	int32_t provinces = 0; // in the area
+	int32_t posts = 0;     // provinces that should have a guard, one for each free unit
+	int32_t held = 0;      // of those, the ones where the guard has arrived
+	float enemy_strength = 0.0f; // visible, in regiments, rebels included
+};
+
+// An army is made of units and may have orders: a front line, a naval invasion, or the garrison of an area. Without a target it has none
+// and stays where it is.
 dcon::battle_front_id create_army(sys::state& state, std::vector<dcon::army_id> const& units);
-bool has_line(sys::state const& state, dcon::battle_front_id f); // or an invasion
+bool has_line(sys::state const& state, dcon::battle_front_id f); // or an invasion, or a garrison
 bool set_front_line(sys::state& state, dcon::battle_front_id f, dcon::province_id clicked); // false if there is no common border
 void clear_line(sys::state& state, dcon::battle_front_id f); // the units stay together
 std::vector<dcon::army_id> list_free_armies(sys::state& state); // units that belong to no army
@@ -90,6 +102,22 @@ dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::provi
 bool is_invasion(sys::state const& state, dcon::battle_front_id f);
 invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f);
 std::vector<dcon::province_id> invasion_route(sys::state& state, dcon::battle_front_id f); // port, sea provinces, beach
+
+// Garrisons guard whole states: ours, or occupied ones. The units spread over the places worth most, retake what is lost and go after
+// rebels, by themselves. Stored without fields of their own: the target is the owner himself, the fallback line holds one province of
+// every state, and the bits of the stance are the options below.
+constexpr uint8_t garrison_coasts = 0x01;
+constexpr uint8_t garrison_borders = 0x02;
+constexpr uint8_t garrison_rebels = 0x04;
+bool is_garrison(sys::state const& state, dcon::battle_front_id f);
+bool set_garrison(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces); // false if none is ours
+bool can_garrison(sys::state const& state, dcon::nation_id owner, dcon::province_id p); // ours, or occupied by us
+std::vector<dcon::province_id> garrison_area(sys::state& state, dcon::battle_front_id f);
+std::vector<dcon::province_id> garrison_preview(sys::state& state, std::vector<dcon::province_id> const& provinces); // the area these would give
+std::vector<dcon::province_id> const& garrison_posts(dcon::battle_front_id f); // as of the last day planned
+garrison_state get_garrison_state(sys::state& state, dcon::battle_front_id f);
+bool garrison_option(sys::state const& state, dcon::battle_front_id f, uint8_t option);
+void toggle_garrison_option(sys::state& state, dcon::battle_front_id f, uint8_t option);
 
 // Raising troops for a front. They are recruited from the soldiers nearest to it, walk to a province behind the line, form up there and
 // join. Counted in regiments, by class; the best unit type we have of each class is used.
@@ -129,6 +157,7 @@ bool set_marshal_offensive(sys::state& state, int32_t marshal, std::vector<dcon:
 bool set_marshal_fallback(sys::state& state, int32_t marshal, std::vector<dcon::province_id> const& provinces);
 int32_t gather_for_marshal(sys::state& state, int32_t marshal);
 
+bool has_fallback(sys::state const& state, dcon::battle_front_id f); // a line to withdraw to
 bool set_fallback(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces);
 void clear_plans(sys::state& state, dcon::battle_front_id f);
 void set_stance(sys::state& state, dcon::battle_front_id f, stance s);

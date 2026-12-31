@@ -1,0 +1,15 @@
+spriteTypes = {
+	spriteType = {
+		name = "GFX_alice_orders_tools"
+		texturefile = "assets\\orders_tools.png"
+		noOfFrames = 17
+	}
+	spriteType = {
+		name = "GFX_alice_orders_fleet_bar"
+		texturefile = "assets\\orders_fleet_bar.png"
+	}
+	spriteType = {
+		name = "GFX_alice_orders_garrison_window"
+		texturefile = "assets\\orders_garrison_window.png"
+	}
+}

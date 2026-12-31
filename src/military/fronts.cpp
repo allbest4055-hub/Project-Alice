@@ -1,4 +1,5 @@
 #include "fronts.hpp"
+#include "fleets.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,6 +17,7 @@
 #include "commands.hpp"
 #include "constants.hpp"
 #include "dcon_generated.hpp"
+#include "demographics.hpp"
 #include "military.hpp"
 #include "province.hpp"
 #include "system_state.hpp"
@@ -23,6 +25,9 @@
 namespace military::fronts {
 
 static void forget_strength(sys::state& state, dcon::battle_front_id f);
+static void update_garrison(sys::state& state, dcon::battle_front_id f);
+static void end_garrison(sys::state& state, dcon::battle_front_id f);
+static std::unordered_map<int32_t, std::vector<dcon::province_id>> posts_of_garrison; // as of the last day planned, by front
 
 namespace {
 
@@ -314,7 +319,7 @@ void clean_up(sys::state& state, dcon::battle_front_id f) {
 } // namespace
 
 static bool is_hostile(sys::state& state, dcon::nation_id owner, dcon::nation_id target, dcon::nation_id controller) {
-	if(!controller || !target)
+	if(!controller || !target || target == owner) // a garrison has no enemy of its own
 		return false;
 	if(controller == target)
 		return true;
@@ -334,7 +339,7 @@ bool is_hostile_for_front(sys::state& state, dcon::battle_front_id f, dcon::nati
 
 // the whole stretch of the border with the target that lies nearest to the anchor
 static std::vector<dcon::province_id> compute_whole_line(sys::state& state, dcon::nation_id owner, dcon::nation_id target, dcon::province_id anchor) {
-	if(!target) // an army without orders
+	if(!target || target == owner) // an army without orders, or a garrison
 		return {};
 
 	std::vector<dcon::province_id> border;
@@ -439,7 +444,7 @@ struct line_axis {
 
 // Under a marshal every army holds a sector of its own, as long as its share of the regiments
 std::vector<dcon::province_id> compute_front_line(sys::state& state, dcon::battle_front_id f) {
-	if(is_invasion(state, f))
+	if(is_invasion(state, f) || is_garrison(state, f))
 		return {};
 	auto marshal = marshal_of(state, f);
 	if(marshal == 0)
@@ -600,7 +605,10 @@ static bool order_sail(sys::state& state, dcon::nation_id owner, dcon::navy_id n
 static std::vector<dcon::navy_id> transport_navies(sys::state& state, dcon::nation_id owner) {
 	std::vector<dcon::navy_id> result;
 	for(auto n : state.world.in_navy) {
-		if(n.is_valid() && navy_can_serve(state, owner, n))
+		if(!n.is_valid() || !navy_can_serve(state, owner, n))
+			continue;
+		auto passengers = n.get_army_transport();
+		if(passengers.begin() != passengers.end() || !fleets::has_order(state, n)) // a fleet with orders of its own has other things to do
 			result.push_back(n);
 	}
 	return result;
@@ -1169,7 +1177,9 @@ static dcon::province_id find_muster(sys::state& state, dcon::battle_front_id f)
 		}
 		return false;
 	};
-	auto queue = is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : compute_front_line(state, f);
+	auto queue = is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : (is_garrison(state, f) ? garrison_area(state, f) : compute_front_line(state, f));
+	if(is_garrison(state, f)) // forms up inside the area, next to one of the posts
+		std::erase_if(queue, [&](dcon::province_id p) { return !is_friendly(state, owner, p) || (!garrison_posts(f).empty() && !contains(garrison_posts(f), p)); });
 	if(queue.empty()) { // no orders yet: near the army, or for a new one near the capital
 		for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
 			if(auto p = location_of(state, m.get_army()); is_land(state, p) && !contains(queue, p))
@@ -1457,7 +1467,7 @@ dcon::leader_id marshal_leader(sys::state& state, int32_t marshal) {
 static std::vector<dcon::battle_front_id> fronts_against_same_enemy(sys::state& state, dcon::battle_front_id f) {
 	std::vector<dcon::battle_front_id> result;
 	for(auto o : list_fronts(state)) {
-		if(!is_invasion(state, o) && (o == f || is_hostile_for_front(state, f, state.world.battle_front_get_target(o))))
+		if(!is_invasion(state, o) && !is_garrison(state, o) && (o == f || is_hostile_for_front(state, f, state.world.battle_front_get_target(o))))
 			result.push_back(o);
 	}
 	return result;
@@ -1465,7 +1475,7 @@ static std::vector<dcon::battle_front_id> fronts_against_same_enemy(sys::state& 
 constexpr int32_t armies_to_divide_a_front = 4;
 
 bool can_have_marshal(sys::state& state, dcon::battle_front_id f) {
-	if(!is_ours(state, f) || is_invasion(state, f))
+	if(!is_ours(state, f) || is_invasion(state, f) || is_garrison(state, f))
 		return false;
 	return marshal_of(state, f) != 0 || fronts_against_same_enemy(state, f).size() > 1 || (armies_in(state, f) >= armies_to_divide_a_front && whole_line(state, f).size() > 1);
 }
@@ -1655,9 +1665,487 @@ bool set_marshal_fallback(sys::state& state, int32_t marshal, std::vector<dcon::
 	return done;
 }
 
+// ---------------------------------------------------------------- garrisons
+
+bool is_garrison(sys::state const& state, dcon::battle_front_id f) {
+	auto target = state.world.battle_front_get_target(f);
+	return target && target == state.world.battle_front_get_owner(f) && !is_invasion(state, f);
+}
+static void end_garrison(sys::state& state, dcon::battle_front_id f) {
+	state.world.battle_front_get_fallback_line(f).clear();
+	state.world.battle_front_set_target(f, dcon::nation_id{});
+	state.world.battle_front_set_anchor(f, dcon::province_id{});
+	state.world.battle_front_set_stance(f, uint8_t(stance::balanced));
+	posts_of_garrison.erase(f.index());
+	++plan_revision;
+}
+bool can_garrison(sys::state const& state, dcon::nation_id owner, dcon::province_id p) {
+	return owner && is_land(state, p)
+		&& (state.world.province_get_nation_from_province_ownership(p) == owner || state.world.province_get_nation_from_province_control(p) == owner);
+}
+
+// What is ours in the states, held or not. In a state that is wholly foreign the enemy's share belongs to it too: there the garrison
+// finishes the occupation, and takes back what it has lost.
+template<typename T>
+static std::vector<dcon::province_id> area_of(sys::state& state, dcon::nation_id owner, T const& one_of_each_state) {
+	std::vector<dcon::province_id> result;
+	std::vector<dcon::state_definition_id> seen;
+	for(dcon::province_id marker : one_of_each_state) {
+		auto definition = state.world.province_get_state_from_abstract_state_membership(marker);
+		if(std::find(seen.begin(), seen.end(), definition) != seen.end())
+			continue;
+		seen.push_back(definition);
+		bool foreign = true;
+		for(auto m : state.world.state_definition_get_abstract_state_membership(definition))
+			foreign = foreign && m.get_province().get_nation_from_province_ownership() != owner;
+		for(auto m : state.world.state_definition_get_abstract_state_membership(definition)) {
+			auto p = m.get_province().id;
+			auto of = state.world.province_get_nation_from_province_ownership(p);
+			if(is_land(state, p) && (can_garrison(state, owner, p) || (foreign && of && military::are_at_war(state, of, owner) && !is_friendly(state, owner, p))))
+				result.push_back(p);
+		}
+	}
+	return result;
+}
+std::vector<dcon::province_id> garrison_area(sys::state& state, dcon::battle_front_id f) {
+	if(!f || !state.world.battle_front_is_valid(f) || !is_garrison(state, f))
+		return {};
+	return area_of(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_fallback_line(f));
+}
+std::vector<dcon::province_id> garrison_preview(sys::state& state, std::vector<dcon::province_id> const& provinces) {
+	auto usable = provinces;
+	std::erase_if(usable, [&](dcon::province_id p) { return !can_garrison(state, state.local_player_nation, p); });
+	return area_of(state, state.local_player_nation, usable);
+}
+std::vector<dcon::province_id> const& garrison_posts(dcon::battle_front_id f) {
+	static const std::vector<dcon::province_id> none;
+	auto it = posts_of_garrison.find(f.index());
+	return it != posts_of_garrison.end() ? it->second : none;
+}
+bool garrison_option(sys::state const& state, dcon::battle_front_id f, uint8_t option) {
+	return f && is_garrison(state, f) && (state.world.battle_front_get_stance(f) & option) != 0;
+}
+void toggle_garrison_option(sys::state& state, dcon::battle_front_id f, uint8_t option) {
+	if(f && is_garrison(state, f))
+		state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) ^ option));
+}
+
+bool set_garrison(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces) {
+	if(!is_ours(state, f))
+		return false;
+	auto owner = state.world.battle_front_get_owner(f);
+	std::vector<dcon::province_id> markers;
+	std::vector<dcon::state_definition_id> states;
+	for(auto p : provinces) {
+		if(!can_garrison(state, owner, p))
+			continue;
+		auto definition = state.world.province_get_state_from_abstract_state_membership(p);
+		if(definition && std::find(states.begin(), states.end(), definition) == states.end()) {
+			states.push_back(definition);
+			markers.push_back(p);
+		}
+	}
+	if(markers.empty())
+		return false;
+	auto options = is_garrison(state, f) ? uint8_t(state.world.battle_front_get_stance(f) & stance_mask) : uint8_t(garrison_coasts | garrison_borders | garrison_rebels);
+	leave_marshal(state, f);
+	clear_plans(state, f);
+	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	state.world.battle_front_set_stance(f, options); // this also ends an invasion
+	posts_of_garrison.erase(f.index()); // the id may have been used before
+	state.world.battle_front_set_target(f, owner);
+	state.world.battle_front_set_anchor(f, markers[0]);
+	auto area = state.world.battle_front_get_fallback_line(f);
+	for(auto p : markers)
+		area.push_back(p);
+	++plan_revision;
+	return true;
+}
+
+static bool is_rebel_army(sys::state const& state, dcon::army_id a) {
+	return !state.world.army_get_controller_from_army_control(a);
+}
+// the enemies in a province that a garrison would fight: without the hunt for rebels, those are left alone
+static float garrison_opposition(sys::state& state, dcon::nation_id owner, dcon::province_id p, bool rebels_too) {
+	if(rebels_too)
+		return hostile_value_in(state, owner, p);
+	if(!is_visible(state, p))
+		return 0.0f;
+	float total = 0.0f;
+	for(auto al : state.world.province_get_army_location(p)) {
+		auto a = al.get_army();
+		if(!is_rebel_army(state, a) && military::are_at_war(state, a.get_controller_from_army_control(), owner) && !a.get_is_retreating())
+			total += defense_value(state, a);
+	}
+	return total;
+}
+
+struct garrison_post {
+	dcon::province_id province;
+	float value = 0.0f;
+	float room = 1.0f;   // regiments that can be supplied
+	int32_t wanted = 0;  // units
+	int32_t standing = 0; // units that are here, or on their way
+	int32_t crowd = 0;   // posts next to it
+};
+
+// what each province of the area is worth guarding
+static std::vector<garrison_post> value_garrison_posts(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& area) {
+	auto owner = state.world.battle_front_get_owner(f);
+	bool coasts = garrison_option(state, f, garrison_coasts);
+	bool borders = garrison_option(state, f, garrison_borders);
+	bool rebels = garrison_option(state, f, garrison_rebels);
+	bool any_coast = std::any_of(area.begin(), area.end(), [&](dcon::province_id p) { return state.world.province_get_is_coast(p); });
+
+	// the shores from which an enemy with ships could come
+	std::vector<dcon::province_id> enemy_shores;
+	if(coasts && any_coast) {
+		std::vector<dcon::nation_id> seen;
+		for(auto par : state.world.nation_get_war_participant(owner)) {
+			for(auto other : par.get_war().get_war_participant()) {
+				auto n = other.get_nation().id;
+				if(other.get_is_attacker() == par.get_is_attacker() || state.world.nation_get_used_naval_supply_points(n) == 0 || std::find(seen.begin(), seen.end(), n) != seen.end())
+					continue;
+				seen.push_back(n);
+				for(auto pc : state.world.nation_get_province_control(n)) {
+					if(pc.get_province().get_is_coast())
+						enemy_shores.push_back(pc.get_province());
+				}
+			}
+		}
+	}
+	constexpr float landing_reach_km = 3500.0f;
+
+	std::vector<garrison_post> result;
+	for(auto p : area) {
+		if(!is_friendly(state, owner, p))
+			continue;
+		garrison_post post;
+		post.province = p;
+		post.room = std::max(1.0f, float(military::supply_limit_in_province(state, owner, p)));
+		post.value = 0.2f;
+		if(p == state.world.nation_get_capital(owner))
+			post.value += 2.5f;
+		post.value += 0.3f * float(state.world.province_get_building_level(p, uint8_t(economy::province_building_type::fort)));
+		if(coasts && state.world.province_get_is_coast(p) && sea_off(state, p)) {
+			auto base = float(state.world.province_get_building_level(p, uint8_t(economy::province_building_type::naval_base)));
+			auto coast_value = 0.6f + (base > 0.0f ? 1.0f + 0.3f * base : 0.0f);
+			bool in_reach = std::any_of(enemy_shores.begin(), enemy_shores.end(), [&](dcon::province_id e) { return province::direct_distance_km(state, e, p) < landing_reach_km; });
+			post.value += coast_value * (in_reach ? 1.0f : 0.25f);
+			if(in_reach && is_visible(state, sea_off(state, p))) {
+				for(auto nl : state.world.province_get_navy_location(sea_off(state, p))) {
+					if(military::are_at_war(state, nl.get_navy().get_controller_from_navy_control(), owner)) {
+						post.value += 1.5f;
+						break;
+					}
+				}
+			}
+		}
+		if(borders) {
+			float pressure = 0.0f;
+			bool enemy = false;
+			bool foreign = false;
+			for_each_land_neighbor(state, p, [&](dcon::province_id o) {
+				auto c = state.world.province_get_nation_from_province_control(o);
+				if(!c || is_friendly(state, owner, o))
+					return;
+				foreign = true;
+				if(!military::are_at_war(state, c, owner))
+					return;
+				enemy = true;
+				if(is_visible(state, o)) {
+					for(auto al : state.world.province_get_army_location(o)) {
+						if(!is_rebel_army(state, al.get_army()) && military::are_at_war(state, al.get_army().get_controller_from_army_control(), owner))
+							pressure += regiments_equivalent(state, al.get_army());
+					}
+				}
+			});
+			post.value += enemy ? 2.0f + std::min(pressure / 10.0f, 3.0f) : (foreign ? 0.3f : 0.0f);
+		}
+		if(state.world.province_get_nation_from_province_ownership(p) != owner)
+			post.value += 0.5f; // an occupied province
+		if(rebels) {
+			auto people = state.world.province_get_demographics(p, demographics::total);
+			auto militancy = people > 0.0f ? state.world.province_get_demographics(p, demographics::militancy) / people : 0.0f;
+			post.value += std::clamp((militancy - 2.0f) * 0.3f, 0.0f, 2.0f);
+		}
+		result.push_back(post);
+	}
+	return result;
+}
+
+static void update_garrison(sys::state& state, dcon::battle_front_id f) {
+	clean_up(state, f);
+	auto owner = state.world.battle_front_get_owner(f);
+	bool rebels = garrison_option(state, f, garrison_rebels);
+	state.world.battle_front_set_executing(f, false);
+	state.world.battle_front_set_falling_back(f, false);
+	{ // states that were ceded, or given back in a peace
+		auto markers = state.world.battle_front_get_fallback_line(f);
+		std::vector<dcon::province_id> lost;
+		for(auto p : markers) {
+			if(area_of(state, owner, std::array<dcon::province_id, 1>{ p }).empty())
+				lost.push_back(p);
+		}
+		for(auto p : lost)
+			markers.remove_unique(p);
+		if(markers.size() == 0) {
+			end_garrison(state, f);
+			return;
+		}
+	}
+	auto area = garrison_area(state, f);
+
+	// 1. what there is to do: armies to beat and provinces to take back
+	struct task {
+		dcon::province_id province;
+		float opposition = 0.0f;
+		float ours = 0.0f;
+		float worth = 0.0f;
+		std::vector<dcon::army_id> on_it;
+	};
+	std::vector<task> tasks;
+	for(auto p : area) {
+		auto controller = state.world.province_get_nation_from_province_control(p);
+		bool lost = !is_friendly(state, owner, p) && (controller ? military::are_at_war(state, controller, owner) : rebels);
+		task t;
+		t.province = p;
+		t.opposition = garrison_opposition(state, owner, p, rebels);
+		if(!lost && t.opposition <= 0.0f)
+			continue;
+		t.worth = (t.opposition > 0.0f ? 5.0f : 0.0f) + (p == state.world.nation_get_capital(owner) ? 5.0f : 0.0f)
+			+ float(state.world.province_get_building_level(p, uint8_t(economy::province_building_type::naval_base)))
+			+ float(state.world.province_get_building_level(p, uint8_t(economy::province_building_type::fort)));
+		tasks.push_back(std::move(t));
+	}
+	std::sort(tasks.begin(), tasks.end(), [](task const& a, task const& b) { return a.worth != b.worth ? a.worth > b.worth : a.province.index() < b.province.index(); });
+
+	std::vector<dcon::army_id> open; // units without a task
+	for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
+		auto a = m.get_army().id;
+		bool in_battle = bool(state.world.army_get_battle_from_army_battle_participation(a));
+		if(!in_battle && (!can_receive_orders(state, a) || under_manual_orders(state, a)))
+			continue;
+		auto to = in_battle ? location_of(state, a) : destination(state, a);
+		auto t = std::find_if(tasks.begin(), tasks.end(), [&](task const& v) { return v.province == to; });
+		if(t != tasks.end())
+			t->ours += attack_value(state, a);
+		if(in_battle)
+			continue;
+		if(t != tasks.end())
+			t->on_it.push_back(a);
+		else
+			open.push_back(a);
+	}
+	constexpr float garrison_odds = 1.3f;
+	for(auto& t : tasks) { // the opposition has grown: turn round while there is time
+		if(t.opposition <= 0.0f || t.ours >= t.opposition)
+			continue;
+		for(auto a : t.on_it) {
+			t.ours -= attack_value(state, a);
+			open.push_back(a);
+		}
+		t.on_it.clear();
+	}
+
+	auto next_to = [&](dcon::army_id a, dcon::province_id p) {
+		bool found = location_of(state, a) == p;
+		for_each_land_neighbor(state, p, [&](dcon::province_id o) { found = found || o == location_of(state, a); });
+		return found;
+	};
+	for(auto& t : tasks) {
+		constexpr float task_reach_km = 700.0f;
+		auto needed = t.opposition * garrison_odds;
+		if(t.ours > 0.0f && t.ours >= needed)
+			continue;
+		std::vector<std::pair<float, dcon::army_id>> near_by;
+		for(auto a : open) {
+			if(average_org(state, a) < minimum_org_to_attack || average_strength(state, a) < minimum_strength_to_attack)
+				continue;
+			auto from = location_of(state, a);
+			auto distance = from == t.province ? 0.0f : province::direct_distance_km(state, from, t.province);
+			if(distance <= task_reach_km && state.world.province_get_connected_region_id(from) == state.world.province_get_connected_region_id(t.province))
+				near_by.emplace_back(distance, a);
+		}
+		std::sort(near_by.begin(), near_by.end(), [](auto const& a, auto const& b) { return a.first != b.first ? a.first < b.first : a.second.index() < b.second.index(); });
+		std::vector<dcon::army_id> force;
+		float strength = t.ours;
+		for(auto& [distance, a] : near_by) {
+			if(!force.empty() && strength >= needed)
+				break;
+			force.push_back(a);
+			strength += attack_value(state, a);
+		}
+		if(force.empty() || strength < needed)
+			continue; // too strong for us: hold the posts instead
+		for(auto a : near_by) { // rather one unit that is strong enough than several
+			if(force.size() > 1 && t.ours + attack_value(state, a.second) >= needed) {
+				force = { a.second };
+				break;
+			}
+		}
+
+		// Several units that only win together meet next to the enemy first, otherwise they would be beaten one by one
+		bool together = force.size() == 1 || t.ours > 0.0f || std::all_of(force.begin(), force.end(), [&](dcon::army_id a) { return next_to(a, t.province) && !is_moving(state, a); });
+		dcon::province_id meeting;
+		if(!together) {
+			float best = 0.0f;
+			for_each_land_neighbor(state, t.province, [&](dcon::province_id o) {
+				if(!is_friendly(state, owner, o) || hostile_value_in(state, owner, o) > 0.0f)
+					return;
+				float score = 1.0f / (1.0f + (o == location_of(state, force[0]) ? 0.0f : province::direct_distance_km(state, location_of(state, force[0]), o)));
+				for(auto a : force)
+					score += destination(state, a) == o ? 1.0f : 0.0f;
+				if(score > best) {
+					best = score;
+					meeting = o;
+				}
+			});
+			if(!meeting)
+				continue;
+		}
+		for(auto a : force) {
+			bool ordered = false;
+			if(together)
+				ordered = order_move(state, owner, a, t.province);
+			else if(next_to(a, t.province) && !is_moving(state, a))
+				ordered = true; // wait for the others here
+			else
+				ordered = order_safe_move(state, owner, a, meeting);
+			if(ordered)
+				std::erase(open, a);
+		}
+	}
+
+	// 2. the others stand guard. One unit more at a time goes to where it is worth most; a post that is held already counts for more,
+	// so that nobody marches back and forth over small differences.
+	auto& posts_now = posts_of_garrison[f.index()];
+	posts_now.clear();
+	auto posts = value_garrison_posts(state, f, area);
+	std::erase_if(posts, [&](garrison_post const& p) { // nobody can walk there, or it is under attack
+		return garrison_opposition(state, owner, p.province, true) > 0.0f || std::none_of(open.begin(), open.end(), [&](dcon::army_id a) {
+			return state.world.province_get_connected_region_id(location_of(state, a)) == state.world.province_get_connected_region_id(p.province);
+		});
+	});
+	if(open.empty() || posts.empty())
+		return;
+	float regiments = 0.0f;
+	for(auto a : open) {
+		regiments += regiment_count(state, a);
+		for(auto& p : posts)
+			p.standing += destination(state, a) == p.province ? 1 : 0;
+	}
+	regiments /= float(open.size());
+	std::vector<size_t> chosen;
+	for(size_t i = 0; i < open.size(); ++i) {
+		size_t best = posts.size();
+		float best_score = 0.0f;
+		for(size_t j = 0; j < posts.size(); ++j) {
+			auto& p = posts[j];
+			if(p.wanted > 0 && float(p.wanted + 1) * regiments > p.room)
+				continue;
+			auto score = p.value / ((1.0f + 1.3f * float(p.wanted)) * (1.0f + 0.3f * float(p.crowd))) * (p.standing > p.wanted ? 1.35f : 1.0f);
+			if(score > best_score) {
+				best_score = score;
+				best = j;
+			}
+		}
+		if(best == posts.size())
+			break;
+		if(++posts[best].wanted == 1) {
+			posts_now.push_back(posts[best].province);
+			for_each_land_neighbor(state, posts[best].province, [&](dcon::province_id o) {
+				for(auto& p : posts)
+					p.crowd += p.province == o ? 1 : 0;
+			});
+		}
+		chosen.push_back(best);
+	}
+	state.world.battle_front_set_anchor(f, posts_now[0]);
+
+	std::vector<size_t> vacant;
+	for(auto c : chosen) {
+		auto a = std::find_if(open.begin(), open.end(), [&](dcon::army_id v) { return destination(state, v) == posts[c].province; });
+		if(a == open.end()) {
+			vacant.push_back(c);
+			continue;
+		}
+		order_move(state, owner, *a, posts[c].province);
+		open.erase(a);
+	}
+	for(auto c : vacant) {
+		auto to = posts[c].province;
+		std::sort(open.begin(), open.end(), [&](dcon::army_id a, dcon::army_id b) {
+			auto da = province::direct_distance_km(state, location_of(state, a), to);
+			auto db = province::direct_distance_km(state, location_of(state, b), to);
+			return da != db ? da < db : a.index() < b.index();
+		});
+		for(size_t i = 0; i < open.size() && i < 4; ++i) { // finding the way is the expensive part
+			// on its way into enemies that it can not beat any more: this can not wait until it arrives
+			bool turn_round = is_moving(state, open[i]) && !is_friendly(state, owner, destination(state, open[i]));
+			if(turn_round ? order_move(state, owner, open[i], to) : order_safe_move(state, owner, open[i], to)) {
+				open.erase(open.begin() + i);
+				break;
+			}
+		}
+	}
+	for(auto a : open) { // more units than the area can feed: they stay where they are, but not among the enemy
+		if(is_moving(state, a) && !is_friendly(state, owner, destination(state, a)))
+			order_move(state, owner, a, posts_now[0]);
+	}
+}
+
+garrison_state get_garrison_state(sys::state& state, dcon::battle_front_id f) {
+	garrison_state result;
+	if(!f || !state.world.battle_front_is_valid(f) || !is_garrison(state, f))
+		return result;
+	auto owner = state.world.battle_front_get_owner(f);
+	bool rebels = garrison_option(state, f, garrison_rebels);
+	auto& posts = garrison_posts(f);
+	result.posts = int32_t(posts.size());
+	std::vector<dcon::province_id> held;
+	for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
+		auto a = m.get_army().id;
+		auto here = location_of(state, a);
+		if(contains(posts, here) && !contains(held, here))
+			held.push_back(here);
+		if(state.world.army_get_battle_from_army_battle_participation(a)) {
+			++result.fighting;
+			continue;
+		}
+		auto to = destination(state, a);
+		if(!is_land(state, to) || state.world.army_get_is_retreating(a))
+			continue;
+		bool rebels_there = !state.world.province_get_nation_from_province_control(to);
+		for(auto al : state.world.province_get_army_location(to))
+			rebels_there = rebels_there || (rebels && is_visible(state, to) && is_rebel_army(state, al.get_army()));
+		if(rebels_there)
+			++result.hunting;
+		else if(!is_friendly(state, owner, to) || garrison_opposition(state, owner, to, false) > 0.0f)
+			++result.retaking;
+	}
+	result.held = int32_t(held.size());
+	auto area = garrison_area(state, f);
+	result.provinces = int32_t(area.size());
+	for(auto p : area) {
+		if(!is_visible(state, p))
+			continue;
+		for(auto al : state.world.province_get_army_location(p)) {
+			auto a = al.get_army();
+			if(is_rebel_army(state, a) || military::are_at_war(state, a.get_controller_from_army_control(), owner))
+				result.enemy_strength += regiments_equivalent(state, a);
+		}
+	}
+	return result;
+}
+
 void update_front(sys::state& state, dcon::battle_front_id f) {
 	if(is_invasion(state, f)) {
 		update_invasion(state, f);
+		return;
+	}
+	if(is_garrison(state, f)) {
+		update_garrison(state, f);
 		return;
 	}
 	clean_up(state, f);
@@ -1875,7 +2363,7 @@ void wait_for_planning(sys::state& state) {
 	static int32_t given_up_on = -2; // no plans are made while the window is minimized, so do not wait for them every day
 	auto planned = last_day_planned.load(std::memory_order::acquire);
 	auto today = int32_t(state.current_date.value);
-	if(state.world.battle_front_size() == 0 || given_up_on == planned || (planned <= today && today - planned < 2))
+	if((state.world.battle_front_size() == 0 && !fleets::any_orders()) || given_up_on == planned || (planned <= today && today - planned < 2))
 		return;
 	state.game_state_updated.store(true, std::memory_order::release);
 	for(int32_t i = 0; i < 1000; ++i) {
@@ -1891,7 +2379,7 @@ void update_all(sys::state& state) {
 	static uint32_t last_seed = 0;
 	if(last_update == state.current_date && last_seed == state.game_seed)
 		return;
-	if(!state.local_player_nation || state.world.battle_front_size() == 0)
+	if(!state.local_player_nation || (state.world.battle_front_size() == 0 && !fleets::any_orders()))
 		return;
 	// The game thread holds this lock while it runs a day. Never wait for it: just try again on the next update.
 	std::unique_lock lock{ state.ugly_ui_game_interaction_hack, std::try_to_lock };
@@ -1901,6 +2389,7 @@ void update_all(sys::state& state) {
 		order_book.clear();
 		navy_order_book.clear();
 		replacements.clear();
+		posts_of_garrison.clear();
 	}
 	navies_in_use.clear();
 	last_update = state.current_date;
@@ -1927,6 +2416,7 @@ void update_all(sys::state& state) {
 		if(auto rest = fronts_of_marshal(state, m); rest.size() == 1)
 			put_under_marshal(state, rest[0], 0);
 	}
+	fleets::update(state, navies_in_use);
 }
 
 // whom a click on this province means
@@ -2126,7 +2616,9 @@ int32_t gather_nearby(sys::state& state, dcon::battle_front_id f) {
 	if(!f)
 		return 0;
 	auto owner = state.world.battle_front_get_owner(f);
-	auto around = is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : compute_front_line(state, f);
+	auto around = is_invasion(state, f) ? std::vector<dcon::province_id>{ state.world.battle_front_get_anchor(f) } : (is_garrison(state, f) ? garrison_area(state, f) : compute_front_line(state, f));
+	if(is_garrison(state, f))
+		std::erase_if(around, [&](dcon::province_id p) { return !is_friendly(state, owner, p); });
 	if(around.empty()) {
 		for(auto a : list_armies(state, f)) {
 			if(auto p = location_of(state, a); is_land(state, p) && !contains(around, p))
@@ -2188,7 +2680,7 @@ bool is_enemy_province(sys::state& state, dcon::province_id p) {
 }
 
 bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces, bool spearhead) {
-	if(!f || !state.world.battle_front_is_valid(f) || is_invasion(state, f))
+	if(!f || !state.world.battle_front_is_valid(f) || is_invasion(state, f) || is_garrison(state, f))
 		return false;
 	std::vector<dcon::province_id> usable;
 	for(auto p : provinces) {
@@ -2211,7 +2703,7 @@ bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon:
 }
 
 bool set_fallback(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces) {
-	if(!f || !state.world.battle_front_is_valid(f) || is_invasion(state, f))
+	if(!f || !state.world.battle_front_is_valid(f) || is_invasion(state, f) || is_garrison(state, f))
 		return false;
 	std::vector<dcon::province_id> usable;
 	for(auto p : provinces) {
@@ -2232,6 +2724,8 @@ void clear_plans(sys::state& state, dcon::battle_front_id f) {
 	if(!f || !state.world.battle_front_is_valid(f))
 		return;
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
+	if(is_garrison(state, f)) // its area is stored in the fallback line
+		end_garrison(state, f);
 	state.world.battle_front_get_offensive_targets(f).clear();
 	state.world.battle_front_get_fallback_line(f).clear();
 	state.world.battle_front_set_executing(f, false);
@@ -2240,18 +2734,24 @@ void clear_plans(sys::state& state, dcon::battle_front_id f) {
 }
 
 stance get_stance(sys::state const& state, dcon::battle_front_id f) {
+	if(is_garrison(state, f)) // the bits mean something else
+		return stance::balanced;
 	return stance(state.world.battle_front_get_stance(f) & stance_mask);
 }
 bool is_spearhead(sys::state const& state, dcon::battle_front_id f) {
 	return (state.world.battle_front_get_stance(f) & spearhead_bit) != 0;
 }
 void set_stance(sys::state& state, dcon::battle_front_id f, stance s) {
-	if(f)
+	if(f && !is_garrison(state, f))
 		state.world.battle_front_set_stance(f, uint8_t((state.world.battle_front_get_stance(f) & ~stance_mask) | uint8_t(s)));
 }
 void cycle_stance(sys::state& state, dcon::battle_front_id f) {
-	if(f)
+	if(f && !is_garrison(state, f))
 		set_stance(state, f, stance((uint8_t(get_stance(state, f)) + 1) % uint8_t(stance::count)));
+}
+
+bool has_fallback(sys::state const& state, dcon::battle_front_id f) {
+	return f && !is_garrison(state, f) && state.world.battle_front_get_fallback_line(f).size() > 0;
 }
 
 bool is_ours(sys::state const& state, dcon::battle_front_id f) {
@@ -2286,7 +2786,7 @@ uint32_t color_rgb(int32_t index) {
 }
 
 bool can_execute(sys::state& state, dcon::battle_front_id f) {
-	return is_ours(state, f) && has_line(state, f) && military::are_at_war(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f));
+	return is_ours(state, f) && has_line(state, f) && !is_garrison(state, f) && military::are_at_war(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f));
 }
 void toggle_execute(sys::state& state, dcon::battle_front_id f) {
 	if(can_execute(state, f)) {
@@ -2295,7 +2795,7 @@ void toggle_execute(sys::state& state, dcon::battle_front_id f) {
 	}
 }
 void toggle_fall_back(sys::state& state, dcon::battle_front_id f) {
-	if(f && (state.world.battle_front_get_falling_back(f) || state.world.battle_front_get_fallback_line(f).size() > 0)) {
+	if(f && !is_garrison(state, f) && (state.world.battle_front_get_falling_back(f) || has_fallback(state, f))) {
 		state.world.battle_front_set_falling_back(f, !state.world.battle_front_get_falling_back(f));
 		state.world.battle_front_set_executing(f, false);
 	}
