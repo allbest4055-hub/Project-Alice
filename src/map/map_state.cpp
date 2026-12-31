@@ -444,23 +444,24 @@ void draw_outline(sys::state& state, canvas& c, std::vector<dcon::province_id> c
 }
 
 // the course of a patrol, or the waters off a blockaded coast
-void draw_fleet_orders(sys::state& state, canvas& c, dcon::navy_id n) {
+void draw_fleet_orders(sys::state& state, canvas& c, dcon::navy_id n, std::vector<std::vector<int32_t>> const& edges_of) {
 	constexpr float patrol_color = 1.0f;
 	constexpr float blockade_color = 2.0f;
 	auto points = military::fleets::stations(state, n);
 	if(points.empty())
 		return;
-	bool blockade = military::fleets::get_state(state, n).kind == military::fleets::order::blockade;
+	if(military::fleets::get_state(state, n).kind == military::fleets::order::blockade) {
+		draw_outline(state, c, points, edges_of, 4.0f, kind_draft + blockade_color);
+		return;
+	}
 	std::vector<glm::vec2> course;
 	for(auto p : points)
 		course.push_back(course.empty() ? c.mid_point(state, p) : c.near_to(c.mid_point(state, p), course.back()));
-	if(blockade)
-		course = chain(course);
 	if(course.size() > 1)
-		c.ribbon(smooth(course), 4.0f, -4.0f, blockade ? kind_fallback + blockade_color : kind_offensive + patrol_color);
+		c.ribbon(smooth(course), 4.0f, -4.0f, kind_offensive + patrol_color);
 	for(auto p : course) { // a dot at every station
 		auto r = 5.0f * c.pixel;
-		c.ribbon({ p - glm::vec2(r, 0.0f), p + glm::vec2(r, 0.0f) }, 5.0f, -5.0f, kind_draft + (blockade ? blockade_color : patrol_color));
+		c.ribbon({ p - glm::vec2(r, 0.0f), p + glm::vec2(r, 0.0f) }, 5.0f, -5.0f, kind_draft + patrol_color);
 	}
 }
 
@@ -598,7 +599,7 @@ void update_front_lines(sys::state& state, display_data& map_data) {
 		front_drawing::draw_front(state, c, f, edges_of);
 	if(fleets) {
 		for(auto n : state.selected_navies)
-			front_drawing::draw_fleet_orders(state, c, n);
+			front_drawing::draw_fleet_orders(state, c, n, edges_of);
 	}
 	if(hover) {
 		auto preview = military::fronts::preview_line(state, hover);
