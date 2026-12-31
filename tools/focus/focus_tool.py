@@ -156,7 +156,7 @@ def main():
     window = owner + [('year', str(y0))]
     for f in order:
         dec.append((f.name, [('potential', owner + [('ai', 'no'), ('year', str(y0)), ('NOT', [('year', str(y1))]), ('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])] + order_rules(f) + get(f.b, 'reveal', [])),
-            ('allow', needs(f) or [('always', 'yes')]), ('effect', start(f)), ('ai_will_do', [('factor', '0')])]))
+            ] + ([('allow', needs(f))] if needs(f) else []) + [('effect', start(f)), ('ai_will_do', [('factor', '0')])]))
         s = get(f.b, 'settled_if')
         if s:
             dec.append((f.name + '_settle', [('potential', owner + [('NOT', [('has_country_flag', f.name + '_done')]), ('NOT', [('has_country_flag', f.name + '_run')])]),
