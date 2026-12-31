@@ -1,0 +1,48 @@
+# DRAFT for testing the window and the rules. Names partly from Aiden's ChatGPT drafts. Not approved for the mod.
+tree = {
+	id = rus
+	owner = { tag = RUS }
+	from = 1836 until = 1852
+	first_event_id = 19100000
+
+	focus = { id = iron_road at = { 4 0 } icon = 0 days = 90 cost = { treasury = -10000 }
+		result = { prestige = 2 } ai = { factor = 50 } }
+
+	focus = { id = serf_labour at = { 1 1 } icon = 1 days = 120 after = { iron_road }
+		settled_if = { NOT = { debt_law = serfdom } }
+		cancel_if = { NOT = { debt_law = serfdom } }
+		result = { country_event = { id = 19100900 days = 1 } } ai = { factor = 20 } }
+	focus = { id = crown_builds at = { 3 1 } icon = 2 days = 210 after = { iron_road } excludes = { private_capital }
+		cost = { treasury = -30000 } while_running = { tax_efficiency = -0.05 }
+		reviews = { every = 60 times = 3 check = { administration_spending = 0.5 } }
+		result_if_kept = 2 result = { prestige = 5 } result_otherwise = { treasury = -10000 } ai = { factor = 40 } }
+	focus = { id = private_capital at = { 5 1 } icon = 3 days = 180 after = { iron_road } excludes = { crown_builds }
+		remember = { foc_rus_debt_to_investors }
+		result = { treasury = 20000 } ai = { factor = 15 } }
+	focus = { id = technical_education at = { 7 1 } icon = 4 days = 180 after = { iron_road }
+		cost = { treasury = -10000 } needs = { education_spending = 0.3 }
+		result = { any_pop = { limit = { type = clerks } literacy = 0.02 } } ai = { factor = 20 } }
+
+	focus = { id = kiselev at = { 0 2 } icon = 5 days = 240 after = { serf_labour } excludes = { nobility }
+		result = { any_pop = { limit = { type = serfs } militancy = -1 } any_pop = { limit = { type = aristocrats } militancy = 1 } } ai = { factor = 15 } }
+	focus = { id = nobility at = { 2 2 } icon = 6 days = 120 after = { serf_labour } excludes = { kiselev }
+		result = { any_pop = { limit = { type = aristocrats } militancy = -1 } prestige = 2 } ai = { factor = 25 } }
+	focus = { id = american_expertise at = { 4 2 } icon = 7 days = 180 after_any = { crown_builds private_capital }
+		cost = { treasury = -25000 } result = { prestige = 3 } ai = { factor = 40 } }
+
+	focus = { id = investors at = { 6 2 } icon = 8 days = 120 after = { private_capital }
+		reveal = { has_country_flag = foc_rus_debt_to_investors } hint = { has_country_flag = foc_rus_private_capital_run }
+		cost = { treasury = -15000 } result = { prestige = 4 } ai = { factor = 20 } }
+
+	focus = { id = military_steam at = { 3 3 } icon = 9 days = 210 after = { american_expertise }
+		cost = { treasury = -10000 } result = { prestige = 4 } ai = { factor = 30 } }
+	focus = { id = engineering_tradition at = { 5 3 } icon = 10 days = 240 after = { american_expertise technical_education }
+		cost = { treasury = -20000 } result = { prestige = 6 } ai = { factor = 30 } }
+
+	focus = { id = gendarme at = { 2 4 } icon = 11 days = 180 after = { military_steam } needs = { has_country_flag = absolute_monarchy_gov }
+		result = { prestige = 8 } ai = { factor = 30 } }
+	focus = { id = railway_network at = { 4 4 } icon = 12 days = 270 after = { military_steam engineering_tradition }
+		cost = { treasury = -50000 } result = { prestige = 8 } ai = { factor = 30 } }
+	focus = { id = workshop_empire at = { 6 4 } icon = 13 days = 270 after = { engineering_tradition }
+		cost = { treasury = -40000 } result = { prestige = 10 } ai = { factor = 30 } }
+}
