@@ -1,0 +1,334 @@
+# DRAFT: the list of 65 focuses in "The Empire of Nicholas I", with working effects and no real texts yet. Not approved for the mod.
+tree = {
+	id = rus
+	owner = { tag = RUS }
+	from = 1836 until = 1854
+	first_event_id = 19100000
+	era = { id = order from = 1836 until = 1841 }
+	era = { id = building from = 1842 until = 1847 }
+	era = { id = test from = 1848 until = 1853 }
+	branch = { id = throne columns = { 0 3 } }
+	branch = { id = peasants columns = { 5 8 } }
+	branch = { id = industry columns = { 10 15 } }
+	branch = { id = army columns = { 17 20 } }
+	branch = { id = powers columns = { 22 25 } }
+	branch = { id = edges columns = { 27 30 } }
+	branch = { id = knowledge columns = { 32 35 } }
+	modifiers = {
+		state_works = { icon = 5 factory_cost = -0.05 }
+		railway_debt = { icon = 11 tax_efficiency = -0.01 }
+		loyal_officers = { icon = 4 land_organisation = 0.05 }
+		harvest = { icon = 5 farm_rgo_size = 0.05 }
+		paper_money = { icon = 11 tax_efficiency = -0.03 }
+		silver = { icon = 5 tax_efficiency = 0.03 }
+		doubt = { icon = 11 factory_cost = 0.15 }
+		fleet = { icon = 4 naval_organisation = 0.1 }
+		straits_lost = { icon = 11 diplomatic_points_modifier = -0.1 }
+		caucasus_roads = { icon = 5 supply_consumption = -0.05 }
+		experts = { icon = 5 administrative_efficiency_modifier = 0.1 }
+		code = { icon = 5 administrative_efficiency_modifier = 0.05 }
+		unanswered = { icon = 11 global_pop_militancy_modifier = 0.02 mobilisation_size = -0.01 ends_if = { NOT = { debt_law = serfdom } } }
+		foreign_engines = { icon = 11 factory_cost = 0.1 }
+		engines = { icon = 5 factory_throughput = 0.03 }
+		standard = { icon = 4 land_organisation = 0.05 }
+		epidemic = { icon = 11 global_population_growth = -0.005 }
+		land_unsettled = { icon = 11 global_pop_militancy_modifier = 0.03 land_organisation = -0.05 ends_if = { NOT = { debt_law = serfdom } } }
+		unfinished_line = { icon = 11 factory_cost = 0.1 tax_efficiency = -0.01 }
+		railway = { icon = 5 factory_throughput = 0.05 supply_consumption = -0.05 }
+		workshops = { icon = 5 factory_output = 0.07 }
+		rifles = { icon = 4 land_organisation = 0.1 }
+		old_muskets = { icon = 11 land_organisation = -0.1 }
+		army_trains = { icon = 4 supply_consumption = -0.1 }
+		fortress = { icon = 4 supply_consumption = -0.03 }
+		open_fortress = { icon = 11 land_organisation = -0.05 }
+	}
+
+	focus = { id = triad era = order at = { 1 0 } icon = 16 days = 70
+		result = { prestige = 3 any_pop = { limit = { type = serfs } militancy = -0.5 consciousness = 0 } } }
+
+	focus = { id = third_section era = order at = { 0 1 } icon = 17 days = 120
+		excludes = { petitions } after = { triad }
+		result = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = -1 consciousness = 0 } } }
+
+	focus = { id = petitions era = order at = { 2 1 } icon = 18 days = 120
+		excludes = { third_section } after = { triad }
+		result = { any_pop = { limit = { type = serfs } militancy = -1 consciousness = 0.5 } } }
+
+	focus = { id = state_peasants era = order at = { 6 0 } icon = 19 days = 200
+		cost = { treasury = -10000 } by = 1838.12 penalty = trouble missed = { any_pop = { limit = { type = farmers } militancy = 0.75 consciousness = 0.5 } }
+		result = { any_pop = { limit = { type = farmers } militancy = -0.5 consciousness = 0 } prestige = 2 } }
+
+	focus = { id = potato_decree era = order at = { 5 1 } icon = 20 days = 120
+		excludes = { potato_seed }
+		result = { any_pop = { limit = { type = serfs } militancy = 1 consciousness = 0.5 } any_pop = { limit = { type = farmers } militancy = 0.5 consciousness = 0.5 } add_country_modifier = { name = foc_rus_harvest duration = 1460 } } }
+
+	focus = { id = potato_seed era = order at = { 7 1 } icon = 21 days = 120
+		excludes = { potato_decree } cost = { treasury = -10000 }
+		result = { add_country_modifier = { name = foc_rus_harvest duration = 730 } } }
+
+	focus = { id = secret_committee era = order at = { 6 2 } icon = 22 days = 120
+		opens = 1839.1 by = 1841.12 penalty = trouble missed = { any_pop = { limit = { type = aristocrats } militancy = 1 } }
+		result = { prestige = 2 } }
+
+	focus = { id = silver_rouble era = order at = { 10 0 } icon = 23 days = 200
+		cost = { treasury = -20000 } by = 1841.12 penalty = setback missed = { add_country_modifier = { name = foc_rus_paper_money duration = 3650 } } late = { add_country_modifier = { name = foc_rus_paper_money duration = 365 } }
+		result = { prestige = 3 add_country_modifier = { name = foc_rus_silver duration = 1825 } } }
+
+	focus = { id = first_rails era = order at = { 13 0 } icon = 24 days = 70
+		by = 1837.12 penalty = trouble missed = { add_country_modifier = { name = foc_rus_doubt duration = 730 } }
+		result = { prestige = 2 } }
+
+	focus = { id = railway_survey era = order at = { 13 1 } icon = 25 days = 120
+		opens = 1838.1 cost = { treasury = -5000 } by = 1841.12 penalty = trouble missed = { treasury = -15000 }
+		result = { prestige = 1 } }
+
+	focus = { id = inspect_army era = order at = { 17 0 } icon = 26 days = 70
+		result = { prestige = 4 } }
+
+	focus = { id = black_sea_fleet era = order at = { 19 0 } icon = 27 days = 120
+		cost = { treasury = -15000 }
+		result = { add_country_modifier = { name = foc_rus_fleet duration = 1825 } } }
+
+	focus = { id = three_courts era = order at = { 23 0 } icon = 28 days = 70
+		result = { relation = { who = AUS value = 50 } relation = { who = PRU value = 50 } } }
+
+	focus = { id = straits_sultan era = order at = { 22 1 } icon = 29 days = 120
+		opens = 1839.1 excludes = { straits_europe } after = { three_courts } by = 1841.7 penalty = setback missed = { prestige = -10 relation = { who = TUR value = -50 } add_country_modifier = { name = foc_rus_straits_lost duration = 3650 } } late = { prestige = -10 relation = { who = TUR value = -50 } } unless = { NOT = { exists = TUR } }
+		result = { prestige = 5 relation = { who = TUR value = 100 } relation = { who = ENG value = -75 } } }
+
+	focus = { id = straits_europe era = order at = { 24 1 } icon = 30 days = 120
+		opens = 1839.1 excludes = { straits_sultan } after = { three_courts } by = 1841.7
+		result = { relation = { who = ENG value = 100 } relation = { who = AUS value = 50 } } }
+
+	focus = { id = mountains_storm era = order at = { 27 0 } icon = 31 days = 150
+		excludes = { mountains_roads } cost = { treasury = -15000 }
+		result = { war_exhaustion = 1 prestige = 4 } }
+
+	focus = { id = mountains_roads era = order at = { 29 0 } icon = 32 days = 150
+		excludes = { mountains_storm } cost = { treasury = -10000 }
+		result = { prestige = 1 add_country_modifier = { name = foc_rus_caucasus_roads duration = 1825 } } }
+
+	focus = { id = khiva era = order at = { 28 1 } icon = 33 days = 120
+		opens = 1839.1 closes = 1840.12 cost = { treasury = -10000 }
+		result = { random_list = { 30 = { prestige = 8 } 70 = { prestige = -4 } } } }
+
+	focus = { id = universities era = order at = { 32 0 } icon = 34 days = 120
+		result = { any_pop = { limit = { type = clergymen } literacy = 0.02 } } }
+
+	focus = { id = pulkovo era = order at = { 34 0 } icon = 35 days = 70
+		cost = { treasury = -5000 }
+		result = { prestige = 3 } }
+
+	focus = { id = tsar_alone era = building at = { 0 3 } icon = 36 days = 120
+		excludes = { council_experts }
+		result = { any_pop = { limit = { type = aristocrats } militancy = -0.5 } prestige = 3 } }
+
+	focus = { id = council_experts era = building at = { 2 3 } icon = 37 days = 120
+		excludes = { tsar_alone }
+		result = { add_country_modifier = { name = foc_rus_experts duration = 1825 } any_pop = { limit = { type = aristocrats } militancy = 0.5 } } }
+
+	focus = { id = code era = building at = { 1 4 } icon = 38 days = 70
+		after_any = { tsar_alone council_experts }
+		result = { add_country_modifier = { name = foc_rus_code duration = 1825 } } }
+
+	focus = { id = obligated era = building at = { 5 3 } icon = 39 days = 120
+		excludes = { nobility_rights } by = 1843.12 penalty = lasting missed = { any_pop = { limit = { type = serfs } militancy = 2 consciousness = 2 } add_country_modifier = { name = foc_rus_unanswered duration = -1 } } late = { any_pop = { limit = { type = serfs } militancy = 1 consciousness = 1 } }
+		result = { any_pop = { limit = { type = serfs } militancy = -1.5 consciousness = 0.5 } any_pop = { limit = { type = aristocrats } militancy = 1.5 } } }
+
+	focus = { id = nobility_rights era = building at = { 7 3 } icon = 40 days = 120
+		excludes = { obligated } by = 1843.12
+		result = { any_pop = { limit = { type = aristocrats } militancy = -2 } any_pop = { limit = { type = serfs } militancy = 1 consciousness = 0.5 } treasury = 20000 } }
+
+	focus = { id = serf_labour era = building at = { 5 4 } icon = 41 days = 120
+		after_any = { obligated nobility_rights }
+		result = { any_pop = { limit = { type = serfs } militancy = -0.5 consciousness = 0 } } }
+
+	focus = { id = inventories era = building at = { 7 4 } icon = 42 days = 120
+		opens = 1844.5 by = 1847.12 penalty = trouble missed = { any_owned = { limit = { OR = { region = RUS_954 region = RUS_958 region = RUS_959 } } any_pop = { limit = { type = serfs } militancy = 1.5 consciousness = 1 } } }
+		result = { any_owned = { limit = { OR = { region = RUS_954 region = RUS_958 region = RUS_959 } } any_pop = { limit = { type = serfs } militancy = -1.5 consciousness = 0 } } any_pop = { limit = { type = aristocrats } militancy = 0.5 } } }
+
+	focus = { id = silver_again era = building at = { 10 3 } icon = 43 days = 200
+		reveal = { has_country_flag = foc_rus_silver_rouble_missed } cost = { treasury = -50000 }
+		result = { remove_country_modifier = foc_rus_paper_money } }
+
+	focus = { id = iron_road era = building at = { 12 3 } icon = 44 days = 70
+		by = 1842.12 penalty = setback missed = { prestige = -8 add_country_modifier = { name = foc_rus_doubt duration = 1460 } } late = { add_country_modifier = { name = foc_rus_doubt duration = 365 } }
+		result = { prestige = 4 } }
+
+	focus = { id = railway_late era = building at = { 14 3 } icon = 45 days = 120
+		reveal = { has_country_flag = foc_rus_iron_road_missed } cost = { treasury = -30000 }
+		result = { remove_country_modifier = foc_rus_doubt } }
+
+	focus = { id = crown_builds era = building at = { 11 4 } icon = 46 days = 200
+		after_any = { iron_road railway_late } excludes = { private_capital } closes = 1850.12 cost = { treasury = -25000 }
+		result = { prestige = 5 add_country_modifier = { name = foc_rus_state_works duration = 1825 } } }
+
+	focus = { id = private_capital era = building at = { 13 4 } icon = 47 days = 200
+		after_any = { iron_road railway_late } excludes = { crown_builds } closes = 1850.12 remember = { foc_rus_debt_to_investors }
+		result = { treasury = 20000 add_country_modifier = { name = foc_rus_railway_debt duration = 1825 } } }
+
+	focus = { id = american era = building at = { 10 5 } icon = 48 days = 120
+		after_any = { crown_builds private_capital } cost = { treasury = -20000 } by = 1845.12 penalty = trouble missed = { add_country_modifier = { name = foc_rus_foreign_engines duration = 730 } }
+		result = { prestige = 2 add_country_modifier = { name = foc_rus_engines duration = 1825 } } }
+
+	focus = { id = workshop_law era = building at = { 12 5 } icon = 49 days = 120
+		result = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = -1 consciousness = 0.5 } } }
+
+	focus = { id = grain era = building at = { 14 5 } icon = 50 days = 70
+		opens = 1846.1 closes = 1847.12
+		result = { treasury = 25000 } }
+
+	focus = { id = standardisation era = building at = { 18 3 } icon = 51 days = 120
+		cost = { treasury = -15000 }
+		result = { add_country_modifier = { name = foc_rus_standard duration = 1825 } } }
+
+	focus = { id = steam_fleet era = building at = { 17 4 } icon = 52 days = 120
+		excludes = { sail_fleet } cost = { treasury = -30000 }
+		result = { prestige = 3 add_country_modifier = { name = foc_rus_fleet duration = 2920 } } }
+
+	focus = { id = sail_fleet era = building at = { 19 4 } icon = 53 days = 120
+		excludes = { steam_fleet }
+		result = { treasury = 15000 } }
+
+	focus = { id = london era = building at = { 22 3 } icon = 54 days = 70
+		opens = 1844.1 closes = 1844.12
+		result = { relation = { who = ENG value = 75 } } }
+
+	focus = { id = cracow era = building at = { 24 3 } icon = 55 days = 70
+		opens = 1846.3 by = 1846.12 penalty = trouble missed = { any_pop = { limit = { culture = polish } militancy = 1.5 consciousness = 0.5 } }
+		result = { relation = { who = AUS value = 50 } relation = { who = PRU value = 25 } } }
+
+	focus = { id = straits_again era = building at = { 23 4 } icon = 56 days = 200
+		reveal = { has_country_flag = foc_rus_straits_sultan_missed } cost = { treasury = -30000 }
+		result = { remove_country_modifier = foc_rus_straits_lost prestige = 4 } }
+
+	focus = { id = viceroy era = building at = { 28 3 } icon = 57 days = 120
+		result = { add_country_modifier = { name = foc_rus_caucasus_roads duration = 1825 } } }
+
+	focus = { id = poland_law era = building at = { 27 4 } icon = 58 days = 120
+		excludes = { poland_schools }
+		result = { any_pop = { limit = { culture = polish } militancy = 1.5 consciousness = 0 } prestige = 3 } }
+
+	focus = { id = poland_schools era = building at = { 29 4 } icon = 59 days = 120
+		excludes = { poland_law }
+		result = { any_pop = { limit = { culture = polish } militancy = -1.5 consciousness = 1 } } }
+
+	focus = { id = technical_education era = building at = { 32 3 } icon = 60 days = 120
+		cost = { treasury = -10000 }
+		result = { any_pop = { limit = { type = clerks } literacy = 0.03 } } }
+
+	focus = { id = geographical era = building at = { 34 3 } icon = 61 days = 70
+		opens = 1845.1
+		result = { prestige = 3 } }
+
+	focus = { id = close_borders era = test at = { 0 6 } icon = 62 days = 70
+		opens = 1848.4 excludes = { storm_pass } by = 1848.12 penalty = trouble missed = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = 1 consciousness = 1 } }
+		result = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = -0.5 consciousness = -0.5 } prestige = -2 } }
+
+	focus = { id = storm_pass era = test at = { 2 6 } icon = 63 days = 70
+		opens = 1848.4 excludes = { close_borders } by = 1848.12
+		result = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = 0.25 consciousness = 1 } any_pop = { limit = { type = clerks } literacy = 0.02 } } }
+
+	focus = { id = heir era = test at = { 1 7 } icon = 64 days = 70
+		result = { prestige = 2 } }
+
+	focus = { id = council_land era = test at = { 1 8 } icon = 65 days = 240
+		reveal = { has_country_flag = foc_rus_council_experts_done has_country_flag = foc_rus_debt_to_investors } hint = { has_country_flag = foc_rus_council_experts_done }
+		result = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = -2 consciousness = 1 } any_pop = { limit = { type = aristocrats } militancy = 2 } } }
+
+	focus = { id = cholera era = test at = { 6 6 } icon = 66 days = 70
+		cost = { treasury = -15000 } by = 1848.12 penalty = trouble missed = { any_pop = { limit = { type = serfs } militancy = 1.5 consciousness = 1 } add_country_modifier = { name = foc_rus_epidemic duration = 730 } }
+		result = { any_pop = { limit = { type = serfs } militancy = -0.5 consciousness = 0 } } }
+
+	focus = { id = land_settlement era = test at = { 5 7 } icon = 67 days = 240
+		excludes = { nobility_land } cost = { treasury = -40000 } by = 1853.6 penalty = lasting missed = { any_pop = { limit = { type = serfs } militancy = 3 consciousness = 2 } add_country_modifier = { name = foc_rus_land_unsettled duration = -1 } } late = { any_pop = { limit = { type = serfs } militancy = 1 consciousness = 1 } }
+		result = { any_pop = { limit = { type = serfs } militancy = -3 consciousness = 1 } any_pop = { limit = { type = aristocrats } militancy = 3 } } }
+
+	focus = { id = nobility_land era = test at = { 7 7 } icon = 68 days = 240
+		excludes = { land_settlement } by = 1853.6
+		result = { any_pop = { limit = { type = aristocrats } militancy = -3 } any_pop = { limit = { type = serfs } militancy = 1.5 consciousness = 1 } treasury = 30000 add_country_modifier = { name = foc_rus_loyal_officers duration = 1825 } } }
+
+	focus = { id = end_serfdom era = test at = { 5 8 } icon = 69 days = 365
+		after = { land_settlement } reveal = { has_country_flag = foc_rus_obligated_done has_country_flag = foc_rus_inventories_done } hint = { has_country_flag = foc_rus_obligated_done } cost = { treasury = -75000 }
+		result = { any_pop = { limit = { type = serfs } militancy = -4 consciousness = 2 } any_pop = { limit = { type = aristocrats } militancy = 3 } prestige = 20 political_reform = peonage set_country_flag = serfdom_abolished_generic clr_country_flag = serfdom_not_abolished any_owned = { limit = { has_pop_type = serfs has_pop_type = labourers } serfs = { pop_type = labourers } } any_owned = { limit = { has_pop_type = serfs has_pop_type = farmers } serfs = { pop_type = farmers } } } }
+
+	focus = { id = rails_moscow era = test at = { 12 6 } icon = 70 days = 200
+		after_any = { crown_builds private_capital } cost = { treasury = -30000 } by = 1851.12 penalty = setback missed = { prestige = -10 add_country_modifier = { name = foc_rus_unfinished_line duration = 3650 } } late = { treasury = -20000 add_country_modifier = { name = foc_rus_doubt duration = 365 } } unless = { year = 1851 NOT = { OR = { has_country_flag = foc_rus_crown_builds_done has_country_flag = foc_rus_private_capital_done has_country_flag = foc_rus_crown_builds_run has_country_flag = foc_rus_private_capital_run } } }
+		result = { prestige = 10 add_country_modifier = { name = foc_rus_railway duration = 3650 } } }
+
+	focus = { id = rails_late era = test at = { 14 6 } icon = 71 days = 240
+		opens = 1852.1 reveal = { has_country_flag = foc_rus_rails_moscow_missed } cost = { treasury = -50000 }
+		result = { remove_country_modifier = foc_rus_unfinished_line add_country_modifier = { name = foc_rus_railway duration = 1825 } } }
+
+	focus = { id = workshop_empire era = test at = { 11 7 } icon = 72 days = 120
+		excludes = { empire_grain } needs = { has_country_flag = foc_rus_technical_education_done } cost = { treasury = -20000 }
+		result = { add_country_modifier = { name = foc_rus_workshops duration = 3650 } prestige = 4 } }
+
+	focus = { id = empire_grain era = test at = { 13 7 } icon = 73 days = 120
+		excludes = { workshop_empire }
+		result = { add_country_modifier = { name = foc_rus_harvest duration = 3650 } treasury = 10000 } }
+
+	focus = { id = rifles era = test at = { 17 6 } icon = 74 days = 200
+		cost = { treasury = -30000 } by = 1852.12 penalty = setback missed = { add_country_modifier = { name = foc_rus_old_muskets duration = 3650 } } late = { add_country_modifier = { name = foc_rus_old_muskets duration = 365 } }
+		result = { add_country_modifier = { name = foc_rus_rifles duration = 3650 } } }
+
+	focus = { id = military_steam era = test at = { 19 6 } icon = 75 days = 120
+		needs = { OR = { has_country_flag = foc_rus_rails_moscow_done has_country_flag = foc_rus_rails_late_done } } cost = { treasury = -15000 }
+		result = { add_country_modifier = { name = foc_rus_army_trains duration = 3650 } } }
+
+	focus = { id = sevastopol era = test at = { 17 7 } icon = 76 days = 120
+		cost = { treasury = -20000 } by = 1853.6 penalty = setback missed = { add_country_modifier = { name = foc_rus_open_fortress duration = 3650 } } late = { add_country_modifier = { name = foc_rus_open_fortress duration = 180 } }
+		result = { add_country_modifier = { name = foc_rus_fortress duration = 3650 } } }
+
+	focus = { id = rifles_abroad era = test at = { 19 7 } icon = 77 days = 120
+		reveal = { has_country_flag = foc_rus_rifles_missed } cost = { treasury = -60000 }
+		result = { remove_country_modifier = foc_rus_old_muskets } }
+
+	focus = { id = earthworks era = test at = { 18 8 } icon = 78 days = 90
+		reveal = { has_country_flag = foc_rus_sevastopol_missed } cost = { treasury = -40000 }
+		result = { remove_country_modifier = foc_rus_open_fortress } }
+
+	focus = { id = gendarme era = test at = { 22 6 } icon = 79 days = 120
+		opens = 1849.4 needs = { has_global_flag = hungarian_revolution_occurred } cost = { treasury = -25000 } excludes = { not_our_war } by = 1849.12 penalty = trouble missed = { relation = { who = AUS value = -75 } relation = { who = PRU value = -50 } prestige = -3 } unless = { OR = { NOT = { exists = AUS } NOT = { has_global_flag = hungarian_revolution_occurred } } }
+		result = { prestige = 5 war_exhaustion = 1 relation = { who = AUS value = 100 } } }
+
+	focus = { id = not_our_war era = test at = { 24 6 } icon = 80 days = 120
+		opens = 1849.4 needs = { has_global_flag = hungarian_revolution_occurred } excludes = { gendarme } by = 1849.12
+		result = { relation = { who = AUS value = -75 } war_exhaustion = -1 } }
+
+	focus = { id = vienna era = test at = { 22 7 } icon = 81 days = 120
+		opens = 1850.1 excludes = { berlin }
+		result = { relation = { who = AUS value = 75 } } }
+
+	focus = { id = berlin era = test at = { 24 7 } icon = 82 days = 120
+		opens = 1850.1 excludes = { vienna }
+		result = { relation = { who = PRU value = 100 } relation = { who = AUS value = -50 } } }
+
+	focus = { id = holy_places era = test at = { 22 8 } icon = 83 days = 70
+		opens = 1850.1 by = 1853.6 penalty = trouble missed = { prestige = -5 relation = { who = TUR value = -50 } } unless = { NOT = { exists = TUR } }
+		result = { prestige = 5 } }
+
+	focus = { id = constantinople era = test at = { 24 8 } icon = 84 days = 240
+		reveal = { has_country_flag = foc_rus_straits_sultan_done has_country_flag = foc_rus_steam_fleet_done has_country_flag = foc_rus_rifles_done } hint = { has_country_flag = foc_rus_straits_sultan_done }
+		result = { prestige = 10 } }
+
+	focus = { id = amur era = test at = { 27 6 } icon = 85 days = 120
+		cost = { treasury = -10000 }
+		result = { prestige = 5 } }
+
+	focus = { id = end_mountain_war era = test at = { 29 6 } icon = 86 days = 120
+		cost = { treasury = -20000 }
+		result = { war_exhaustion = -5 prestige = 5 } }
+
+	focus = { id = lecture_halls era = test at = { 32 6 } icon = 87 days = 70
+		opens = 1848.4 excludes = { theology_order }
+		result = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = 0 consciousness = 1 } any_pop = { limit = { type = clerks } literacy = 0.02 } } }
+
+	focus = { id = theology_order era = test at = { 34 6 } icon = 88 days = 70
+		opens = 1848.4 excludes = { lecture_halls }
+		result = { any_pop = { limit = { OR = { type = clerks type = clergymen type = craftsmen } } militancy = -1 consciousness = -0.5 } } }
+
+	focus = { id = writers era = test at = { 33 7 } icon = 89 days = 70
+		after_any = { lecture_halls theology_order }
+		result = { prestige = 2 } }
+}
