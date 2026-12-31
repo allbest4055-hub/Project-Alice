@@ -22,10 +22,12 @@ namespace ui {
 namespace {
 
 constexpr float cell_w = 82.0f;  // boxes usually stand two cells apart
-constexpr float cell_h = 146.0f;
+constexpr float cell_h = 170.0f;
 constexpr float box_w = 140.0f;
-constexpr float box_h = 108.0f;
-constexpr float plate_y = 70.0f; // where the name begins
+constexpr float box_h = 132.0f;
+constexpr float plate_y = 94.0f; // where the name begins
+constexpr float icon_size = 88.0f;
+constexpr int32_t large_in_a_row = 16; // the emblems for the page beside the tree lie in several pictures of so many
 constexpr float zooms[] = { 0.55f, 0.7f, 0.85f, 1.0f, 1.2f };
 constexpr int32_t unknown_icon = 15;
 constexpr float era_gap = 48.0f;     // above the first row of an era, for its name
@@ -505,6 +507,7 @@ public:
 			if(x > float(base_data.size.x) || y > float(base_data.size.y) || x + box_w * z < 0.0f || y + box_h * z < 0.0f)
 				continue;
 			bool faint = st == focus_tree::status::locked || st == focus_tree::status::closed || st >= focus_tree::status::early;
+			bool over_and_done = st == focus_tree::status::closed || st > focus_tree::status::early;
 			auto look_of = st == focus_tree::status::early ? focus_tree::status::locked : st > focus_tree::status::early ? focus_tree::status::closed : st; // the picture has nine
 			auto light = int32_t(i) == under ? ogl::color_modification::interactable : none;
 			if(int32_t(i) == selected)
@@ -513,7 +516,9 @@ public:
 				ogl::render_subsprite(state, light, int32_t(look_of), 9, float(x0) + x, float(y0) + y, box_w * z, box_h * z, boxes, ui::rotation::upright, false, false);
 			auto icon = st == focus_tree::status::hinted ? unknown_icon : tree->boxes[i].icon;
 			if(icons)
-				ogl::render_subsprite(state, faint ? ogl::color_modification::disabled : light, icon, icon_count(state), float(x0) + x + (box_w / 2.0f - 32.0f) * z, float(y0) + y + 5.0f * z, 64.0f * z, 64.0f * z, icons, ui::rotation::upright, false, false);
+				ogl::render_subsprite(state, over_and_done ? ogl::color_modification::disabled : light, icon, icon_count(state), float(x0) + x + (box_w - icon_size) / 2.0f * z, float(y0) + y + 4.0f * z, icon_size * z, icon_size * z, icons, ui::rotation::upright, false, false);
+			if(faint && !over_and_done) // still to come: in the shade, but with its colors
+				ogl::render_alpha_colored_rect(state, float(x0) + x + 5.0f * z, float(y0) + y + 5.0f * z, (box_w - 12.0f) * z, (plate_y - 6.0f) * z, 0.08f, 0.10f, 0.07f, int32_t(i) == under ? 0.2f : 0.42f);
 			if(st != focus_tree::status::hinted) {
 				auto color = faint ? ogl::color3f{ 0.55f, 0.55f, 0.48f } : ogl::color3f{ 0.97f, 0.92f, 0.79f };
 				auto at = plate_y * z + ((box_h - plate_y - 4.0f) * z - labels[i].height) / 2.0f;
@@ -768,6 +773,17 @@ std::string_view state_key(focus_tree::status s, std::vector<focus_tree::status>
 	}
 }
 
+// the emblem of the chosen project, large
+class page_emblem : public element_base {
+public:
+	int32_t icon = 0;
+	bool over = false;
+	void render(sys::state& state, int32_t x, int32_t y) noexcept override {
+		if(auto t = picture_of(state, "GFX_alice_focus_large_" + std::to_string(icon / large_in_a_row)); t)
+			ogl::render_subsprite(state, over ? ogl::color_modification::disabled : ogl::color_modification::none, icon % large_in_a_row, large_in_a_row, float(x), float(y), float(base_data.size.x), float(base_data.size.y), t, ui::rotation::upright, false, false);
+	}
+};
+
 // which era it is and what is left of it, beside the name of the tree
 class era_clock : public element_base {
 	short_text line;
@@ -820,6 +836,7 @@ class focus_tree_window : public window_element_base {
 public:
 	focus_canvas* canvas = nullptr;
 	era_clock* clock = nullptr;
+	page_emblem* emblem = nullptr;
 
 	void on_create(sys::state& state) noexcept override {
 		window_element_base::on_create(state);
@@ -834,6 +851,9 @@ public:
 		c->base_data.size = xy_pair{ 330, 26 };
 		clock = c.get();
 		add_child_to_front(std::move(c));
+		auto pic = std::make_unique<page_emblem>();
+		emblem = pic.get();
+		add_child_to_front(std::move(pic));
 		set_visible(state, false);
 	}
 	xy_pair canvas_place{ 12, 44 };
@@ -953,6 +973,15 @@ public:
 				text::close_layout_box(contents, box);
 			});
 		}
+		// the emblem is as large as the texts allow
+		auto spare = room - want_facts - want_story - 14;
+		int32_t side = spare >= 212 ? 200 : spare >= 172 ? 160 : room > 480 ? 120 : 84;
+		emblem->icon = hinted ? unknown_icon : b.icon;
+		emblem->over = st == focus_tree::status::closed || st == focus_tree::status::missed || st == focus_tree::status::expired;
+		emblem->base_data.position = xy_pair{ int16_t(x + (page_w - side) / 2), int16_t(y - 6) };
+		emblem->base_data.size = xy_pair{ int16_t(side), int16_t(side) };
+		y += side + 2;
+		room -= side + 2;
 		// the story may take what the facts leave, but both always get something
 		auto facts_h = std::min(want_facts, std::max(room / 2, room - want_story - 14));
 		auto story_h = std::min(want_story, room - facts_h - 14);

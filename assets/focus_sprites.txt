@@ -5,6 +5,36 @@ spriteTypes = {
 		noOfFrames = 90
 	}
 	spriteType = {
+		name = "GFX_alice_focus_large_0"
+		texturefile = "assets\\focus_large_0.png"
+		noOfFrames = 16
+	}
+	spriteType = {
+		name = "GFX_alice_focus_large_1"
+		texturefile = "assets\\focus_large_1.png"
+		noOfFrames = 16
+	}
+	spriteType = {
+		name = "GFX_alice_focus_large_2"
+		texturefile = "assets\\focus_large_2.png"
+		noOfFrames = 16
+	}
+	spriteType = {
+		name = "GFX_alice_focus_large_3"
+		texturefile = "assets\\focus_large_3.png"
+		noOfFrames = 16
+	}
+	spriteType = {
+		name = "GFX_alice_focus_large_4"
+		texturefile = "assets\\focus_large_4.png"
+		noOfFrames = 16
+	}
+	spriteType = {
+		name = "GFX_alice_focus_large_5"
+		texturefile = "assets\\focus_large_5.png"
+		noOfFrames = 16
+	}
+	spriteType = {
 		name = "GFX_alice_focus_boxes"
 		texturefile = "assets\\focus_boxes.png"
 		noOfFrames = 9
