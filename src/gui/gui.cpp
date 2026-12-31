@@ -1,4 +1,5 @@
 #include "gui_map_icons.hpp"
+#include "gui_battle_bubbles.hpp"
 #include "gui_element_base.hpp"
 #include "gui_templates.hpp"
 #include "game_scene.hpp"
@@ -1452,45 +1453,7 @@ void unit_counter_window::button_action(sys::state& state) noexcept {
 	if (hovered_part == unit_counter_part::frame || hovered_part == unit_counter_part::flag) {
 		toogle_grid(state, hovered_icon, false);
 	} else if (hovered_part == unit_counter_part::battle) {
-		auto prov = hovered_icon;
-		if(state.world.province_get_land_battle_location(prov).begin() != state.world.province_get_land_battle_location(prov).end()) {
-			auto b = *state.world.province_get_land_battle_location(prov).begin();
-
-			auto w = b.get_battle().get_war_from_land_battle_in_war();
-			land_combat_window* win = static_cast<land_combat_window*>(state.ui_state.army_combat_window);
-			win->battle = b.get_battle();
-			if(state.ui_state.army_combat_window->is_visible()) {
-				state.ui_state.army_combat_window->impl_on_update(state);
-			} else {
-				state.ui_state.army_combat_window->set_visible(state, true);
-				if(state.ui_state.province_window) {
-					state.ui_state.province_window->set_visible(state, false);
-					state.set_selected_province(dcon::province_id{});
-				}
-				if(state.ui_state.naval_combat_window) {
-					state.ui_state.naval_combat_window->set_visible(state, false);
-				}
-			}
-		}		
-		if(state.world.province_get_naval_battle_location(prov).begin() != state.world.province_get_naval_battle_location(prov).end()) {
-			auto b = *state.world.province_get_naval_battle_location(prov).begin();
-			auto w = b.get_battle().get_war_from_naval_battle_in_war();
-
-			naval_combat_window* win = static_cast<naval_combat_window*>(state.ui_state.naval_combat_window);
-			win->battle = b.get_battle();
-			if(state.ui_state.naval_combat_window->is_visible()) {
-				state.ui_state.naval_combat_window->impl_on_update(state);
-			} else {
-				state.ui_state.naval_combat_window->set_visible(state, true);
-				if(state.ui_state.province_window) {
-					state.ui_state.province_window->set_visible(state, false);
-					state.set_selected_province(dcon::province_id{});
-				}
-				if(state.ui_state.army_combat_window) {
-					state.ui_state.army_combat_window->set_visible(state, false);
-				}
-			}
-		}
+		open_battle_at(state, hovered_icon);
 	}
 }
 void unit_counter_window::button_shift_action(sys::state& state) noexcept {

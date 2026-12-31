@@ -15,6 +15,7 @@
 #include "demographics_templates.hpp"
 #include "province.hpp"
 #include "fronts.hpp"
+#include "gui_battle_bubbles.hpp"
 #include "military.hpp"
 #include "nations.hpp"
 
@@ -79,6 +80,61 @@ struct flag_watch {
 };
 inline flag_watch watch;
 
+// -forecast: with -headless -years, compares the chance that the battle bubbles show on the third day of a land battle with its outcome
+struct battle_forecast {
+	struct entry {
+		ui::battle_outlook seen;
+		sys::date start;
+		std::vector<dcon::army_id> attackers;
+		std::vector<dcon::army_id> defenders;
+	};
+	bool on = false;
+	std::vector<entry> running;
+	int32_t battles[10] = {};
+	int32_t won[10] = {};
+	int32_t unclear = 0;
+
+	void check(sys::state& state) {
+		if(!on)
+			return;
+		for(size_t i = running.size(); i-- > 0;) {
+			auto& e = running[i];
+			if(ui::still_fought(state, e.seen) && ui::battle_start(state, e.seen) == e.start)
+				continue;
+			auto holds = [&](std::vector<dcon::army_id> const& armies) {
+				return std::any_of(armies.begin(), armies.end(), [&](dcon::army_id a) {
+					return state.world.army_is_valid(a) && !state.world.army_get_is_retreating(a) && state.world.army_get_location_from_army_location(a) == e.seen.place;
+				});
+			};
+			bool attacker = holds(e.attackers), defender = holds(e.defenders);
+			if(attacker == defender) {
+				++unclear;
+			} else {
+				auto group = std::clamp(int32_t(e.seen.attacker_chance * 10.0f), 0, 9);
+				++battles[group];
+				won[group] += attacker ? 1 : 0;
+			}
+			running.erase(running.begin() + i);
+		}
+		for(auto b : state.world.in_land_battle) {
+			if(state.current_date.value - b.get_start_date().value != 2)
+				continue;
+			entry e{ ui::assess_battle(state, b.id), b.get_start_date(), {}, {} };
+			for(auto par : b.get_army_battle_participation())
+				(military::is_attacker_in_battle(state, par.get_army()) ? e.attackers : e.defenders).push_back(par.get_army());
+			running.push_back(std::move(e));
+		}
+	}
+	void report() const {
+		if(!on)
+			return;
+		for(int32_t i = 0; i < 10; ++i)
+			printf("FORECAST %d-%d%%: %d battles, attacker won %.0f%%\n", i * 10, i * 10 + 10, battles[i], battles[i] > 0 ? 100.0 * won[i] / battles[i] : 0.0);
+		printf("FORECAST unclear=%d\n", unclear);
+	}
+};
+inline battle_forecast forecast;
+
 inline void dump_month(sys::state& state, FILE* nations_csv, FILE* prices_csv, FILE* provinces_csv, std::string const& date) {
 	// province index is Alice's own (land provinces first), not the Vic2 definition.csv number
 	for(int32_t i = 0; i < state.province_definitions.first_sea_province.index(); ++i) {
@@ -140,6 +196,7 @@ inline void run(sys::state& state, int years, std::string const& dump_dir) {
 	while(years > 0) {
 		command::execute_pending_commands(state);
 		state.single_game_tick();
+		forecast.check(state);
 		auto ymd = state.current_date.to_ymd(state.start_date);
 		if(ymd.day == 1)
 			watch.check(state);
@@ -160,6 +217,7 @@ inline void run(sys::state& state, int years, std::string const& dump_dir) {
 		if(ymd.year >= end_year)
 			break;
 	}
+	forecast.report();
 	printf("TOTAL years=%d secs=%.3f\n", years, std::chrono::duration<double>(clock::now() - t_start).count());
 	fflush(stdout);
 	if(nations_csv) {

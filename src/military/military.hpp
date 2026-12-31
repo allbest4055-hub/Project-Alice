@@ -508,6 +508,10 @@ void sort_reserves_by_deployment_order(sys::state& state, dcon::dcon_vv_fat_id<b
 uint8_t get_effective_regiment_dig_in(const sys::state& state, battle_regiment bat_regiment, float recon);
 // calculates the effective recon value of the attacking side in a battle
 float get_effective_battle_attacker_recon(const sys::state& state, dcon::land_battle_id battle);
+float get_combat_roll_modifier(int32_t roll);
+int32_t get_combat_fort_level(sys::state& state, dcon::province_id location);
+float unit_get_effective_default_org(const sys::state& state, dcon::regiment_id reg);
+dcon::nation_id tech_nation_for_regiment(const sys::state& state, dcon::regiment_id r);
 float get_army_recon_eff(sys::state& state, dcon::army_id army);
 float get_army_siege_eff(sys::state& state, dcon::army_id army);
 dcon::nation_id tech_nation_for_army(const sys::state& state, dcon::army_id army);

@@ -1,0 +1,85 @@
+alice_battle_of;Battle of ?Y$x$?!
+alice_battle_of_sea;Naval battle: ?Y$x$?!
+alice_battle_our_chance;Our chance to win:
+alice_battle_their_chance;Chance of the attackers:
+alice_battle_days;Day $x$ of the battle
+alice_battle_attackers;Attackers:
+alice_battle_defenders;Defenders:
+alice_battle_general;General: $x$
+alice_battle_admiral;Admiral: $x$
+alice_battle_regiments;Regiments in the line: ?Y$x$?!, in reserve: ?Y$y$?!
+alice_battle_soldiers;Soldiers: ?Y$x$?!, lost so far: ?R$y$?!
+alice_battle_ships;Ships fighting: ?Y$x$?!, lost so far: ?R$y$?!
+alice_battle_click_tt;Click: open the battle. The ring shows how close the weaker side is to breaking.
+alice_battle_several;?Y$x$?! battles here:
+alice_battle_more;and $x$ more
+alice_battle_several_tt;Click: go closer.
+alice_war_leader;War leader
+alice_war_regiments;Regiments
+alice_war_ships;Ships
+alice_war_losses;Lost in our battles
+alice_war_reserves;Can still be mobilised
+alice_war_exhaustion;War exhaustion
+alice_war_go;Go there
+alice_war_score;War score
+alice_war_score_battles;Battles
+alice_war_score_occupation;Occupation
+alice_war_score_goals;War goals
+alice_war_score_blockade;Blockade
+alice_war_peace;Offer peace
+alice_war_diplomacy;Diplomacy
+alice_war_us_attacking;Our side: attacking
+alice_war_us_defending;Our side: defending
+alice_war_them_attacking;Enemy: attacking
+alice_war_them_defending;Enemy: defending
+alice_war_since;Since $date$ ($x$ days)
+alice_war_fought;Battles fought: $x$
+alice_war_battles_now;Battles now: $x$
+alice_war_finished;Our latest battles
+alice_war_finished_none;Our latest battles: none yet
+alice_war_goals;War goals: $x$
+alice_war_we_hold;We hold $x$ provinces
+alice_war_they_hold;They hold $x$ of ours
+alice_war_losses_ships;$x$ ships
+alice_war_row_regiments;$x$ regiments
+alice_war_row_ships;$x$ ships
+alice_war_row_days;Day $x$
+alice_war_peace_no;No peace offer possible now
+alice_war_peace_whole;Peace ends the war for everybody
+alice_war_peace_separate;Separate peace with $x$
+alice_war_score_tt;From -100 to +100, seen from our side. It decides what can be demanded. At 100 the enemy has to accept.
+alice_war_score_battles_tt;Points for won battles. They follow the difference in losses.
+alice_war_score_occupation_tt;Points for the occupied part of the war leaders' countries. Occupying a whole country brings 100.
+alice_war_score_goals_tt;Points that war goals collect over time. A goal gains while we hold what it is about, and loses when nothing is held for too long.
+alice_war_score_blockade_tt;Points for blockaded ports of the war leaders.
+alice_war_bar_tt;The yellow marks show the cost of all war goals. Ours: ?Y$x$?!. Theirs: ?Y$y$?!.
+alice_war_losses_tt;Soldiers and ships lost in finished battles of our own armies and navies. The game keeps no figures for the battles of others. Counting starts when the game is loaded.
+alice_war_reserves_tt;Regiments that the countries of this side could still raise by mobilising.
+alice_war_exhaustion_tt;War exhaustion of the war leader. The higher it is, the sooner he makes peace.
+alice_war_more_tt;Everybody on this side:
+alice_war_nation_tt;Regiments: ?Y$x$?!, ships: ?Y$y$?!
+alice_war_finished_tt;The latest battles of our own armies and navies since the game was loaded. Losses: ours : theirs. Mouse wheel: older ones.
+alice_war_goals_tt;Green: ours. Red: theirs. The figures are the points collected so far and the cost in a peace offer. Mouse wheel: more.
+alice_war_goal_yes;Cost: ?Y$x$?!. ?GOur war score is high enough to demand this.?!
+alice_war_goal_no;Cost: ?Y$x$?!. ?ROur war score is still too low to demand this.?!
+alice_war_goal_they_yes;Cost: ?Y$x$?!. ?RTheir war score is high enough to demand this.?!
+alice_war_goal_they_no;Cost: ?Y$x$?!. ?GTheir war score is too low to demand this.?!
+alice_war_finished_won;?GWon?!, war score: $x$
+alice_war_finished_lost;?RLost?!, war score: $x$
+alice_war_finished_soldiers;Soldiers lost: ours ?Y$x$?!, theirs ?Y$y$?!
+alice_war_finished_ships;Ships lost: ours ?Y$x$?!, theirs ?Y$y$?!
+alice_war_row_tt;Click: go there.
+alice_war_go_tt;Shows an occupied province. Click again for the next one.
+alice_war_page_tt;Our other wars
+alice_war_close_tt;Close (Esc)
+alice_war_peace_tt;Opens the peace offer for this war.
+alice_war_peace_no_tt;Only the war leaders and their direct enemies can make peace. Another offer may also be waiting for an answer.
+alice_war_diplomacy_tt;Opens the diplomacy window at the enemy war leader.
+alice_war_state_winning;?GWe are winning?! ($x$)
+alice_war_state_ahead;?GWe are ahead?! ($x$)
+alice_war_state_even;?YNobody is ahead?! ($x$)
+alice_war_state_behind;?RWe are behind?! ($x$)
+alice_war_state_losing;?RWe are losing?! ($x$)
+alice_war_chip_sides;Countries on our side: ?Y$x$?!, against us: ?Y$y$?!
+alice_war_chip_tt;Click: war overview. Right click: go to the next battle.
+alice_war_chip_further;$x$ more wars. Click: war overview. Its arrows lead through all wars.

@@ -1,0 +1,63 @@
+# Loaded when the game starts, not stored in scenarios. Written by a script
+spriteTypes = {
+	spriteType = {
+		name = "GFX_alice_battle_bubble"
+		texturefile = "assets\\war_bubble.png"
+		noOfFrames = 4
+	}
+	spriteType = {
+		name = "GFX_alice_battle_bubble_ring"
+		texturefile = "assets\\war_bubble_ring.png"
+		noOfFrames = 17
+	}
+	spriteType = {
+		name = "GFX_alice_war_chip"
+		texturefile = "assets\\war_chip.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_flag_small"
+		texturefile = "assets\\war_flag_small.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_flag_big"
+		texturefile = "assets\\war_flag_big.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_window"
+		texturefile = "assets\\war_window.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_close"
+		texturefile = "assets\\war_close.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_arrows"
+		texturefile = "assets\\war_arrows.png"
+		noOfFrames = 2
+	}
+	spriteType = {
+		name = "GFX_alice_war_button"
+		texturefile = "assets\\war_button.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_button_peace"
+		texturefile = "assets\\war_button_peace.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_go"
+		texturefile = "assets\\war_go.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_row"
+		texturefile = "assets\\war_row.png"
+	}
+	spriteType = {
+		name = "GFX_alice_war_marks"
+		texturefile = "assets\\war_marks.png"
+		noOfFrames = 3
+	}
+	spriteType = {
+		name = "GFX_alice_war_score_frame"
+		texturefile = "assets\\war_score_frame.png"
+	}
+}

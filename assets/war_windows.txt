@@ -1,0 +1,985 @@
+# Loaded when the game starts, not stored in scenarios: changing it keeps scenarios and saved games valid
+# Written by a script; positions are in pixels
+guiTypes = {
+    windowType = {
+        name = "alice_war_overview"
+        position = { 0 0 }
+        size = { 860 560 }
+        moveable = 1
+        Orientation = "UPPER_LEFT"
+
+        iconType = {
+            name = "background"
+            spriteType = "GFX_alice_war_window"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        guiButtonType = {
+            name = "previous"
+            position = { 10 7 }
+            quadTextureSprite = "GFX_alice_war_arrows"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "page"
+            position = { x = 34 y = 9 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 44
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        guiButtonType = {
+            name = "next"
+            position = { 80 7 }
+            quadTextureSprite = "GFX_alice_war_arrows"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "title"
+            position = { x = 110 y = 8 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 640
+            maxHeight = 20
+            fixedsize = yes
+            format = centre
+        }
+
+        guiButtonType = {
+            name = "close"
+            position = { 830 8 }
+            quadTextureSprite = "GFX_alice_war_close"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "us_heading"
+            position = { x = 14 y = 41 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 280
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        guiButtonType = {
+            name = "us_flag"
+            position = { 16 64 }
+            quadTextureSprite = "GFX_alice_war_flag_big"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "us_leader"
+            position = { x = 78 y = 64 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 216
+            maxHeight = 20
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "us_leader_label"
+            position = { x = 78 y = 84 }
+            font = "Arial12"
+            text = "alice_war_leader"
+            maxWidth = 216
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "us_ally0"
+            position = { 16 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "us_ally1"
+            position = { 47 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "us_ally2"
+            position = { 78 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "us_ally3"
+            position = { 109 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "us_ally4"
+            position = { 140 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "us_ally5"
+            position = { 171 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "us_ally6"
+            position = { 202 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "us_ally7"
+            position = { 233 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "us_more"
+            position = { x = 264 y = 106 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 32
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "us_regiments_label"
+            position = { x = 18 y = 128 }
+            font = "Arial14"
+            text = "alice_war_regiments"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "us_regiments"
+            position = { x = 192 y = 128 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "us_ships_label"
+            position = { x = 18 y = 146 }
+            font = "Arial14"
+            text = "alice_war_ships"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "us_ships"
+            position = { x = 192 y = 146 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "us_losses_label"
+            position = { x = 18 y = 164 }
+            font = "Arial14"
+            text = "alice_war_losses"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "us_losses"
+            position = { x = 192 y = 164 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "us_reserves_label"
+            position = { x = 18 y = 182 }
+            font = "Arial14"
+            text = "alice_war_reserves"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "us_reserves"
+            position = { x = 192 y = 182 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "us_exhaustion_label"
+            position = { x = 18 y = 200 }
+            font = "Arial14"
+            text = "alice_war_exhaustion"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "us_exhaustion"
+            position = { x = 192 y = 200 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "us_occupied"
+            position = { x = 18 y = 234 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 186
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "us_go"
+            position = { 208 230 }
+            quadTextureSprite = "GFX_alice_war_go"
+            buttonText = "alice_war_go"
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "them_heading"
+            position = { x = 566 y = 41 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 280
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        guiButtonType = {
+            name = "them_flag"
+            position = { 568 64 }
+            quadTextureSprite = "GFX_alice_war_flag_big"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "them_leader"
+            position = { x = 630 y = 64 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 216
+            maxHeight = 20
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "them_leader_label"
+            position = { x = 630 y = 84 }
+            font = "Arial12"
+            text = "alice_war_leader"
+            maxWidth = 216
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "them_ally0"
+            position = { 568 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "them_ally1"
+            position = { 599 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "them_ally2"
+            position = { 630 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "them_ally3"
+            position = { 661 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "them_ally4"
+            position = { 692 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "them_ally5"
+            position = { 723 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "them_ally6"
+            position = { 754 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "them_ally7"
+            position = { 785 105 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "them_more"
+            position = { x = 816 y = 106 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 32
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "them_regiments_label"
+            position = { x = 570 y = 128 }
+            font = "Arial14"
+            text = "alice_war_regiments"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "them_regiments"
+            position = { x = 744 y = 128 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "them_ships_label"
+            position = { x = 570 y = 146 }
+            font = "Arial14"
+            text = "alice_war_ships"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "them_ships"
+            position = { x = 744 y = 146 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "them_losses_label"
+            position = { x = 570 y = 164 }
+            font = "Arial14"
+            text = "alice_war_losses"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "them_losses"
+            position = { x = 744 y = 164 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "them_reserves_label"
+            position = { x = 570 y = 182 }
+            font = "Arial14"
+            text = "alice_war_reserves"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "them_reserves"
+            position = { x = 744 y = 182 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "them_exhaustion_label"
+            position = { x = 570 y = 200 }
+            font = "Arial14"
+            text = "alice_war_exhaustion"
+            maxWidth = 180
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "them_exhaustion"
+            position = { x = 744 y = 200 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "them_occupied"
+            position = { x = 570 y = 234 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 186
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "them_go"
+            position = { 760 230 }
+            quadTextureSprite = "GFX_alice_war_go"
+            buttonText = "alice_war_go"
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "score_label"
+            position = { x = 312 y = 41 }
+            font = "Arial14"
+            text = "alice_war_score"
+            maxWidth = 236
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "score"
+            position = { x = 312 y = 64 }
+            font = "Arial24"
+            text = ""
+            maxWidth = 236
+            maxHeight = 30
+            fixedsize = yes
+            format = centre
+        }
+
+        iconType = {
+            name = "score_bar"
+            spriteType = "GFX_alice_war_score_frame"
+            position = { 314 102 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "score_battles_label"
+            position = { x = 316 y = 128 }
+            font = "Arial14"
+            text = "alice_war_score_battles"
+            maxWidth = 150
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "score_battles"
+            position = { x = 446 y = 128 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "score_occupation_label"
+            position = { x = 316 y = 146 }
+            font = "Arial14"
+            text = "alice_war_score_occupation"
+            maxWidth = 150
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "score_occupation"
+            position = { x = 446 y = 146 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "score_goals_label"
+            position = { x = 316 y = 164 }
+            font = "Arial14"
+            text = "alice_war_score_goals"
+            maxWidth = 150
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "score_goals"
+            position = { x = 446 y = 164 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "score_blockade_label"
+            position = { x = 316 y = 182 }
+            font = "Arial14"
+            text = "alice_war_score_blockade"
+            maxWidth = 150
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "score_blockade"
+            position = { x = 446 y = 182 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 98
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "since"
+            position = { x = 312 y = 212 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 236
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "fought"
+            position = { x = 312 y = 232 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 236
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "battles_heading"
+            position = { x = 14 y = 273 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 406
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "finished_heading"
+            position = { x = 14 y = 386 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 406
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "goals_heading"
+            position = { x = 440 y = 273 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 406
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "peace"
+            position = { 8 522 }
+            quadTextureSprite = "GFX_alice_war_button_peace"
+            buttonText = "alice_war_peace"
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "diplomacy"
+            position = { 206 522 }
+            quadTextureSprite = "GFX_alice_war_button"
+            buttonText = "alice_war_diplomacy"
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "peace_hint"
+            position = { x = 408 y = 529 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 440
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+    }
+
+    windowType = {
+        name = "alice_war_battle_row"
+        position = { 0 0 }
+        size = { 410 22 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_war_row"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "chance"
+            position = { x = 5 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 30
+            maxHeight = 18
+            fixedsize = yes
+            format = centre
+        }
+
+        instantTextBoxType = {
+            name = "place"
+            position = { x = 42 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 158
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "forces"
+            position = { x = 200 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 130
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "days"
+            position = { x = 330 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 74
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+    }
+
+    windowType = {
+        name = "alice_war_finished_row"
+        position = { 0 0 }
+        size = { 410 22 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_war_row"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "place"
+            position = { x = 14 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 128
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "date"
+            position = { x = 144 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 116
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "losses"
+            position = { x = 260 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 144
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+    }
+
+    windowType = {
+        name = "alice_war_goal_row"
+        position = { 0 0 }
+        size = { 410 22 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_war_row"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "flag"
+            position = { 4 2 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "goal"
+            position = { x = 37 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 246
+            maxHeight = 18
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "ticking"
+            position = { x = 283 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 52
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        instantTextBoxType = {
+            name = "cost"
+            position = { x = 335 y = 2 }
+            font = "Arial14"
+            text = ""
+            maxWidth = 44
+            maxHeight = 18
+            fixedsize = yes
+            format = right
+        }
+
+        iconType = {
+            name = "mark"
+            spriteType = "GFX_alice_war_marks"
+            position = { 388 3 }
+            Orientation = "UPPER_LEFT"
+        }
+
+    }
+
+    windowType = {
+        name = "alice_war_chip"
+        position = { 0 0 }
+        size = { 84 30 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        guiButtonType = {
+            name = "button"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_war_chip"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
+            name = "flag"
+            position = { 5 5 }
+            quadTextureSprite = "GFX_alice_war_flag_small"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        instantTextBoxType = {
+            name = "score"
+            position = { x = 34 y = 6 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 46
+            maxHeight = 20
+            fixedsize = yes
+            format = centre
+        }
+
+    }
+
+    windowType = {
+        name = "alice_war_chips"
+        position = { 560 124 }
+        size = { 704 30 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+    }
+
+    windowType = {
+        name = "alice_battle_bubbles"
+        position = { 0 0 }
+        size = { 1 1 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+    }
+
+}

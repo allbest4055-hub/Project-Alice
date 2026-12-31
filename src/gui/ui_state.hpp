@@ -54,6 +54,7 @@ struct state {
 	xy_pair relative_mouse_location = xy_pair{ 0, 0 };
 	std::unique_ptr<element_base> units_root;
 	std::unique_ptr<element_base> unit_counter_box;
+	std::unique_ptr<element_base> battle_bubbles; // over the unit counters
 	std::unique_ptr<element_base> colonization_icons_root;
 
 	std::unique_ptr<element_base> rgos_root;
@@ -134,6 +135,7 @@ struct state {
 	element_base* army_group_window_land = nullptr;
 	element_base* front_bar = nullptr;
 	element_base* army_list = nullptr;
+	element_base* war_overview = nullptr;
 	element_base* multi_unit_selection_window = nullptr;
 	element_base* msg_log_window = nullptr;
 	element_base* msg_window = nullptr;
