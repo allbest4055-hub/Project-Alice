@@ -118,6 +118,10 @@ public:
 
 	bool screen_to_map(const screen_space::point_ui screen_pos, glm::vec2 screen_size, sys::projection_mode view_mode, map_space::point_normalized_inverted_y& map_pos);
 
+	void set_zoom(float value) {
+		zoom = value;
+		has_zoom_changed = true;
+	}
 	float get_zoom() {
 		return zoom;
 	}

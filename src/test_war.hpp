@@ -48,10 +48,14 @@ inline bool prepare(sys::state& state, std::string const& me, std::string const&
 		});
 		military::create_war(state, us, them, cb, dcon::state_definition_id{}, dcon::national_identity_id{}, dcon::nation_id{});
 	}
+	// everybody who joined would report it: the player knows about this war
+	while(state.new_messages.front())
+		state.new_messages.pop();
 	static dcon::province_id look_at;
 	look_at = border_between(state, us, them);
 	state.ui_state.invoke_on_ui_thread([](sys::state& state, ui::ui_function_argument) {
 		command::notify_start_game(state);
+		state.map_state.set_zoom(15.0f);
 		state.map_state.center_map_on_province(state, look_at);
 	});
 	return true;
