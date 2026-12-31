@@ -920,6 +920,48 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			check(false, b.key + (flag(b.late_flag) ? " was late" : " was missed"));
 	}
 	check(done >= 40 || !second, "a careful player finishes " + std::to_string(done) + " projects and waits " + std::to_string(idle) + " days");
+	// 4: late, missed and repaired (only when asked for)
+	if(parts.find('4') != std::string::npos) {
+		auto find = [&](std::string const& name) {
+			for(size_t i = 0; i < t->boxes.size(); ++i) {
+				if(t->boxes[i].key == "foc_" + t->id + "_" + name)
+					return int32_t(i);
+			}
+			return 0;
+		};
+		auto until = [&](int32_t y, int32_t m, int32_t d) {
+			sys::date to(sys::year_month_day{ y, uint16_t(m), uint16_t(d) }, state.start_date);
+			while(state.current_date < to)
+				state.single_game_tick();
+		};
+		auto start = [&](int32_t i) {
+			state.world.nation_set_treasury(us, 1000000.0f);
+			command::take_decision(state, us, t->boxes[i].start);
+			command::execute_pending_commands(state);
+			check(focus_tree::running(state, us, *t) == i, day() + " begins " + t->boxes[i].key);
+		};
+		auto has_modifier = [&](std::string_view name) {
+			for(auto& m : state.world.nation_get_current_modifiers(us)) {
+				if(text::produce_simple_string(state, state.world.modifier_get_name(m.mod_id)) == name)
+					return true;
+			}
+			return false;
+		};
+		until(1842, 3, 1);
+		auto silver = find("silver_rouble"), again = find("silver_again"), road = find("iron_road");
+		check(look()[silver] == status::missed && has_modifier("Paper money"), "the silver rouble is missed and paper money hurts");
+		start(again);
+		until(1842, 9, 25);
+		check(focus_tree::is_done(state, us, t->boxes[again]) && !has_modifier("Paper money"), "repaired: paper money no longer hurts");
+		until(1842, 12, 10);
+		start(road);
+		until(1843, 2, 10);
+		check(look()[road] == status::running, "the road still runs after its deadline and is not missed");
+		until(1843, 3, 1);
+		check(focus_tree::is_done(state, us, t->boxes[road]) && flag(t->boxes[road].late_flag) && !flag(t->boxes[road].missed_flag) && has_modifier("Investors in doubt"), "it came late, and that has its price");
+		until(1844, 3, 1);
+		check(has_modifier("The question nobody answered"), "nobody answered the peasants");
+	}
 	// 3: the ai
 	begin(false);
 	while(third && state.current_date < end())
