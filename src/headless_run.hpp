@@ -16,6 +16,7 @@
 #include "demographics_templates.hpp"
 #include "province.hpp"
 #include "fronts.hpp"
+#include "focus_tree.hpp"
 #include "fleets.hpp"
 #include "gui_battle_bubbles.hpp"
 #include "military.hpp"
@@ -695,6 +696,126 @@ inline std::string province_label(sys::state& state, dcon::province_id p) {
 
 // -headless -garrison-test TAG ENEMY DAYS: the nearest armies of TAG guard its states along the border with ENEMY, or all coastal states if
 // there is no border. Exits with 1 if no post was ever held or the order did not survive a save.
+// -headless -focus-test TAG YEARS : plays the country's focus tree through ordinary commands and checks the rules, then lets the ai play it
+inline int run_focus_test(sys::state& state, std::string const& tag, int years) {
+	using focus_tree::status;
+	dcon::nation_id us;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(tag_of(state, n) == tag && state.world.nation_get_owned_province_count(n) > 0)
+			us = n;
+	});
+	int failed = 0;
+	auto check = [&](bool ok, std::string const& what) {
+		printf("FOCUS %s: %s\n", ok ? "ok  " : "FAIL", what.c_str());
+		fflush(stdout);
+		failed += ok ? 0 : 1;
+	};
+	focus_tree::load(state);
+	state.local_player_nation = us;
+	state.world.nation_set_is_player_controlled(us, true);
+	state.world.force_create_player_nation(us, state.local_player_id);
+	state.user_settings.autosaves = sys::autosave_frequency::none;
+	auto t = focus_tree::tree_of(state, us);
+	if(!t) {
+		printf("FOCUS no tree for %s\n", tag.c_str());
+		return 1;
+	}
+	auto find = [&](std::string const& name) {
+		for(size_t i = 0; i < t->boxes.size(); ++i) {
+			if(t->boxes[i].key == "foc_" + t->id + "_" + name)
+				return int32_t(i);
+		}
+		printf("FOCUS no box %s\n", name.c_str());
+		return 0;
+	};
+	auto st = [&](int32_t i) { return focus_tree::status_of(state, us, *t, i); };
+	auto days = [&](int n) {
+		for(int i = 0; i < n; ++i)
+			state.single_game_tick();
+	};
+	auto money = [&]() { return state.world.nation_get_stockpiles(us, economy::money); };
+	auto rich = [&]() { state.world.nation_set_stockpiles(us, economy::money, 1000000.0f); };
+	auto start = [&](int32_t i) { command::take_decision(state, us, t->boxes[i].start); command::take_decision(state, us, t->boxes[i].start); command::execute_pending_commands(state); };
+	auto run_to_end = [&](std::string const& name) {
+		auto i = find(name);
+		rich();
+		start(i);
+		if(st(i) != status::running)
+			check(false, name + " would not start");
+		days(t->boxes[i].days + 1);
+		if(st(i) != status::done)
+			check(false, name + " is not done in time");
+	};
+	days(2);
+	rich();
+	auto a = find("iron_road");
+	check(st(a) == status::available, "the first box can begin");
+	check(st(find("crown_builds")) == status::locked, "the second row waits for it");
+	check(st(find("investors")) == status::hidden, "the hidden box is hidden");
+	auto before = money();
+	start(a);
+	check(st(a) == status::running, "it runs");
+	check(std::abs(before - money() - 10000.0f) < 1.0f, "it was paid once, though ordered twice: " + std::to_string(before - money()));
+	check(!focus_tree::any_available(state, us, *t), "nothing else can begin meanwhile");
+	auto d = focus_tree::finish_date(state, us, t->boxes[a]);
+	check(d && int(d.value) - int(state.current_date.value) == t->boxes[a].days, "days left: " + std::to_string(int(d.value) - int(state.current_date.value)));
+	days(40);
+	command::take_decision(state, us, t->cancel);
+	command::execute_pending_commands(state);
+	check(st(a) == status::available, "stopped after 40 days, can begin again");
+	days(10);
+	start(a);
+	days(45); // the first clock runs out here
+	check(st(a) == status::running, "the clock of the stopped attempt does not finish the new one");
+	days(t->boxes[a].days - 45 - 1);
+	check(st(a) == status::running, "still running the day before");
+	days(1);
+	check(st(a) == status::done, "finished on the day");
+	check(state.pending_n_event.empty() || std::none_of(state.pending_n_event.begin(), state.pending_n_event.end(), [&](event::pending_human_n_event const& e) { return e.e == t->boxes[a].finish; }), "no empty event window");
+
+	auto c = find("crown_builds"), p = find("private_capital");
+	rich();
+	state.world.nation_set_administrative_spending(us, int8_t(100));
+	start(c);
+	check(st(c) == status::running, "crown_builds runs");
+	days(80);
+	sys::write_save_file(state, sys::save_type::normal, "focus test", "focus_test");
+	auto left = int(focus_tree::finish_date(state, us, t->boxes[c]).value) - int(state.current_date.value);
+	days(5);
+	bool loaded = sys::try_read_save_file(state, NATIVE("focus_test.bin")).has_value();
+	state.fill_unsaved_data();
+	state.world.nation_set_is_player_controlled(us, true);
+	focus_tree::load(state);
+	t = focus_tree::tree_of(state, us);
+	check(loaded && st(c) == status::running && int(focus_tree::finish_date(state, us, t->boxes[c]).value) - int(state.current_date.value) == left, "saved and loaded while running, " + std::to_string(left) + " days left");
+	state.world.nation_set_administrative_spending(us, int8_t(100));
+	days(left);
+	check(st(c) == status::done, "done after loading");
+	check(!(t->boxes[c].lapsed_flag && state.world.nation_get_flag_variables(us, t->boxes[c].lapsed_flag)), "the budget was kept, the good result came");
+	check(st(p) == status::closed, "the other way is closed for good");
+	check(st(find("american_expertise")) != status::locked, "one of two ways is enough for the next box");
+	run_to_end("american_expertise");
+	run_to_end("military_steam");
+	run_to_end("serf_labour");
+	run_to_end("nobility");
+	check(st(find("kiselev")) == status::closed, "nobility closes kiselev");
+
+	// the ai, from here on and in the same campaign
+	state.world.nation_set_is_player_controlled(us, false);
+	int32_t done_before = 0, done_after = 0;
+	for(auto& b : t->boxes)
+		done_before += focus_tree::is_done(state, us, b) ? 1 : 0;
+	rich();
+	days(365 * years);
+	for(size_t i = 0; i < t->boxes.size(); ++i) {
+		done_after += focus_tree::is_done(state, us, t->boxes[i]) ? 1 : 0;
+		printf("  %-28s %d\n", t->boxes[i].key.c_str(), int(st(int32_t(i))));
+	}
+	check(done_after > done_before, "the ai went on: " + std::to_string(done_before) + " -> " + std::to_string(done_after));
+	printf("FOCUS RESULT %s\n", failed == 0 ? "passed" : "FAILED");
+	return failed == 0 ? 0 : 1;
+}
+
 inline int run_garrison_test(sys::state& state, std::string const& tag, std::string const& enemy, int days) {
 	dcon::nation_id us, them;
 	if(!begin_orders_test(state, tag, enemy, us, them))
