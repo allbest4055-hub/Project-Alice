@@ -1259,6 +1259,15 @@ inline int run_budget_test(sys::state& state, std::string const& tag, int32_t da
 				b.education_wages.actual_spending, b.domestic_investments.actual_spending, b.overseas_penalty.actual_spending, b.subsidy.actual_spending, b.construction_supplies.actual_spending, b.military_supplies_land.actual_spending,
 				b.military_supplies_navy.actual_spending, b.stockpile.actual_spending, b.total_actual_spending, d % 30 == 0 ? ("  | " + works()).c_str() : "");
 		}
+		if(d % 15 == 0) { // the goods of the overseas upkeep, where they are bought
+			auto m = state.world.state_instance_get_market_from_local_market(state.world.province_get_state_membership(state.world.nation_get_capital(us)));
+			state.world.for_each_commodity([&](dcon::commodity_id c) {
+				if(state.world.commodity_get_overseas_penalty(c))
+					printf("    overseas: %d provinces of %d, %s price %.3f (base %.3f), supply %.2f, demand %.2f, bought %.0f%%\n", state.world.nation_get_owned_province_count(us) - state.world.nation_get_central_province_count(us), state.world.nation_get_owned_province_count(us),
+						text::produce_simple_string(state, state.world.commodity_get_name(c)).c_str(), state.world.market_get_price(m, c), state.world.commodity_get_cost(c), state.world.market_get_aggregated_supply_history(m, c), state.world.market_get_aggregated_demand_history(m, c),
+						state.world.market_get_actual_probability_to_buy(m, c) * 100.0f);
+			});
+		}
 		before = t;
 		apply();
 		state.single_game_tick();
