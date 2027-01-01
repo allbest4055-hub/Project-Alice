@@ -1513,6 +1513,7 @@ void project_page::tell(sys::state& state, focus_tree_window& w) {
 	if(shown != tree->boxes[box].key) { // another one begins at its top, and the same one stays where it was read
 		shown = tree->boxes[box].key;
 		scroll = 0.0f;
+		focus.clear(); // the key Enter must not begin another project than the one that was looked at
 	}
 	rebuild(state);
 }
