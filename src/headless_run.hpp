@@ -860,6 +860,21 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	};
 	auto flag = [&](dcon::national_flag_id f) { return f && state.world.nation_get_flag_variables(us, f); };
 	auto end = [&]() { return t->eras.back().until + 40; };
+	auto report = [&]() { // once a year: how the question of the tree stands
+		auto d = state.current_date.to_ymd(state.start_date);
+		if(d.month != 1 || d.day != 1 || t->meters.empty())
+			return;
+		printf("  %d", d.year);
+		for(auto& m : t->meters)
+			printf("  %s %d", m.key.c_str(), focus_tree::value_of(state, us, m));
+		printf("\n");
+	};
+	// the careful player's road: r frees the serfs, n stands by the nobility, without either he takes what is most urgent
+	auto avoided = [&](std::string const& key) {
+		auto ends = [&](std::initializer_list<std::string_view> names) { return std::any_of(names.begin(), names.end(), [&](std::string_view s) { return key.ends_with(s); }); };
+		return (parts.find('r') != std::string::npos && ends({ "_third_section", "_potato_decree", "_tsar_alone", "_nobility_rights", "_nobility_land" }))
+			|| (parts.find('n') != std::string::npos && ends({ "_petitions", "_potato_seed", "_council_experts", "_obligated", "_land_settlement", "_end_serfdom" }));
+	};
 	begin(true);
 	if(!t || t->eras.empty()) {
 		printf("CLOCK no tree with eras for %s\n", tag.c_str());
@@ -869,6 +884,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	std::vector<bool> paid(t->boxes.size(), false);
 	bool first = parts.find('1') != std::string::npos, second = parts.find('2') != std::string::npos, third = parts.find('3') != std::string::npos;
 	while(first && state.current_date < end()) {
+		report();
 		if(auto d = state.current_date.to_ymd(state.start_date); d.month == 1 && d.day == 1)
 			printf("  %d treasury %.0f, unrest %.2f\n", d.year, state.world.nation_get_treasury(us), state.world.nation_get_demographics(us, demographics::militancy) / std::max(1.0f, state.world.nation_get_demographics(us, demographics::total)));
 		state.single_game_tick();
@@ -895,6 +911,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	int32_t idle = 0;
 	std::string log;
 	while(second && state.current_date < end()) {
+		report();
 		if(focus_tree::running(state, us, *t) < 0) {
 			state.world.nation_set_treasury(us, 1000000.0f);
 			s = look();
@@ -902,7 +919,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			int32_t best = -1;
 			auto rank = [&](int32_t i) { return std::min(times[i].days, int32_t(t->boxes[i].closes.value) - t->boxes[i].days - int32_t(state.current_date.value)); };
 			for(size_t i = 0; i < s.size(); ++i) {
-				if(s[i] == status::available && t->boxes[i].reveal.empty() && (best < 0 || rank(int32_t(i)) < rank(best)))
+				if(s[i] == status::available && (t->boxes[i].reveal.empty() || parts.find('r') != std::string::npos) && !avoided(t->boxes[i].key) && (best < 0 || rank(int32_t(i)) < rank(best)))
 					best = int32_t(i);
 			}
 			if(best >= 0) {

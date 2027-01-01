@@ -383,7 +383,7 @@ def main():
         dec.append((c.name, [('potential', owner + [('year', str(y0)), ('NOT', [('year', str(y1))])] + expand(get(c.b, 'while', []))),
             ('allow', [('NOT', [('has_country_modifier', rest)])] + ([('money', '%g' % -float(get(get(c.b, 'cost', []), 'treasury', '0')))] if get(get(c.b, 'cost', []), 'treasury') else [])),
             ('effect', get(c.b, 'cost', []) + expand(get(c.b, 'effect', [])) + [('add_country_modifier', [('name', rest), ('duration', '365')])]),
-            ('ai_will_do', get(c.b, 'ai', [('factor', '0')]))]))
+            ('ai_will_do', expand(get(c.b, 'ai', [('factor', '0')])))]))
     if errors: fail(errors)
     dec.append((f'foc_{tid}_cancel', [('potential', owner + [('ai', 'no')] + FLAG(busy)), ('allow', [('always', 'yes')]),
         ('effect', [('clr_country_flag', busy)] + [x for f in order for x in clear(f) if x[1] != busy]), ('ai_will_do', [('factor', '0')])]))
