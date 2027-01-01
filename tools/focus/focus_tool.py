@@ -100,7 +100,7 @@ def main():
         for s in ('', '_tt'):
             if a.texts and c.name + s not in texts: errors.append(f'faction {c.id}: text {c.name}{s} is missing')
     if factions and a.texts:
-        for s in (f'foc_{tid}_council', f'foc_{tid}_council_tt', 'foc_council_word', 'foc_cities_word', 'foc_fulfils_word', 'foc_already_word'):
+        for s in (f'foc_{tid}_council', f'foc_{tid}_council_tt', 'foc_gains_word', 'foc_loses_word', 'foc_cities_word', 'foc_fulfils_word', 'foc_already_word'):
             if s not in texts: errors.append(f'text {s} is missing')
     told = [e for s in a.story for e in stories.load(s, parse, tokens, errors)]
     for i in {e.id for e in told if sum(o.id == e.id for o in told) > 1}: errors.append(f'event {i} is there twice')
@@ -138,8 +138,10 @@ def main():
         return r
     def house(b):
         s = seats(b); n = lambda c: ('\u00a7G+' if c > 0 else '\u00a7R') + f'{c}\u00a7!'; t = lambda i: f'\u00a7{factions[i].color}{texts.get(factions[i].name, i)}\u00a7!'
-        r = ', '.join(f'{t(i)} {n(c)}' for i, c in s.items() if c and not factions[i].outside)
-        r = [texts.get('foc_council_word', '') + ' ' + r] if r else []
+        r = []
+        for word, side in (('foc_gains_word', 1), ('foc_loses_word', -1)):
+            x = ', '.join(f'{t(i)} {n(c)}' for i, c in s.items() if c * side > 0 and not factions[i].outside)
+            if x: r.append(texts.get(word, '') + ' ' + x)
         for i, c in s.items():
             if c and factions[i].outside: r.append(f'{texts.get("foc_cities_word", "")} {t(i)} {n(c)}')
         return '\\n'.join(r)

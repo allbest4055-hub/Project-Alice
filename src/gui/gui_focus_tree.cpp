@@ -6,6 +6,7 @@
 #include "gui_templates.hpp"
 #include "gui_trigger_tooltips.hpp"
 #include "commands.hpp"
+#include "culture_constants.hpp"
 #include "opengl_wrapper.hpp"
 #include "simple_fs.hpp"
 #include "sound.hpp"
@@ -1085,7 +1086,7 @@ public:
 		} else if(y >= council_y) {
 			if(who < 0) {
 				write_line(state, contents, text::produce_simple_string(state, tree->council_about));
-				if((state.world.nation_get_combined_issue_rules(n) & issue_rule::same_as_ruling_party) != 0)
+				if((state.world.nation_get_combined_issue_rules(n) & ::issue_rule::same_as_ruling_party) != 0)
 					write_line(state, contents, words(state, "alice_focus_one_party_house"), text::text_color::yellow);
 			}
 		} else {
