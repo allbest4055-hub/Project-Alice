@@ -1017,6 +1017,10 @@ public:
 		auto each = (right - x) / float(std::max(size_t(1), t.meters.size()));
 		for(size_t i = 0; i < meter_at.size(); ++i)
 			meter_at[i] = place{ x + each * float(i), std::min(each - 24.0f, 330.0f) };
+		for(size_t i = 0; i < meter_at.size(); ++i) { // too narrow for both: the number matters more than the word, and the tooltip has it
+			if(names[i].width + levels[i].width + 10.0f > meter_at[i].w)
+				levels[i].write(state, " ", "Arial14");
+		}
 		auto c = t.factions.size();
 		share = shares(state, t);
 		lasting.clear();
@@ -1031,6 +1035,8 @@ public:
 			faction_names[i].write(state, text::produce_simple_string(state, f.name) + "  " + std::to_string(share[i]) + "%", "Arial14");
 			faction_shifts[i].write(state, lasting[i] ? "(" + signed_number(lasting[i]) + ")" : std::string(" "), "Arial12");
 			faction_at.push_back(place{ x + wide * float(i), wide - 6.0f });
+			if(19.0f + faction_names[i].width + (lasting[i] ? faction_shifts[i].width + 6.0f : 0.0f) + 5.0f > wide - 6.0f) // the color says who it is
+				faction_names[i].write(state, std::to_string(share[i]) + "%", "Arial14");
 			for(size_t k = 0; k < t.actions.size(); ++k) {
 				if(t.actions[k].ideology == f.ideology)
 					favor_of[i] = int32_t(k);
