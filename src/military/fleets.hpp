@@ -1,12 +1,12 @@
 #pragma once
+#include <cstdint>
 #include <vector>
 #include "dcon_generated_ids.hpp"
 #include "system_state_forward.hpp"
 
 // Simple orders for the player's fleets: patrol, blockade, escort, return to port.
 //
-// Like the front lines they are local to this player and act only through ordinary commands. Unlike them they are not saved, as the save
-// format has no place for them: they are kept in memory by navy id, and forgotten when another game is loaded.
+// Like the front lines they are local to this player and act only through ordinary commands. They are kept in memory by navy id.
 namespace military::fleets {
 
 enum class order : uint8_t { none, patrol, blockade, escort, port };
@@ -48,6 +48,12 @@ bool can_command(sys::state const& state, dcon::navy_id n);
 // the points of a patrol, or the sea provinces to blockade, the most important first
 std::vector<dcon::province_id> stations(sys::state& state, dcon::navy_id n);
 std::vector<dcon::province_id> blockade_stations(sys::state& state, dcon::nation_id owner, dcon::province_id coast);
+
+// Saves: the orders are a record of their own at the end of a single player save, which versions that do not know it skip. In multiplayer they stay
+// on this computer and are not saved.
+std::vector<uint8_t> write(sys::state const& state); // empty: no orders
+void forget(); // before anything is loaded
+bool read(sys::state const& state, uint8_t const* from, uint8_t const* end); // after the world has been loaded
 
 // Once a day, from fronts::update_all, which holds the lock. The navies given serve an invasion and are left alone.
 void update(sys::state& state, std::vector<dcon::navy_id> const& invasion_navies);

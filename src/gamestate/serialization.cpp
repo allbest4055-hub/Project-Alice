@@ -1,6 +1,8 @@
 #include "dcon_generated_ids.hpp"
 #include "system_state.hpp"
 #include "serialization.hpp"
+#include "fleets.hpp"
+#include "history.hpp"
 #include <random>
 #include <ctime>
 
@@ -11,6 +13,10 @@
 #include "zstd.h"
 
 namespace sys {
+
+static constexpr char const* campaign_object = "campaign";
+static constexpr char const* history_record = "history";
+static constexpr char const* fleets_record = "fleet_orders";
 
 uint8_t const* read_scenario_header(uint8_t const* ptr_in, scenario_header& header_out) {
 	uint32_t length = 0;
@@ -868,6 +874,27 @@ uint8_t const* read_save_section(uint8_t const* ptr_in, uint8_t const* section_e
 		std::byte const* start = reinterpret_cast<std::byte const*>(ptr_in);
 		state.world.deserialize(start, reinterpret_cast<std::byte const*>(section_end), loaded, loadmask);
 	}
+	// What is no part of the world but belongs to the player's campaign
+	std::byte const* at = reinterpret_cast<std::byte const*>(ptr_in);
+	auto const end = reinterpret_cast<std::byte const*>(section_end);
+	history::forget();
+	military::fleets::forget();
+	while(at < end) {
+		if(end - at < int64_t(sizeof(uint64_t)))
+			break;
+		dcon::record_header header;
+		header.deserialize(at, end);
+		auto from = reinterpret_cast<uint8_t const*>(at);
+		if(header.record_size > uint64_t(end - at))
+			break;
+		if(state.network_mode == sys::network_mode_type::single_player && header.is_object(campaign_object)) {
+			if(header.is_property(history_record))
+				history::read(from, from + header.record_size);
+			else if(header.is_property(fleets_record))
+				military::fleets::read(state, from, from + header.record_size);
+		}
+		at += header.record_size;
+	}
 	return section_end;
 }
 
@@ -942,6 +969,29 @@ static dcon::load_record make_save_record(sys::state const& state) {
 	return result;
 }
 
+// Records of our own behind those of the world, in the same form. Whoever does not know them skips them, so the version of the save does not change
+struct campaign_record {
+	dcon::record_header header;
+	std::vector<uint8_t> data;
+};
+// A save is measured first and written then. Both must see the same, whatever the game does in between
+static thread_local std::vector<campaign_record> measured;
+static std::vector<campaign_record> campaign_records(sys::state& state) {
+	std::vector<campaign_record> r;
+	if(state.network_mode != sys::network_mode_type::single_player)
+		return r;
+	auto add = [&](char const* name, std::vector<uint8_t>&& data) {
+		if(!data.empty())
+			r.push_back(campaign_record{ dcon::record_header(data.size(), "bytes", campaign_object, name), std::move(data) });
+	};
+	std::vector<uint8_t> h(history::size_in_save());
+	if(!h.empty())
+		history::write(h.data());
+	add(history_record, std::move(h));
+	add(fleets_record, military::fleets::write(state));
+	return r;
+}
+
 uint8_t* write_save_section(uint8_t* ptr_in, sys::state& state, bool exclude_local_handwritten_fields) {
 	ptr_in = write_handwritten_save_section(ptr_in, state, exclude_local_handwritten_fields);
 
@@ -949,6 +999,16 @@ uint8_t* write_save_section(uint8_t* ptr_in, sys::state& state, bool exclude_loc
 	dcon::load_record loaded = make_save_record(state);
 	std::byte* start = reinterpret_cast<std::byte*>(ptr_in);
 	state.world.serialize(start, loaded);
+	if(!exclude_local_handwritten_fields) {
+		if(measured.empty())
+			measured = campaign_records(state);
+		for(auto& r : measured) {
+			r.header.serialize(start);
+			memcpy(start, r.data.data(), r.data.size());
+			start += r.data.size();
+		}
+		measured.clear();
+	}
 
 	return reinterpret_cast<uint8_t*>(start);
 }
@@ -1007,6 +1067,11 @@ size_t sizeof_save_section(sys::state& state, bool exclude_local_handwritten_fie
 	// data container contribution
 	dcon::load_record loaded = make_save_record(state);
 	sz += state.world.serialize_size(loaded);
+	if(!exclude_local_handwritten_fields) {
+		measured = campaign_records(state);
+		for(auto& r : measured)
+			sz += r.header.serialize_size() + r.data.size();
+	}
 
 	return sz;
 }

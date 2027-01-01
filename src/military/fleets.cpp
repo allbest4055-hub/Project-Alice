@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <limits>
 #include <mutex>
 #include <unordered_map>
@@ -670,6 +671,122 @@ void update(sys::state& state, std::vector<dcon::navy_id> const& invasion_navies
 	for(auto index : gone)
 		fleet_book.erase(index);
 	orders_exist.store(!fleet_book.empty(), std::memory_order::release);
+}
+
+namespace {
+constexpr uint32_t format = 1;
+template<typename T>
+void put(std::vector<uint8_t>& to, T const& v) {
+	auto p = reinterpret_cast<uint8_t const*>(&v);
+	to.insert(to.end(), p, p + sizeof(T));
+}
+struct reader {
+	uint8_t const* at;
+	uint8_t const* end;
+	bool good = true;
+	template<typename T>
+	T get() {
+		T v{};
+		if(size_t(end - at) < sizeof(T)) {
+			good = false;
+			at = end;
+			return v;
+		}
+		std::memcpy(&v, at, sizeof(T));
+		at += sizeof(T);
+		return v;
+	}
+	int32_t index(int32_t below) { // -1: none
+		auto i = get<int32_t>();
+		if(i < -1 || i >= below)
+			good = false;
+		return good ? i : -1;
+	}
+};
+dcon::province_id province_at(int32_t i) {
+	return i < 0 ? dcon::province_id{} : dcon::province_id{ dcon::province_id::value_base_t(i) };
+}
+} // namespace
+
+std::vector<uint8_t> write(sys::state const& state) {
+	std::lock_guard plans{ fronts::plan_lock() };
+	std::vector<uint8_t> r;
+	if(fleet_book.empty() || book_seed != state.game_seed)
+		return r;
+	put(r, format);
+	put(r, uint32_t(fleet_book.size()));
+	for(auto& [navy, f] : fleet_book) {
+		put(r, int32_t(navy));
+		put(r, uint8_t(f.kind));
+		put(r, uint8_t(f.doing));
+		put(r, int32_t(f.place.index()));
+		put(r, uint32_t(f.points.size()));
+		for(auto p : f.points)
+			put(r, int32_t(p.index()));
+		put(r, uint32_t(f.next_point));
+		put(r, uint8_t((f.forward ? 1 : 0) | (f.in_repair ? 2 : 0)));
+		put(r, f.best_health);
+		put(r, f.days_without_progress);
+		put(r, uint32_t(f.ships.size()));
+		for(auto s : f.ships)
+			put(r, int32_t(s.index()));
+		put(r, int32_t(f.latest.index()));
+		put(r, int32_t(f.previous.index()));
+		put(r, f.hands_off_until.value);
+	}
+	return r;
+}
+void forget() {
+	std::lock_guard plans{ fronts::plan_lock() };
+	fleet_book.clear();
+	orders_exist.store(false, std::memory_order::release);
+}
+bool read(sys::state const& state, uint8_t const* from, uint8_t const* end) {
+	reader in{ from, end };
+	if(in.get<uint32_t>() != format)
+		return false;
+	auto provinces = int32_t(state.world.province_size());
+	std::unordered_map<int32_t, fleet_record> found;
+	auto n = in.get<uint32_t>();
+	for(uint32_t i = 0; i < n && in.good; ++i) {
+		auto navy = in.index(int32_t(state.world.navy_size()));
+		fleet_record f;
+		auto kind = in.get<uint8_t>();
+		auto doing = in.get<uint8_t>();
+		in.good = in.good && kind <= uint8_t(order::port) && doing <= uint8_t(activity::invading);
+		f.kind = order(kind);
+		f.doing = activity(doing);
+		f.place = province_at(in.index(provinces));
+		auto points = in.get<uint32_t>();
+		for(uint32_t k = 0; k < points && in.good; ++k)
+			f.points.push_back(province_at(in.index(provinces)));
+		f.next_point = in.get<uint32_t>();
+		if(f.next_point >= std::max<size_t>(1, f.points.size()))
+			in.good = false;
+		auto bits = in.get<uint8_t>();
+		f.forward = (bits & 1) != 0;
+		f.in_repair = (bits & 2) != 0;
+		f.best_health = in.get<float>();
+		f.days_without_progress = in.get<int32_t>();
+		auto ships = in.get<uint32_t>();
+		for(uint32_t k = 0; k < ships && in.good; ++k) {
+			if(auto s = in.index(int32_t(state.world.ship_size())); s >= 0)
+				f.ships.push_back(dcon::ship_id{ dcon::ship_id::value_base_t(s) });
+		}
+		f.latest = province_at(in.index(provinces));
+		f.previous = province_at(in.index(provinces));
+		f.hands_off_until.value = in.get<uint16_t>();
+		if(navy >= 0)
+			found[navy] = std::move(f);
+	}
+	if(!in.good)
+		return false;
+	std::lock_guard plans{ fronts::plan_lock() };
+	fleet_book = std::move(found);
+	book_seed = state.game_seed;
+	book_date = state.current_date;
+	orders_exist.store(!fleet_book.empty(), std::memory_order::release);
+	return true;
 }
 
 }

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <functional>
 #include <thread>
+#include "history.hpp"
 #include "system_state.hpp"
 #include "lua_alice_api.hpp"
 #include "map_modes.hpp"
@@ -5556,6 +5557,7 @@ void state::single_game_tick() {
 			(*cache).population_record[current_date.value % 32] = world.nation_get_demographics(n, demographics::total);
 		}
 	}
+	history::record_day(*this);
 
 
 	
@@ -5737,8 +5739,10 @@ void state::game_loop() {
 			network::send_and_receive_commands(*this);
 		}
 		// a day is complete here, however it came to pass, and the next one has not begun
-		if(current_scene.game_in_progress && !current_scene.is_lobby)
+		if(current_scene.game_in_progress && !current_scene.is_lobby) {
 			military::fronts::update_all(*this);
+			history::record_day(*this); // the first day of a campaign, and the one on which it was loaded
+		}
 		if(network_mode == sys::network_mode_type::client) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(15));
 		} else {

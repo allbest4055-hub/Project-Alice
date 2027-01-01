@@ -7,6 +7,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "history.hpp"
 #include "commands.hpp"
 #include "construction.hpp"
 #include "economy.hpp"
@@ -455,6 +456,134 @@ inline int run_front_reload_test(sys::state& state) {
 	bool same = loaded && !wanted.empty() && found == wanted;
 	printf("FRONT RELOAD loaded=%d identical=%d\n  %s\n", int(loaded), int(same), found.c_str());
 	return same ? 0 : 1;
+}
+
+// -headless -history-test TAG DAYS: every recorded point against the value the game had on that day, across months, years and a save. The save stays
+// behind for -history-reload-test, which must find the same in a new process.
+inline std::string history_as_text(sys::state& state, dcon::nation_id n) {
+	std::string r;
+	for(auto& m : history::list_metrics(state)) {
+		for(auto sp : { history::span::year, history::span::campaign }) {
+			auto v = history::look(state, n, m.key, sp);
+			uint32_t h = 2166136261u;
+			for(auto& p : v.points) {
+				uint32_t bits;
+				memcpy(&bits, &p.value, 4);
+				h = (h ^ p.day) * 16777619u;
+				h = (h ^ bits) * 16777619u;
+			}
+			r += m.key + " " + std::to_string(v.points.size()) + (v.monthly ? "m " : "d ") + std::to_string(h) + " marks " + std::to_string(v.marks.size()) + "; ";
+		}
+	}
+	return r;
+}
+inline int run_history_test(sys::state& state, std::string const& tag, int days) {
+	dcon::nation_id us;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(tag_of(state, n) == tag && state.world.nation_get_owned_province_count(n) > 0)
+			us = n;
+	});
+	if(!us)
+		return 1;
+	state.local_player_nation = us;
+	state.world.nation_set_is_player_controlled(us, true);
+	state.world.force_create_player_nation(us, state.local_player_id);
+	state.user_settings.autosaves = sys::autosave_frequency::none;
+	auto all = history::list_metrics(state);
+	std::vector<std::vector<history::point>> truth(all.size());
+	int32_t bad = 0;
+	auto check = [&](bool ok, std::string const& what) {
+		printf("HISTORY %s: %s\n", ok ? "ok  " : "FAIL", what.c_str());
+		bad += ok ? 0 : 1;
+	};
+	auto note = [&]() {
+		for(size_t i = 0; i < all.size(); ++i)
+			truth[i].push_back(history::point{ state.current_date.value, history::value_now(state, us, all[i]) });
+	};
+	history::record_day(state); // as the game's loop does before the first day
+	note();
+	double spent = 0.0;
+	for(int d = 0; d < days; ++d) {
+		command::execute_pending_commands(state);
+		state.single_game_tick();
+		note();
+		auto before = history::points_kept();
+		auto t = std::chrono::steady_clock::now();
+		history::record_day(state); // again on the same day, as after a pause
+		spent += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t).count();
+		if(history::points_kept() != before)
+			check(false, "a second call on one day adds nothing");
+	}
+	auto compare = [&](char const* when) {
+		int32_t wrong = 0, missing = 0, twice = 0, points = 0;
+		for(size_t i = 0; i < all.size(); ++i) {
+			for(auto sp : { history::span::month, history::span::year, history::span::five_years, history::span::campaign }) {
+				auto v = history::look(state, us, all[i].key, sp);
+				for(size_t k = 0; k < v.points.size(); ++k) {
+					++points;
+					auto& p = v.points[k];
+					auto it = std::find_if(truth[i].begin(), truth[i].end(), [&](history::point const& t) { return t.day == p.day; });
+					wrong += it == truth[i].end() || it->value != p.value ? 1 : 0;
+					twice += k > 0 && v.points[k - 1].day >= p.day ? 1 : 0;
+					missing += v.gap_after(k) ? 1 : 0;
+				}
+				if(sp == history::span::month && int(v.points.size()) != std::min(31, days + 1))
+					++missing;
+				if(sp == history::span::year && int(v.points.size()) != std::min(366, days + 1))
+					++missing;
+			}
+		}
+		check(wrong == 0 && twice == 0 && missing == 0 && points > 0, std::string(when) + ": " + std::to_string(points) + " points, " + std::to_string(wrong) + " wrong, " + std::to_string(twice) + " twice, " + std::to_string(missing) + " missing");
+	};
+	compare("after the game");
+	auto text = history_as_text(state, us);
+	sys::write_save_file(state, sys::save_type::normal, "history", "history_test.bin");
+	if(FILE* out = fopen("/tmp/history_test.txt", "w"); out) {
+		fputs(text.c_str(), out);
+		fclose(out);
+	}
+	printf("HISTORY size: %d points, %d bytes before packing, a second call takes %.1f us\n", int(history::points_kept()), int(history::size_in_save()), spent / std::max(1, days));
+	history::forget();
+	check(history_as_text(state, us) != text, "forgotten");
+	check(sys::try_read_save_file(state, NATIVE("history_test.bin")).has_value(), "the save loads");
+	check(history_as_text(state, us) == text, "the same after loading");
+	compare("after loading");
+	for(int d = 0; d < 3; ++d) { // and it goes on without a hole
+		state.single_game_tick();
+		note();
+	}
+	compare("three days later");
+	// pictures are only made from it: nothing may change when it is damaged
+	std::vector<uint8_t> packed(history::size_in_save());
+	history::write(packed.data());
+	check(!history::read(packed.data(), packed.data() + packed.size() / 2), "half a record is refused");
+	check(history::read(packed.data(), packed.data() + packed.size()), "the whole one is read");
+	printf("HISTORY RESULT %s\n", bad == 0 ? "passed" : "FAILED");
+	return bad == 0 ? 0 : 1;
+}
+inline int run_history_reload_test(sys::state& state, std::string const& tag) {
+	bool loaded = sys::try_read_save_file(state, NATIVE("history_test.bin")).has_value();
+	dcon::nation_id us;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(tag_of(state, n) == tag)
+			us = n;
+	});
+	std::string wanted;
+	if(FILE* in = fopen("/tmp/history_test.txt", "r"); in) {
+		char part[4096];
+		while(auto n = fread(part, 1, sizeof(part), in))
+			wanted.append(part, n);
+		fclose(in);
+	}
+	bool same = loaded && !wanted.empty() && history_as_text(state, us) == wanted;
+	printf("HISTORY RELOAD loaded=%d identical=%d\n", int(loaded), int(same));
+	return same ? 0 : 1;
+}
+// any save at all: does it load, and with what history? For saves from before, and for new ones in old versions
+inline int run_load_test(sys::state& state, std::string const& file) {
+	bool loaded = sys::try_read_save_file(state, simple_fs::utf8_to_native(file)).has_value();
+	printf("LOAD %s loaded=%d date=%d history points=%d fronts=%d fleets with orders=%d\n", file.c_str(), int(loaded), int(state.current_date.value), int(history::points_kept()), int(state.world.battle_front_size()), int(military::fleets::any_orders()));
+	return loaded ? 0 : 1;
 }
 
 // -headless -threads 1 -plan-test ATTACKER DEFENDER DAYS MODE: the same war with the same orders, run in different ways. The DAY lines of all modes

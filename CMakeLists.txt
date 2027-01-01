@@ -177,6 +177,7 @@ list(APPEND ALICE_INCREMENTAL_SOURCES_LIST_GUI_OTHER
 	"${PROJECT_SOURCE_DIR}/src/scripting/effects.cpp"
 	"${PROJECT_SOURCE_DIR}/src/scripting/events.cpp"
 	"${PROJECT_SOURCE_DIR}/src/scripting/focus_tree.cpp"
+	"${PROJECT_SOURCE_DIR}/src/gamestate/history.cpp"
 	"${PROJECT_SOURCE_DIR}/src/scripting/triggers.cpp"
 	"${PROJECT_SOURCE_DIR}/src/scripting/fif_triggers.cpp"
 	"${PROJECT_SOURCE_DIR}/src/text/bmfont.cpp"

@@ -47,6 +47,7 @@
 #include "politics.cpp"
 #include "events.cpp"
 #include "focus_tree.cpp"
+#include "history.cpp"
 #include "gui_graphics.cpp"
 #include "gui_common_elements.cpp"
 #include "widgets/table.cpp"
