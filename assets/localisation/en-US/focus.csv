@@ -57,3 +57,8 @@ alice_focus_msg_urgent;A deadline is upon us
 alice_focus_now_open;Now possible
 alice_focus_if_late;If it comes late
 alice_focus_came_late;It came too late
+alice_focus_tab_forced;not our choice
+alice_focus_msg_forced;Others have decided this for us
+alice_focus_of;of
+alice_focus_anger_up;Anger rises from $x$ to $y$
+alice_focus_anger_down;Anger falls from $x$ to $y$

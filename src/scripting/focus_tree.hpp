@@ -40,7 +40,7 @@ struct box {
 	dcon::decision_id settle;
 	dcon::national_event_id finish;
 	dcon::decision_id unless; // never taken: its first condition says when the deadline no longer counts
-	dcon::national_flag_id run_flag, done_flag, settled_flag, lapsed_flag, missed_flag, late_flag, void_flag;
+	dcon::national_flag_id run_flag, done_flag, settled_flag, lapsed_flag, missed_flag, late_flag, void_flag, forced_flag; // forced: done, but not by us
 	std::vector<dcon::national_flag_id> reveal_flags, hint_flags;
 	dcon::text_key name, description, result, hint_text, penalty_text, late_text;
 };
@@ -55,11 +55,29 @@ struct branch {
 	int32_t from = 0, to = 0; // columns
 	dcon::text_key name;
 };
+// A question the country has to answer: how angry each side of it is, and what can be done about that between the projects
+struct meter {
+	std::string key;
+	int32_t start = 0;
+	int32_t breaks = 10; // here something happens
+	dcon::national_variable_id variable; // begins at 0, the meter at its start
+	dcon::text_key name, about, breaking;
+	dcon::text_key words[6]; // from calm to broken
+};
+struct action {
+	std::string key;
+	dcon::decision_id decision;
+	dcon::text_key name, about;
+};
 struct tree {
 	std::string id;
 	std::vector<box> boxes;
 	std::vector<era> eras;
 	std::vector<branch> branches;
+	std::string question;
+	dcon::text_key question_name, question_about;
+	std::vector<meter> meters;
+	std::vector<action> actions;
 	dcon::decision_id cancel;
 	dcon::text_key name;
 };
@@ -69,6 +87,8 @@ bool is_focus(sys::state& state, dcon::decision_id d); // these stay out of the 
 
 tree const* tree_of(sys::state& state, dcon::nation_id n); // the one this country can use now, or nothing
 status status_of(sys::state& state, dcon::nation_id n, tree const& t, int32_t index);
+int32_t value_of(sys::state& state, dcon::nation_id n, meter const& m);
+int32_t level_of(meter const& m, int32_t value); // 0 to 5, for its words and its color
 bool is_done(sys::state& state, dcon::nation_id n, box const& b);
 int32_t running(sys::state& state, dcon::nation_id n, tree const& t); // -1: none
 bool any_available(sys::state& state, dcon::nation_id n, tree const& t);

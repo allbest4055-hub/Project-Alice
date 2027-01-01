@@ -64,6 +64,18 @@ static void read_layout(sys::state& state, std::string_view content, tree& t) {
 			t.eras.push_back(era{ std::string(w[1]), day(2, false), day(4, true), state.lookup_key(w[1]), 0 });
 		} else if(w[0] == "branch" && w.size() > 3) {
 			t.branches.push_back(branch{ std::string(w[1]), number(w[2]), number(w[3]), state.lookup_key(w[1]) });
+		} else if(w[0] == "question" && w.size() > 1) {
+			t.question = std::string(w[1]);
+		} else if(w[0] == "meter" && w.size() > 3) {
+			meter m;
+			m.key = std::string(w[1]);
+			m.start = number(w[2]);
+			m.breaks = std::max(1, number(w[3]));
+			t.meters.push_back(std::move(m));
+		} else if(w[0] == "action" && w.size() > 1) {
+			action a;
+			a.key = std::string(w[1]);
+			t.actions.push_back(std::move(a));
 		} else if(w[0] == "focus" && w.size() > 3) {
 			box b;
 			b.key = std::string(w[1]);
@@ -182,6 +194,27 @@ void load(sys::state& state) {
 	for(auto& t : trees) {
 		t.cancel = decision("foc_" + t.id + "_cancel");
 		t.name = state.lookup_key("foc_" + t.id + "_tree");
+		t.question_name = state.lookup_key(t.question);
+		t.question_about = state.lookup_key(t.question + "_tt");
+		for(auto& m : t.meters) {
+			for(size_t i = 0; i < state.national_definitions.variable_names.size(); ++i) {
+				dcon::national_variable_id v{ dcon::national_variable_id::value_base_t(i) };
+				if(state.to_string_view(state.national_definitions.variable_names[v]) == m.key)
+					m.variable = v;
+			}
+			m.name = state.lookup_key(m.key);
+			m.about = state.lookup_key(m.key + "_tt");
+			m.breaking = state.lookup_key(m.key + "_breaks");
+			for(int32_t i = 0; i < 6; ++i)
+				m.words[i] = state.lookup_key(m.key + "_" + std::to_string(i));
+		}
+		std::erase_if(t.meters, [](meter const& m) { return !m.variable; }); // an old scenario does not know it
+		for(auto& a : t.actions) {
+			a.decision = decision(a.key);
+			a.name = state.lookup_key(a.key + "_title");
+			a.about = state.lookup_key(a.key + "_desc");
+		}
+		std::erase_if(t.actions, [](action const& a) { return !a.decision; });
 		for(auto& b : t.boxes) {
 			b.start = decision(b.key);
 			b.settle = decision(b.key + "_settle");
@@ -195,6 +228,7 @@ void load(sys::state& state) {
 			b.missed_flag = flag(b.key + "_missed");
 			b.late_flag = flag(b.key + "_late");
 			b.void_flag = flag(b.key + "_void");
+			b.forced_flag = flag(b.key + "_forced");
 			for(auto& r : b.reveal)
 				b.reveal_flags.push_back(flag(r));
 			for(auto& r : b.hint)
@@ -228,6 +262,13 @@ static bool allowed(sys::state& state, dcon::nation_id n, dcon::decision_id d) {
 		return false;
 	auto allow = state.world.decision_get_allow(d);
 	return !allow || trigger::evaluate(state, allow, trigger::to_generic(n), trigger::to_generic(n), 0);
+}
+
+int32_t value_of(sys::state& state, dcon::nation_id n, meter const& m) {
+	return std::clamp(int32_t(std::lround(state.world.nation_get_variables(n, m.variable))) + m.start, 0, m.breaks);
+}
+int32_t level_of(meter const& m, int32_t value) {
+	return value >= m.breaks ? 5 : std::clamp(value * 5 / m.breaks, 0, 4);
 }
 
 bool is_done(sys::state& state, dcon::nation_id n, box const& b) {

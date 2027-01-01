@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""focus_tool.py TREE.txt OUT_MOD_FOLDER [--texts TREE.csv]
+"""focus_tool.py TREE.txt OUT_MOD_FOLDER [--texts TREE.csv] [--story TREE.story]
 Turns one readable focus tree into ordinary Victoria 2 script (decisions, events, modifiers), a layout file for the
 window and texts. Writes nothing if anything is wrong with the tree."""
 import re, sys, os, argparse, datetime
+import story as stories
 
 def tokens(s):
     s = re.sub(r'#[^\n]*', '', s)
@@ -53,7 +54,7 @@ KINDS = ('trouble', 'setback', 'lasting')
 class Focus: pass
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('tree'); ap.add_argument('out'); ap.add_argument('--texts')
+    ap = argparse.ArgumentParser(); ap.add_argument('tree'); ap.add_argument('out'); ap.add_argument('--texts'); ap.add_argument('--story')
     a = ap.parse_args()
     root, _ = parse(tokens(open(a.tree, encoding='utf-8').read())); tree = get(root, 'tree')
     if tree is None: raise SystemExit('no tree = { } in the file')
@@ -79,6 +80,65 @@ def main():
     for i, _c in branches:
         if a.texts and f'foc_{tid}_branch_{i}' not in texts: errors.append(f'branch {i}: text foc_{tid}_branch_{i} is missing')
     extra = get(tree, 'modifiers', [])
+    # a question the country has to answer: meters that run from 0 to a breaking point, and what we can do about them between the projects
+    question = get(tree, 'question'); meters = {}; acts = []
+    for b in every(question or [], 'meter'):
+        m = Focus(); m.id = get(b, 'id'); m.start, m.breaks = int(get(b, 'start', '0')), int(get(b, 'breaks', '10')); m.name = f'foc_{tid}_m_{m.id}'; meters[m.id] = m
+        for s in ('', '_tt', '_breaks') + tuple(f'_{i}' for i in range(6)):
+            if a.texts and m.name + s not in texts: errors.append(f'meter {m.id}: text {m.name}{s} is missing')
+    for b in every(question or [], 'action'):
+        c = Focus(); c.b = b; c.id = get(b, 'id'); c.name = f'foc_{tid}_act_{c.id}'; acts.append(c)
+        for s in ('_title', '_desc'):
+            if a.texts and c.name + s not in texts: errors.append(f'action {c.id}: text {c.name}{s} is missing')
+    if question and a.texts:
+        for s in ('', '_tt'):
+            if f'foc_{tid}_question{s}' not in texts: errors.append(f'text foc_{tid}_question{s} is missing')
+    told = stories.load(a.story, parse, tokens, errors) if a.story else []
+    scenes = {}
+    for e in told: scenes.setdefault(e.name, []).append(e)
+    def at(m, v): return ('check_variable', [('which', m.name), ('value', str(int(v) - m.start))]) # the variable begins at 0, the meter at its start
+    def move(b):
+        r = []
+        for k, v in b:
+            if k not in meters: errors.append(f'no meter "{k}"'); continue
+            m = meters[k]; v = int(v); r.append(('change_variable', [('which', m.name), ('value', str(v))]))
+            if v > 0: r.append(('if', [('limit', [at(m, m.breaks)]), ('set_variable', [('which', m.name), ('value', str(m.breaks - m.start))])]))
+            if v < 0: r.append(('if', [('limit', [('NOT', [at(m, 0)])]), ('set_variable', [('which', m.name), ('value', str(-m.start))])]))
+        return r
+    def moves(b): # {meter: change}, for the words
+        r = {}
+        for k, v in b or []:
+            if k == 'meter':
+                for i, c in v: r[i] = r.get(i, 0) + int(c)
+            elif k == 'complete':
+                for i, c in moves(get(RAW.get(v, []), 'result')).items(): r[i] = r.get(i, 0) + c
+        return r
+    def spoken(b):
+        return '\\n'.join(f'{texts.get(meters[i].name, i)}: {texts.get("foc_meter_word", "anger")} ' + ('\u00a7R+' if c > 0 else '\u00a7G') + f'{c}\u00a7!' for i, c in moves(b).items() if c and i in meters)
+    RAW = {}; called = set()
+    def expand(b, depth=0):
+        r = []
+        if depth > 12: errors.append('effects that call each other in a circle'); return r
+        for k, v in b or []:
+            if k == 'meter': r += move(v)
+            elif k == 'meter_at': r += [at(meters[i], c) for i, c in v if i in meters]
+            elif k == 'story':
+                w = words(v); called.add(w[0]); days = w[1] if len(w) > 1 else '1'
+                if w[0] not in scenes: errors.append(f'no story "{w[0]}"'); continue
+                for e in scenes[w[0]]:
+                    for c, _t, i in e.versions:
+                        go = ('country_event', [('id', str(i)), ('days', days)]); cond = e.cond + c
+                        r.append(('if', [('limit', expand(cond)), go]) if cond else go)
+            elif k == 'complete': # the story does a project at once, if neither it nor a rival has begun
+                if v not in F: errors.append(f'complete: no focus "{v}"'); continue
+                group = [F[v]] + [F[o] for o in F[v].ex if o in F]
+                r.append(('if', [('limit', [('NOT', [('has_country_flag', g.name + s)]) for g in group for s in ('_done', '_run')]), ('set_country_flag', F[v].name + '_done')]
+                    + [('set_country_flag', w) for w in words(get(RAW[v], 'remember', []))] + expand(get(RAW[v], 'result', []), depth + 1)))
+            elif k == 'forced': # somebody else has done it
+                if v not in F: errors.append(f'forced: no focus "{v}"'); continue
+                r += [('set_country_flag', F[v].name + '_done'), ('set_country_flag', F[v].name + '_forced')]
+            else: r.append((k, expand(v, depth) if isinstance(v, list) else v))
+        return r
     F = {}
     for b in every(tree, 'focus'):
         f = Focus(); f.b = b; f.id = get(b, 'id')
@@ -99,6 +159,16 @@ def main():
         except ValueError as x: errors.append(f'{f.id}: bad date {x}'); f.a, f.z, f.due = (y0, 1), (y1 - 1, 12), None
         f.kind = get(b, 'penalty', 'trouble'); f.missed = get(b, 'missed'); f.late = get(b, 'late')
     order = list(F.values())
+    # one script event for every version of a story; the further ones take the numbers after the last
+    free = max([e.id for e in told], default=0) + 1
+    for e in told:
+        e.versions = [([], '', e.id)]
+        if not e.silent:
+            e.versions = []
+            for n, (c, t) in enumerate(stories.versions(e)): e.versions.append((c, t, e.id if n == 0 else free)); free += n > 0
+    RAW.update({f.id: f.b for f in order})
+    for f in order: f.b = [(k, expand(v) if k in ('start', 'result', 'result_if_kept', 'result_otherwise', 'missed', 'late', 'needs', 'unless', 'reveal') and isinstance(v, list) else v) for k, v in f.b]
+    for f in order: f.missed = get(f.b, 'missed'); f.late = get(f.b, 'late')
     for f in order:
         f.ev = first + 10 * order.index(f)
         if f.days < 1: errors.append(f'{f.id}: days missing')
@@ -114,7 +184,8 @@ def main():
             if f.leads:
                 if not f.missed: errors.append(f'{f.id}: a deadline without "missed"')
                 if f.missed and not f.late and f.kind != 'trouble': errors.append(f'{f.id}: a {f.kind} needs its own "late", for a project that is finished after the day')
-                for s in ('missed_text', 'penalty') + (('late_text',) if f.late else ()):
+                f.tells = any(k == 'story' or isinstance(v, list) and any(x == 'story' for x, _y in v) for k, v in get(RAW[f.id], 'missed', []))
+                for s in (('penalty',) if f.tells else ('missed_text', 'penalty')) + (('late_text',) if f.late else ()):
                     if a.texts and f'{f.name}_{s}' not in texts: errors.append(f'{f.id}: text {f.name}_{s} is missing')
             elif f.missed or f.late or get(f.b, 'unless'): errors.append(f'{f.id}: "missed", "late" and "unless" belong to its rival, which comes first')
         elif f.missed or f.late or get(f.b, 'unless') or get(f.b, 'penalty'): errors.append(f'{f.id}: a penalty without a deadline ("by")')
@@ -260,10 +331,10 @@ def main():
             group = [f] + [F[o] for o in f.ex if F[o].due]
             over = owner + since(following(f.due)) + [('NOT', [('has_country_flag', g.name + s)]) for g in group for s in ('_done', '_run', '_missed', '_void')]
             u = get(f.b, 'unless')
-            evs.append([('id', str(f.ev + 3)), ('title', f'"{f.name}_missed_title"'), ('desc', f'"{f.name}_missed_text"'), ('picture', '"Administration"'),
+            evs.append([('id', str(f.ev + 3)), ('title', f'"{f.name}_missed_title"')] + ([] if f.tells else [('desc', f'"{f.name}_missed_text"'), ('picture', '"Administration"')]) + [
                 ('trigger', over + get(f.b, 'reveal', []) + (NOT([('AND', u)]) if u else [])), ('mean_time_to_happen', [('days', '1')]),
-                ('immediate', [('set_country_flag', g.name + '_missed') for g in group]), # at once: the player may leave the news lying for a month
-                ('option', [('name', '"foc_missed_ok"')] + f.missed)])
+                ('immediate', [('set_country_flag', g.name + '_missed') for g in group] + (f.missed if f.tells else []))] # at once: the player may leave the news lying for a month
+                + ([] if f.tells else [('option', [('name', '"foc_missed_ok"')] + f.missed)]))
             if u:
                 evs.append([('id', str(f.ev + 4)), ('title', f'"{f.name}_void"'), ('trigger', over + u), ('mean_time_to_happen', [('days', '1')]),
                     ('immediate', [('set_country_flag', g.name + '_void') for g in group])])
@@ -274,6 +345,46 @@ def main():
     for n, (k, cond) in enumerate(ends): # some burdens go by themselves when their reason does
         evs.append([('id', str(first + 980 + n)), ('title', f'"foc_{tid}_{k}_ends"'), ('trigger', owner + [('has_country_modifier', f'foc_{tid}_{k}')] + cond), ('mean_time_to_happen', [('days', '1')]),
             ('immediate', [('remove_country_modifier', f'foc_{tid}_{k}')])])
+    # the story
+    st_ev, st_text = [], {}
+    def opening(e, i): # what makes it come by itself
+        if not e.when: return [('is_triggered_only', 'yes')]
+        once = f'foc_{tid}_s_{e.name}'
+        if e.when[0] == 'date':
+            try: first_m, last_m = month(e.when[1]), month(e.when[3], True)
+            except (ValueError, IndexError): errors.append(f'{e.name}: when date Y.M to Y.M'); return []
+            return [('trigger', owner + since(first_m) + NOT(since(following(last_m))) + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')])]
+        if e.when[1] not in meters: errors.append(f'{e.name}: no meter "{e.when[1]}"'); return []
+        return [('trigger', owner + [at(meters[e.when[1]], meters[e.when[1]].breaks)] + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')])]
+    for e in told:
+        once = f'foc_{tid}_s_{e.name}'
+        if e.silent:
+            y, step = int(e.when[1]), int(e.when[2]); i2 = free; free += 1
+            again = [('if', [('limit', NOT([('year', str(y1))]) + expand(e.cond))] + expand(e.do) + [('country_event', [('id', str(i2)), ('days', str(365 * step))])])]
+            st_ev.append([('id', str(e.id)), ('title', f'"foc_{tid}_st_{e.name}"'), ('trigger', owner + [('year', str(y))] + NOT(FLAG(once))), ('mean_time_to_happen', [('days', '1')]), ('immediate', [('set_country_flag', once)] + again)])
+            st_ev.append([('id', str(i2)), ('title', f'"foc_{tid}_st_{e.name}"'), ('is_triggered_only', 'yes'), ('immediate', again)])
+            continue
+        if not e.when and e.name not in called: warnings.append(f'nobody calls the story "{e.name}"')
+        for c, text, i in e.versions:
+            if e.when and c: errors.append(f'{e.name}: a scene that comes by itself cannot have versions'); break
+            T = f'FOC{i}'
+            ev = [('id', str(i)), ('title', f'"{T}_T"'), ('desc', f'"{T}_D"'), ('picture', f'"cna_rus_{e.picture}"')] + opening(e, i)
+            if e.when or e.now: ev.append(('immediate', ([('set_country_flag', once)] if e.when else []) + expand(e.now)))
+            st_text[T + '_T'] = e.title; st_text[T + '_D'] = text
+            for n, o in enumerate(e.options):
+                name = f'{T}_{"ABCDE"[n]}'
+                ev.append(('option', [('name', f'"{name}"')] + (expand(o.do) or [('prestige', '0')]) + ([('clr_country_flag', once)] if e.when and e.when[0] == 'meter' else [])))
+                st_text[name] = o.words
+                words_of = [w for w in (o.say, spoken(o.do)) if w]
+                if words_of: st_text[name + '_tt'] = '\\n'.join(words_of)
+            st_ev.append(ev)
+    for c in acts: # between the projects; one a year
+        rest = f'foc_{tid}_act_rest'
+        dec.append((c.name, [('potential', owner + [('year', str(y0)), ('NOT', [('year', str(y1))])] + expand(get(c.b, 'while', []))),
+            ('allow', [('NOT', [('has_country_modifier', rest)])] + ([('money', '%g' % -float(get(get(c.b, 'cost', []), 'treasury', '0')))] if get(get(c.b, 'cost', []), 'treasury') else [])),
+            ('effect', get(c.b, 'cost', []) + expand(get(c.b, 'effect', [])) + [('add_country_modifier', [('name', rest), ('duration', '365')])]),
+            ('ai_will_do', get(c.b, 'ai', [('factor', '0')]))]))
+    if errors: fail(errors)
     dec.append((f'foc_{tid}_cancel', [('potential', owner + [('ai', 'no')] + FLAG(busy)), ('allow', [('always', 'yes')]),
         ('effect', [('clr_country_flag', busy)] + [x for f in order for x in clear(f) if x[1] != busy]), ('ai_will_do', [('factor', '0')])]))
     # the ai: one decision, then an event with one weighted option per focus; at most 11 can be open at once in a group
@@ -300,10 +411,16 @@ def main():
     open(f'{a.out}/decisions/foc_{tid}.txt', 'w').write(head + 'political_decisions = {\n' + ''.join(f'\t{n} = {{\n{script(b, 2)}\t}}\n' for n, b in dec) + '}\n')
     open(f'{a.out}/events/foc_{tid}.txt', 'w').write(head + ''.join('country_event = {\n' + script(b, 1) + '}\n\n' for b in evs))
     mods += [(f'foc_{tid}_{k}', [(a, b) for a, b in v if a != 'ends_if']) for k, v in extra]
+    if st_ev: open(f'{a.out}/events/foc_{tid}_story.txt', 'w').write(head + ''.join('country_event = {\n' + script(b, 1) + '}\n\n' for b in st_ev))
+    if acts: mods.append((f'foc_{tid}_act_rest', [('icon', '11')]))
     open(f'{a.out}/focus/{tid}_modifiers.txt', 'w').write(''.join(f'{n} = {{\n{script(b, 1)}}}\n' for n, b in mods))
     lay = f'# place, picture and links of every box. Moving a box here needs no new scenario\ntree {tid} {y0} {y1}\n'
     for e in eras: lay += f'era {e.name} {e.a[0]} {e.a[1]} {e.z[0]} {e.z[1]}\n'
     for i, c in branches: lay += f'branch foc_{tid}_branch_{i} {c[0]} {c[-1]}\n'
+    if question:
+        lay += f'question foc_{tid}_question\n'
+        for m in meters.values(): lay += f'meter {m.name} {m.start} {m.breaks}\n'
+        for c in acts: lay += f'action {c.name}\n'
     for f in order:
         lay += f'focus {f.name} {f.x} {f.y} icon {f.icon} days {f.days}\n'
         if f.after: lay += '\tafter ' + ' '.join(F[o].name for o in f.after) + '\n'
@@ -320,18 +437,23 @@ def main():
     if a.texts:
         t = dict(texts)
         for f in order:
+            if moves(get(RAW[f.id], 'result')): t[f.name + '_result'] += '\\n' + spoken(get(RAW[f.id], 'result'))
             n = texts[f.name + '_title']; t[f.name + '_done'] = n; t[f.name + '_run'] = n + ' (under way)'; t[f.name + '_upkeep'] = n
             if f.due:
                 t[f.name + '_missed'] = n + ' (missed)'; t[f.name + '_late'] = n + ' (late)'; t[f.name + '_void'] = n + ' (no longer needed)'
                 t.setdefault(f.name + '_missed_title', n)
-        t[busy] = 'Another project is under way'
+        t[busy] = 'Another project is under way'; t.update(st_text)
+        for c in acts:
+            if moves(get(c.b, 'effect')): t[c.name + '_desc'] += '\\n' + spoken(get(c.b, 'effect'))
+        if acts: t[f'foc_{tid}_act_rest'] = texts.get(f'foc_{tid}_act_rest', 'The court has had its say for this year')
         t.setdefault('foc_stopped_ok', 'So be it.'); t.setdefault('foc_missed_ok', 'We shall answer for it.')
         open(f'{a.out}/localisation/00_foc_{tid}.csv', 'wb').write(('CODE;ENGLISH;X\r\n' + ''.join(f'{k};{v};X\r\n' for k, v in t.items())).encode('cp1252', 'replace'))
     for w in warnings: print('note:', w)
+    if told: print(f'{sum(len(e.versions) for e in told)} story events ({min(e.id for e in told)}-{free - 1})')
     print(f'{len(order)} focuses, {len(dec)} decisions, {len(evs)} events ({first}-{ai0 + len(groups) - 1}), {len(mods)} modifiers')
     rows = max(f.y for f in order) + 1
     for y in range(rows): print('  '.join(f'[{f.id}]' for f in sorted((f for f in order if f.y == y), key=lambda f: f.x)))
 
 def fail(errors):
     print(f'{len(errors)} problem(s), nothing was written:'); [print(' -', e) for e in errors]; sys.exit(1)
-main()
+if __name__ == '__main__': main()

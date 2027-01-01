@@ -370,6 +370,9 @@ public:
 			if(st == focus_tree::status::missed) {
 				t.words.write(state, words(state, "alice_focus_tab_missed"), small_fonts[zoom]);
 				t.color = ogl::color3f{ 0.42f, 0.13f, 0.10f };
+			} else if(st == focus_tree::status::done && b.forced_flag && state.world.nation_get_flag_variables(state.local_player_nation, b.forced_flag)) {
+				t.words.write(state, words(state, "alice_focus_tab_forced"), small_fonts[zoom]);
+				t.color = ogl::color3f{ 0.42f, 0.13f, 0.10f };
 			} else if(to_be_done(st) && b.kind != focus_tree::penalty::none && times[i].days != focus_tree::no_hurry) {
 				t.words.write(state, month("alice_focus_tab_by", b.closes), small_fonts[zoom]);
 				t.color = haste_colors[haste(times[i].days)];
@@ -784,6 +787,168 @@ public:
 	}
 };
 
+constexpr ogl::color3f anger_colors[] = { { 0.45f, 0.58f, 0.33f }, { 0.66f, 0.64f, 0.32f }, { 0.83f, 0.66f, 0.27f }, { 0.86f, 0.49f, 0.20f }, { 0.82f, 0.27f, 0.17f }, { 0.82f, 0.14f, 0.11f } };
+text::text_color anger_text(int32_t level) {
+	return level >= 4 ? text::text_color::red : level >= 2 ? text::text_color::yellow : text::text_color::green;
+}
+// one cell for every step to the breaking point, which is marked
+void draw_meter(sys::state& state, focus_tree::meter const& m, int32_t value, float x, float y, float w, float h) {
+	auto c = anger_colors[focus_tree::level_of(m, value)];
+	ogl::render_alpha_colored_rect(state, x, y, w, h, 0.06f, 0.07f, 0.05f, 1.0f);
+	auto step = (w - 1.0f) / float(m.breaks);
+	for(int32_t i = 0; i < m.breaks; ++i) {
+		auto cx = x + 1.0f + step * float(i);
+		if(i < value)
+			ogl::render_alpha_colored_rect(state, cx, y + 1.0f, step - 1.0f, h - 2.0f, c.r, c.g, c.b, 1.0f);
+		else
+			ogl::render_alpha_colored_rect(state, cx, y + 1.0f, step - 1.0f, h - 2.0f, 0.19f, 0.20f, 0.15f, 1.0f);
+	}
+	ogl::render_alpha_colored_rect(state, x + w - 2.0f, y - 3.0f, 2.0f, h + 6.0f, 0.82f, 0.22f, 0.15f, 1.0f);
+}
+void describe_meter(sys::state& state, text::layout_base& contents, focus_tree::meter const& m, int32_t value) {
+	auto level = focus_tree::level_of(m, value);
+	write_line(state, contents, text::produce_simple_string(state, m.name) + ": " + std::to_string(value) + " " + words(state, "alice_focus_of") + " " + std::to_string(m.breaks) + ", " + text::produce_simple_string(state, m.words[level]), anger_text(level));
+	write_line(state, contents, text::produce_simple_string(state, m.about));
+	write_line(state, contents, text::produce_simple_string(state, m.breaking), text::text_color::red);
+}
+
+// The question of the tree, below the boxes: how angry each side is, and what we can do about it
+class question_bar : public element_base {
+	struct place {
+		float x = 0.0f, w = 0.0f;
+	};
+	std::vector<short_text> names, levels, buttons;
+	std::vector<short_text> title;
+	std::vector<int32_t> values;
+	std::vector<bool> possible;
+	std::vector<place> meter_at, action_at;
+	focus_tree::tree const* tree = nullptr;
+	float title_w = 0.0f;
+
+public:
+	static constexpr int32_t height = 56;
+	void take(sys::state& state, focus_tree::tree const& t) {
+		auto n = state.local_player_nation;
+		tree = &t;
+		names.resize(t.meters.size());
+		levels.resize(t.meters.size());
+		buttons.resize(t.actions.size());
+		title.resize(1);
+		values.clear();
+		possible.clear();
+		title[0].write(state, text::produce_simple_string(state, t.question_name), "Arial16");
+		title_w = title[0].width;
+		for(size_t i = 0; i < t.meters.size(); ++i) {
+			auto& m = t.meters[i];
+			values.push_back(focus_tree::value_of(state, n, m));
+			names[i].write(state, text::produce_simple_string(state, m.name) + "  " + std::to_string(values[i]), "Arial14");
+			levels[i].write(state, text::produce_simple_string(state, m.words[focus_tree::level_of(m, values[i])]), "Arial14");
+		}
+		float buttons_w = 0.0f;
+		for(size_t i = 0; i < t.actions.size(); ++i) {
+			possible.push_back(command::can_take_decision(state, n, t.actions[i].decision));
+			buttons[i].write(state, text::produce_simple_string(state, t.actions[i].name), "Arial14");
+			buttons_w = std::max(buttons_w, buttons[i].width + 20.0f);
+		}
+		action_at.assign(t.actions.size(), place{});
+		meter_at.assign(t.meters.size(), place{});
+		auto x = 14.0f + title_w + 24.0f; // the buttons stand one above the other at the right, the meters share what is between
+		auto right = float(base_data.size.x) - (t.actions.empty() ? 14.0f : buttons_w + 22.0f);
+		for(auto& a : action_at)
+			a = place{ right + 12.0f, buttons_w };
+		auto each = (right - x) / float(std::max(size_t(1), t.meters.size()));
+		for(size_t i = 0; i < meter_at.size(); ++i)
+			meter_at[i] = place{ x + each * float(i), std::min(each - 24.0f, 330.0f) };
+	}
+	int32_t action_under(int32_t x, int32_t y) const {
+		for(size_t i = 0; i < action_at.size(); ++i) {
+			if(float(x) >= action_at[i].x && float(x) < action_at[i].x + action_at[i].w && y >= 5 + 24 * int32_t(i) && y < 5 + 24 * int32_t(i) + 22)
+				return int32_t(i);
+		}
+		return -1;
+	}
+	int32_t meter_under(int32_t x) const {
+		for(size_t i = 0; i < meter_at.size(); ++i) {
+			if(float(x) >= meter_at[i].x && float(x) < meter_at[i].x + meter_at[i].w)
+				return int32_t(i);
+		}
+		return -1;
+	}
+	void render(sys::state& state, int32_t x0, int32_t y0) noexcept override {
+		if(!tree)
+			return;
+		auto bar = [&](float x, float y, float w, float h, ogl::color3f c) {
+			ogl::render_alpha_colored_rect(state, float(x0) + x, float(y0) + y, w, h, c.r, c.g, c.b, 1.0f);
+		};
+		auto w = float(base_data.size.x);
+		bar(0.0f, 0.0f, w, float(height), ogl::color3f{ 0.45f, 0.38f, 0.21f });
+		bar(1.0f, 1.0f, w - 2.0f, float(height) - 2.0f, ogl::color3f{ 0.12f, 0.13f, 0.10f });
+		title[0].draw(state, float(x0) + 14.0f, float(y0) + (float(height) - title[0].height(state)) / 2.0f, ogl::color3f{ 0.97f, 0.89f, 0.66f });
+		for(size_t i = 0; i < meter_at.size() && i < tree->meters.size(); ++i) {
+			auto c = anger_colors[focus_tree::level_of(tree->meters[i], values[i])];
+			names[i].draw(state, float(x0) + meter_at[i].x, float(y0) + 8.0f, ogl::color3f{ 0.95f, 0.91f, 0.80f });
+			levels[i].draw(state, float(x0) + meter_at[i].x + meter_at[i].w - levels[i].width, float(y0) + 8.0f, ogl::color3f{ std::min(1.0f, c.r + 0.15f), std::min(1.0f, c.g + 0.15f), std::min(1.0f, c.b + 0.15f) });
+			draw_meter(state, tree->meters[i], values[i], float(x0) + meter_at[i].x, float(y0) + 30.0f, meter_at[i].w, 14.0f);
+		}
+		auto mx = int32_t(state.mouse_x_position / state.user_settings.ui_scale) - x0;
+		auto my = int32_t(state.mouse_y_position / state.user_settings.ui_scale) - y0;
+		auto over = state.ui_state.under_mouse == this ? action_under(mx, my) : -1;
+		for(size_t i = 0; i < action_at.size(); ++i) {
+			auto y = 5.0f + 24.0f * float(i);
+			auto edge = possible[i] ? ogl::color3f{ 0.76f, 0.64f, 0.33f } : ogl::color3f{ 0.30f, 0.30f, 0.24f };
+			bar(action_at[i].x, y, action_at[i].w, 22.0f, edge);
+			bar(action_at[i].x + 1.0f, y + 1.0f, action_at[i].w - 2.0f, 20.0f, possible[i] ? (int32_t(i) == over ? ogl::color3f{ 0.34f, 0.34f, 0.24f } : ogl::color3f{ 0.23f, 0.25f, 0.18f }) : ogl::color3f{ 0.14f, 0.15f, 0.12f });
+			buttons[i].draw(state, float(x0) + action_at[i].x + (action_at[i].w - buttons[i].width) / 2.0f, float(y0) + y + (22.0f - buttons[i].height(state)) / 2.0f, possible[i] ? ogl::color3f{ 0.97f, 0.92f, 0.79f } : ogl::color3f{ 0.50f, 0.50f, 0.44f });
+		}
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
+		return message_result::consumed;
+	}
+	message_result on_rbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override {
+		return message_result::consumed;
+	}
+	message_result on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override {
+		if(auto a = action_under(x, y); tree && a >= 0 && command::can_take_decision(state, state.local_player_nation, tree->actions[a].decision)) {
+			sound::play_interface_sound(state, sound::get_click_sound(state), state.user_settings.interface_volume * state.user_settings.master_volume);
+			command::take_decision(state, state.local_player_nation, tree->actions[a].decision);
+		}
+		return message_result::consumed;
+	}
+	tooltip_behavior has_tooltip(sys::state& state) noexcept override {
+		return tooltip_behavior::position_sensitive_tooltip;
+	}
+	void tooltip_position(sys::state& state, int32_t x, int32_t y, int32_t& ident, urect& subrect) noexcept override {
+		auto a = action_under(x, y);
+		auto m = meter_under(x);
+		ident = a >= 0 ? 100 + a : m;
+		subrect.top_left = get_absolute_location(state, *this);
+		subrect.size = base_data.size;
+		auto p = a >= 0 ? action_at[a] : m >= 0 ? meter_at[m] : place{ 0.0f, float(base_data.size.x) };
+		subrect.top_left.x += int16_t(p.x);
+		subrect.size.x = int16_t(p.w);
+	}
+	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
+		if(!tree)
+			return;
+		auto n = state.local_player_nation;
+		if(auto i = action_under(x, y); i >= 0) {
+			auto& a = tree->actions[i];
+			write_line(state, contents, text::produce_simple_string(state, a.name), text::text_color::yellow);
+			auto box = text::open_layout_box(contents);
+			text::add_to_layout_box(state, contents, box, a.about);
+			text::close_layout_box(contents, box);
+			if(auto k = state.world.decision_get_allow(a.decision); k)
+				trigger_description(state, contents, k, trigger::to_generic(n), trigger::to_generic(n), -1);
+		} else if(auto m = meter_under(x); m >= 0) {
+			describe_meter(state, contents, tree->meters[m], values[m]);
+		} else {
+			auto box = text::open_layout_box(contents);
+			text::add_to_layout_box(state, contents, box, tree->question_about);
+			text::close_layout_box(contents, box);
+		}
+	}
+};
+
 // which era it is and what is left of it, beside the name of the tree
 class era_clock : public element_base {
 	short_text line;
@@ -837,6 +1002,7 @@ public:
 	focus_canvas* canvas = nullptr;
 	era_clock* clock = nullptr;
 	page_emblem* emblem = nullptr;
+	question_bar* question = nullptr;
 
 	void on_create(sys::state& state) noexcept override {
 		window_element_base::on_create(state);
@@ -854,6 +1020,9 @@ public:
 		auto pic = std::make_unique<page_emblem>();
 		emblem = pic.get();
 		add_child_to_front(std::move(pic));
+		auto q = std::make_unique<question_bar>();
+		question = q.get();
+		add_child_to_front(std::move(q));
 		set_visible(state, false);
 	}
 	xy_pair canvas_place{ 12, 44 };
@@ -895,7 +1064,12 @@ public:
 		int32_t inner_h = base_data.size.y - 44 - 14;
 		int32_t page_x = base_data.size.x - page_w - 12;
 		canvas->base_data.position = canvas_place;
-		canvas->base_data.size = xy_pair{ int16_t(page_x - 12 - 10), int16_t(inner_h) };
+		bool asked = canvas->tree && !canvas->tree->meters.empty();
+		auto below = asked ? question_bar::height + 6 : 0;
+		canvas->base_data.size = xy_pair{ int16_t(page_x - 12 - 10), int16_t(inner_h - below) };
+		question->set_visible(state, asked);
+		question->base_data.position = xy_pair{ canvas_place.x, int16_t(canvas_place.y + inner_h - question_bar::height) };
+		question->base_data.size = xy_pair{ int16_t(page_x - 12 - 10), int16_t(question_bar::height) };
 		canvas->keep_in_sight();
 		page->base_data.position = xy_pair{ int16_t(page_x), 44 };
 		page->base_data.size = xy_pair{ int16_t(page_w), int16_t(inner_h) };
@@ -1007,6 +1181,10 @@ public:
 		canvas->times = std::move(s.times);
 		if(!t)
 			return;
+		if(other)
+			arrange(state);
+		if(!t->meters.empty())
+			question->take(state, *t);
 		clock->take(state, *t);
 		auto r = s.running;
 		if(r >= 0) {
@@ -1108,11 +1286,15 @@ struct watcher {
 	sys::date day;
 	std::vector<focus_tree::status> states;
 	std::vector<int32_t> days;
+	std::vector<int32_t> anger;
 
 	// the news bears the name of the project; a message keeps only a pointer to its title, so the names stay here
 	void tell(sys::state& state, focus_tree::box const& b, std::function<void(sys::state&, text::layout_base&)>&& body) {
+		tell(state, b.key + "_title", std::move(body));
+	}
+	void tell(sys::state& state, std::string const& key, std::function<void(sys::state&, text::layout_base&)>&& body) {
 		static std::set<std::string> titles;
-		auto title = titles.insert(b.key + "_title").first->c_str();
+		auto title = titles.insert(key).first->c_str();
 		feed::take_message(state, notification::message{ std::move(body), title, state.local_player_nation, dcon::nation_id{}, dcon::nation_id{}, sys::message_base_type::decision, dcon::province_id{} }, false);
 	}
 	void look_at(sys::state& state, snapshot const& s) {
@@ -1120,8 +1302,10 @@ struct watcher {
 		bool same = seed == state.game_seed && nation == state.local_player_nation && states.size() == s.states.size() && day <= state.current_date && int32_t(state.current_date.value) - int32_t(day.value) < 40;
 		if(same) {
 			for(size_t i = 0; i < states.size(); ++i) {
-				if(states[i] != focus_tree::status::running || s.states[i] != focus_tree::status::done)
+				if(states[i] == focus_tree::status::done || s.states[i] != focus_tree::status::done)
 					continue;
+				auto& ff = t.boxes[i].forced_flag; // others have done it
+				bool forced = ff && state.world.nation_get_flag_variables(state.local_player_nation, ff);
 				auto result = state.key_is_localized(t.boxes[i].result) ? text::produce_simple_string(state, t.boxes[i].result) : std::string();
 				auto& lf = t.boxes[i].late_flag;
 				bool was_late = lf && state.world.nation_get_flag_variables(state.local_player_nation, lf);
@@ -1132,9 +1316,9 @@ struct watcher {
 					if(was_shut && (s.states[k] == focus_tree::status::available || s.states[k] == focus_tree::status::waiting))
 						now.push_back(box_name(state, t.boxes[k]));
 				}
-				tell(state, t.boxes[i], [result, late, now](sys::state& st, text::layout_base& contents) {
-					write_line(st, contents, words(st, "alice_focus_msg_done"), text::text_color::green);
-					if(!result.empty())
+				tell(state, t.boxes[i], [result, late, now, forced](sys::state& st, text::layout_base& contents) {
+					write_line(st, contents, words(st, forced ? "alice_focus_msg_forced" : "alice_focus_msg_done"), forced ? text::text_color::red : text::text_color::green);
+					if(!result.empty() && !forced)
 						write_line(st, contents, result);
 					if(!late.empty()) {
 						write_line(st, contents, words(st, "alice_focus_came_late"), text::text_color::red);
@@ -1145,6 +1329,20 @@ struct watcher {
 						for(auto& o : now)
 							write_line(st, contents, o, text::text_color::green, 15);
 					}
+				});
+			}
+			for(size_t i = 0; i < t.meters.size() && i < anger.size(); ++i) {
+				auto now = focus_tree::value_of(state, state.local_player_nation, t.meters[i]);
+				if(now == anger[i])
+					continue;
+				auto before = anger[i];
+				auto m = t.meters[i];
+				tell(state, m.key, [m, before, now](sys::state& st, text::layout_base& contents) {
+					text::substitution_map sub;
+					text::add_to_substitution_map(sub, text::variable_type::x, int64_t(before));
+					text::add_to_substitution_map(sub, text::variable_type::y, int64_t(now));
+					write_line(st, contents, text::resolve_string_substitution(st, now > before ? "alice_focus_anger_up" : "alice_focus_anger_down", sub), now > before ? text::text_color::red : text::text_color::green);
+					describe_meter(st, contents, m, now);
 				});
 			}
 			for(auto i : s.due()) {
@@ -1173,6 +1371,9 @@ struct watcher {
 		nation = state.local_player_nation;
 		day = state.current_date;
 		states = s.states;
+		anger.clear();
+		for(auto& m : t.meters)
+			anger.push_back(focus_tree::value_of(state, state.local_player_nation, m));
 		days.resize(s.times.size());
 		for(size_t i = 0; i < days.size(); ++i)
 			days[i] = s.times[i].days;
@@ -1224,6 +1425,62 @@ public:
 	}
 };
 
+// the same meters on the main screen, below the project that runs
+class question_panel : public element_base {
+	std::vector<short_text> names, levels;
+	std::vector<int32_t> values;
+	focus_tree::tree const* tree = nullptr;
+
+public:
+	void take(sys::state& state, focus_tree::tree const* t) {
+		tree = t && !t->meters.empty() ? t : nullptr;
+		if(!tree)
+			return;
+		names.resize(t->meters.size());
+		levels.resize(t->meters.size());
+		values.clear();
+		for(size_t i = 0; i < t->meters.size(); ++i) {
+			auto& m = t->meters[i];
+			values.push_back(focus_tree::value_of(state, state.local_player_nation, m));
+			names[i].write(state, text::produce_simple_string(state, m.name), "Arial12");
+			levels[i].write(state, std::to_string(values[i]), "Arial12");
+		}
+		base_data.size.y = int16_t(6 + 17 * int32_t(t->meters.size()));
+	}
+	bool shown() const { return tree != nullptr; }
+	void render(sys::state& state, int32_t x, int32_t y) noexcept override {
+		if(!tree)
+			return;
+		ogl::render_alpha_colored_rect(state, float(x), float(y), float(base_data.size.x), float(base_data.size.y), 0.45f, 0.38f, 0.21f, 1.0f);
+		ogl::render_alpha_colored_rect(state, float(x) + 1.0f, float(y) + 1.0f, float(base_data.size.x) - 2.0f, float(base_data.size.y) - 2.0f, 0.12f, 0.13f, 0.10f, 1.0f);
+		for(size_t i = 0; i < tree->meters.size(); ++i) {
+			auto at = float(y) + 3.0f + 17.0f * float(i);
+			names[i].draw(state, float(x) + 7.0f, at, ogl::color3f{ 0.93f, 0.89f, 0.78f });
+			levels[i].draw(state, float(x + base_data.size.x) - 8.0f - levels[i].width, at, ogl::color3f{ 0.93f, 0.89f, 0.78f });
+			draw_meter(state, tree->meters[i], values[i], float(x) + 64.0f, at + 4.0f, float(base_data.size.x) - 64.0f - 28.0f, 9.0f);
+		}
+	}
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
+		return tree ? message_result::consumed : message_result::unseen;
+	}
+	message_result on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override {
+		toggle_focus_tree(state);
+		return message_result::consumed;
+	}
+	tooltip_behavior has_tooltip(sys::state& state) noexcept override {
+		return tree ? tooltip_behavior::tooltip : tooltip_behavior::no_tooltip;
+	}
+	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
+		if(!tree)
+			return;
+		write_line(state, contents, text::produce_simple_string(state, tree->question_name), text::text_color::gold);
+		for(size_t i = 0; i < tree->meters.size(); ++i) {
+			describe_meter(state, contents, tree->meters[i], values[i]);
+			text::add_line_break_to_layout(state, contents);
+		}
+	}
+};
+
 class focus_panel : public window_element_base {
 	focus_panel_button* open = nullptr;
 	image_element_base* icon = nullptr;
@@ -1231,8 +1488,17 @@ class focus_panel : public window_element_base {
 	simple_text_element_base* days = nullptr;
 	float part = -1.0f;
 	bool shown = false;
+	question_panel* question = nullptr;
 
 public:
+	void on_create(sys::state& state) noexcept override {
+		window_element_base::on_create(state);
+		auto q = std::make_unique<question_panel>();
+		q->base_data.position = xy_pair{ 0, int16_t(base_data.size.y + 1) };
+		q->base_data.size = xy_pair{ base_data.size.x, 40 };
+		question = q.get();
+		add_child_to_front(std::move(q));
+	}
 	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view n, dcon::gui_def_id id) noexcept override {
 		auto keep = [](auto ptr, auto& where) -> std::unique_ptr<element_base> {
 			where = ptr.get();
@@ -1267,6 +1533,9 @@ public:
 		name->set_visible(state, shown);
 		days->set_visible(state, shown);
 		part = -1.0f;
+		question->take(state, t);
+		question->set_visible(state, question->shown());
+		base_data.size.y = int16_t(42 + (question->shown() ? 1 + question->base_data.size.y : 0));
 		if(!shown)
 			return;
 		open->frame = choose ? 1 : 0;
@@ -1314,13 +1583,22 @@ bool focus_deadlines_near(sys::state& state) {
 	auto s = look(state);
 	if(!s.tree)
 		return false;
+	for(auto& m : s.tree->meters) { // two steps from the breaking point
+		if(focus_tree::value_of(state, state.local_player_nation, m) >= m.breaks - 2)
+			return true;
+	}
 	auto due = s.due();
 	return !due.empty() && s.times[due.front()].days <= 180;
 }
 void describe_focus_deadlines(sys::state& state, text::layout_base& contents) {
 	auto s = look(state);
-	if(s.tree)
-		list_deadlines(state, contents, s, 6, focus_tree::soon);
+	if(!s.tree)
+		return;
+	for(auto& m : s.tree->meters) {
+		if(auto v = focus_tree::value_of(state, state.local_player_nation, m); v >= m.breaks - 2)
+			describe_meter(state, contents, m, v);
+	}
+	list_deadlines(state, contents, s, 6, focus_tree::soon);
 }
 
 void toggle_focus_tree(sys::state& state) {
