@@ -537,7 +537,7 @@ inline int run_history_test(sys::state& state, std::string const& tag, int days)
 	};
 	compare("after the game");
 	auto text = history_as_text(state, us);
-	sys::write_save_file(state, sys::save_type::normal, "history", "history_test.bin");
+	sys::write_save_file(state, sys::save_type::normal, "history test", "history_test");
 	if(FILE* out = fopen("/tmp/history_test.txt", "w"); out) {
 		fputs(text.c_str(), out);
 		fclose(out);
@@ -1751,6 +1751,17 @@ inline int run_fleet_test(sys::state& state, std::string const& tag, std::string
 		}
 	}
 	printf("FLEET RESULT days_on_station=%d engagements=%d repairs=%d most_ports_blockaded=%d\n", on_station, engagements, repairs, most_blockaded);
+	{ // the orders are in the save, and the fleets know what they were doing
+		auto orders = military::fleets::write(state);
+		sys::write_save_file(state, sys::save_type::normal, "fleet test", "fleet_test");
+		military::fleets::forget();
+		bool gone = !military::fleets::any_orders();
+		bool loaded = sys::try_read_save_file(state, NATIVE("fleet_test.bin")).has_value();
+		bool same = military::fleets::write(state) == orders && !orders.empty();
+		printf("FLEET SAVE forgotten=%d loaded=%d identical=%d, %d bytes\n", int(gone), int(loaded), int(same), int(orders.size()));
+		if(!gone || !loaded || !same)
+			return 1;
+	}
 	return on_station > 0 ? 0 : 1;
 }
 
