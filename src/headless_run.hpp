@@ -623,6 +623,12 @@ inline int run_needs_test(sys::state& state, std::string const& tag, std::string
 		}
 	};
 	agree("at the start");
+	auto from = std::chrono::steady_clock::now();
+	for(int32_t round = 0; round < 100; ++round) {
+		for(size_t i = 0; i < tree->boxes.size(); ++i)
+			ui::requirements_of(state, *tree, int32_t(i));
+	}
+	printf("NEEDS the requirements of one project take %.1f microseconds\n", std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - from).count() / 100.0 / double(tree->boxes.size()));
 	for(auto& m : history::list_metrics(state))
 		check(ui::explain::exists(state, "metric:" + m.key), m.key + " has no explanation");
 	check(!ui::explain::exists(state, "box:no_such_thing") && !ui::explain::exists(state, "need:no_such_thing:0") && !ui::explain::exists(state, ""), "an unknown subject opens something");

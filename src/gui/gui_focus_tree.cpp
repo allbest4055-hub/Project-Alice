@@ -1140,6 +1140,8 @@ public:
 		return message_result::consumed;
 	}
 	tooltip_behavior has_tooltip(sys::state& state) noexcept override {
+		if(explain::any_open())
+			return tooltip_behavior::no_tooltip;
 		return tooltip_behavior::position_sensitive_tooltip;
 	}
 	void tooltip_position(sys::state& state, int32_t x, int32_t y, int32_t& ident, urect& subrect) noexcept override {

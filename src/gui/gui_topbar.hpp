@@ -492,6 +492,8 @@ public:
 	}
 
 	tooltip_behavior has_tooltip(sys::state& state) noexcept override {
+		if(explain::any_open()) // it would lie upon the card that says the same and more
+			return tooltip_behavior::no_tooltip;
 		return tooltip_behavior::variable_tooltip;
 	}
 	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {

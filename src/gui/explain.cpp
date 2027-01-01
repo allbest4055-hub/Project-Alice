@@ -678,7 +678,7 @@ protected:
 				auto d = p.back().value - p.front().value;
 				s.words(fit(state, chosen->kind == history::unit::percent ? "alice_history_points_since" : "alice_history_change_since", kit::change(chosen->kind, d), kit::day(state, p.front().day), kit::day(state, p.back().day)), kit::face::body, kit::tone::normal);
 			}
-			if(!p.empty() && (p.back().day != state.current_date.value || p.back().value != live))
+			if(!p.empty() && (p.back().day != state.current_date.value || std::abs(p.back().value - live) >= (chosen->kind == history::unit::percent ? 0.05f : 2.0f)))
 				s.words(fit(state, "alice_history_live_differs", kit::day(state, p.back().day), kit::exact(chosen->kind, p.back().value)), kit::face::small, kit::tone::warn);
 		} else {
 			s.buttons(legend);
