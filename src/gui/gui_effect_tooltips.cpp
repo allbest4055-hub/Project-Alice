@@ -214,6 +214,8 @@ void tag_type_from_province_effect(int32_t this_slot, sys::state& ws, text::layo
 }
 
 uint32_t es_generic_scope(EFFECT_DISPLAY_PARAMS) {
+	if((tval[0] & effect::scope_has_limit) != 0 && !trigger::payload(tval[2]).tr_id) // hidden_tooltip: done, but not told
+		return 0;
 	return display_subeffects(ws, tval, layout, primary_slot, this_slot, from_slot, r_lo, r_hi, indentation);
 }
 

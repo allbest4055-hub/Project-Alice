@@ -123,13 +123,13 @@ def main():
         if sum(v for k, v in r.items() if not factions[k].outside): errors.append(f'seats {r}: what one faction gains another must lose')
         return r
     def sit(b): # the seats of today, and what the yearly count adds again. The gains first, as the engine then makes the others smaller
-        r, now = [], []
+        r, now, over = [], [], 0 # the engine makes the house a hundred again after every step, so each step is measured by what the house is then
         for k, v in sorted(seat(b).items(), key=lambda x: -x[1]):
             f = factions[k]
             if not v: continue
             if f.outside: now.append(('any_pop', [('limit', [('OR', [('type', t) for t in ('clerks', 'clergymen', 'craftsmen')])]), ('ideology', [('value', f.ideology), ('factor', '%g' % (0.03 * v))])])); continue
             r.append(('change_variable', [('which', 'foc_seats_' + f.ideology), ('value', str(v))]))
-            now.append(('upper_house', [('ideology', f.ideology), ('value', '%g' % (v / 100))]))
+            now.append(('upper_house', [('ideology', f.ideology), ('value', '%.5g' % (v / (100 + over)))])); over += v
         return r + ([('hidden_tooltip', now)] if now else [])
     def seats(b): # {faction: change}, for the words
         r = {}
