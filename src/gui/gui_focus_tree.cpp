@@ -1294,8 +1294,7 @@ protected:
 				s.words(text::resolve_string_substitution(state, "alice_focus_reviews", sub), kit::face::small);
 			}
 			if(auto e = state.world.decision_get_effect(b.start); e) {
-				s.section(words(state, "alice_focus_costs"));
-				s.rich([&](text::endless_layout& c) { effect_description(state, c, e, trigger::to_generic(n), trigger::to_generic(n), -1, uint32_t(state.current_date.value), uint32_t(n.index() << 4 ^ b.start.index())); });
+				s.rich_section(words(state, "alice_focus_costs"), [&](text::endless_layout& c) { effect_description(state, c, e, trigger::to_generic(n), trigger::to_generic(n), -1, uint32_t(state.current_date.value), uint32_t(n.index() << 4 ^ b.start.index())); });
 			}
 		}
 		if(state.key_is_localized(b.result)) {

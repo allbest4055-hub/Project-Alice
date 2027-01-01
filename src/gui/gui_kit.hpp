@@ -142,6 +142,7 @@ public:
 	void words(std::string const& s, face f = face::body, tone t = tone::normal, bool centered = false);
 	void rich(std::function<void(text::endless_layout&)> const& content, face f = face::body); // with the colors of the text itself
 	void section(std::string const& s); // a heading with a line under it
+	bool rich_section(std::string const& title, std::function<void(text::endless_layout&)> const& content, face f = face::body); // both, or neither if there is nothing to tell
 	// name, value and rule stand in columns, the verdict at the right. Too narrow: in two lines
 	void row(std::string id, std::string const& name, std::string const& value, std::string const& rule, std::string const& verdict, tone t, std::string subject = {});
 	void buttons(std::vector<button> const& all, bool as_tabs = false); // side by side, as many lines as needed

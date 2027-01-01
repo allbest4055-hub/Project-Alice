@@ -374,7 +374,8 @@ public:
 	bool pinned = false;
 	std::string from; // what it was opened for, and from which surface
 	element_base* parent_surface = nullptr;
-	std::chrono::steady_clock::time_point last_wanted{};
+	std::chrono::steady_clock::time_point last_wanted{}, last_drawn{};
+	int32_t unwanted = 0; // pictures in which neither it nor what opened it was under the mouse: time alone would close it at once where pictures come slowly
 
 	void show(sys::state& state, element_base& source, std::string const& s, bool pin) {
 		bool same = is_visible() && subject == s;
@@ -509,8 +510,10 @@ void watch(sys::state& state, kit::surface& s, std::chrono::steady_clock::time_p
 		bool child = s.level + 1 < deepest && cards[s.level + 1] && cards[s.level + 1]->is_visible();
 		if(under_mouse(state, *c) || child)
 			c->last_wanted = now;
+		c->unwanted = c->last_wanted == now || c->last_wanted > c->last_drawn ? 0 : c->unwanted + 1;
+		c->last_drawn = now;
 		bool orphan = !c->parent_surface || !c->parent_surface->is_visible();
-		if(!c->pinned && (orphan || now - c->last_wanted > std::chrono::milliseconds(350)))
+		if(!c->pinned && (orphan || (c->unwanted > 2 && now - c->last_wanted > std::chrono::milliseconds(350))))
 			c->set_visible(state, false);
 	}
 }

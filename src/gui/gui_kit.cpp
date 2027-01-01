@@ -219,7 +219,7 @@ static std::string axis_words(history::unit u, float v) {
 	if(u == history::unit::percent)
 		return text::format_float(v, v == std::floor(v) ? 0 : 1) + "%";
 	if(u == history::unit::money)
-		return text::prettify_currency(v);
+		return exact_money(v);
 	return text::prettify(int64_t(v));
 }
 
@@ -253,6 +253,18 @@ void sheet::rich(std::function<void(text::endless_layout&)> const& content, face
 	p.a = std::move(l);
 	p.rich = true;
 	gap(look.gap * 0.5f);
+}
+bool sheet::rich_section(std::string const& title, std::function<void(text::endless_layout&)> const& content, face f) {
+	label l;
+	l.write(state, content, f, width);
+	bool any = false;
+	for(auto& c : l.lines.contents)
+		any = any || c.width > 0;
+	if(!any) // a heading with nothing under it only raises questions
+		return false;
+	section(title);
+	rich(content, f);
+	return true;
 }
 void sheet::section(std::string const& s) {
 	gap();
@@ -430,7 +442,7 @@ message_result surface::on_mouse_move(sys::state& state, int32_t x, int32_t y, s
 	}
 	if(now >= 0 && pieces[now].what == piece::kind::chart) {
 		auto& p = pieces[now];
-		auto left = 62.0f * prefs().text;
+		auto left = 80.0f * prefs().text;
 		auto share_of = std::clamp((float(x) - look.pad - p.x - left) / std::max(1.0f, p.w - left - 8.0f), 0.0f, 1.0f);
 		p.graph->picked_day = int32_t(std::lround(float(p.graph->first) + share_of * float(p.graph->last - p.graph->first)));
 	}
@@ -566,7 +578,7 @@ static GLuint large_emblem(sys::state& state, int32_t icon) {
 static void draw_chart(sys::state& state, chart& c, float x, float y, float w, float h, bool active) {
 	auto k = prefs().text;
 	auto small = line_height(state, face::small);
-	auto left = 62.0f * k, right = 8.0f, above = small + 6.0f, below = small + 6.0f;
+	auto left = 80.0f * k, right = 8.0f, above = small + 6.0f, below = small + 6.0f;
 	auto px = x + left, pw = w - left - right, py = y + above, ph = h - above - below;
 	fill(state, px, py, pw, ph, { 0.06f, 0.07f, 0.055f });
 	static thread_local std::map<std::string, label> written; // the few words on the axes
@@ -713,6 +725,10 @@ void surface::draw(sys::state& state, size_t i, float x, float y) {
 void surface::render(sys::state& state, int32_t x0, int32_t y0) noexcept {
 	if(built_with != prefs().revision || built_for.x != base_data.size.x || built_for.y != base_data.size.y)
 		rebuild(state);
+	// Where the mouse is now, and not where it was when it last moved: with few pictures a second it may have come and stopped between two of them,
+	// and after scrolling another line lies under it
+	if(state.ui_state.under_mouse == this)
+		on_mouse_move(state, state.ui_state.relative_mouse_location.x, state.ui_state.relative_mouse_location.y, sys::key_modifiers::modifiers_none);
 	auto x = float(x0), y = float(y0);
 	draw_back(state, x, y);
 	auto view = view_height();
