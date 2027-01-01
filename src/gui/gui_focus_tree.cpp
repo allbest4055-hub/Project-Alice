@@ -1543,6 +1543,7 @@ class opening_window : public window_element_base {
 	story_text* story = nullptr;
 	story_text* facts = nullptr;
 	button_element_base* begin = nullptr;
+	xy_pair placed_for{ 0, 0 };
 
 	class begin_button : public button_element_base {
 	public:
@@ -1601,6 +1602,8 @@ public:
 			write_line(state, contents, text::produce_simple_string(state, m.name) + ": " + std::to_string(v) + "/" + std::to_string(m.breaks) + ", " + text::produce_simple_string(state, m.words[level]), anger_text(level));
 			write_line(state, contents, text::produce_simple_string(state, m.breaking), text::text_color::white, 15);
 		}
+		text::add_line_break_to_layout(state, contents);
+		write_line(state, contents, words(state, "alice_focus_opening_money"), text::text_color::gold);
 		describe_balance(state, contents);
 	}
 	void fill(sys::state& state) {
@@ -1610,27 +1613,33 @@ public:
 			return;
 		}
 		auto screen = state.ui_state.root->base_data.size;
-		int32_t w = std::min(1000, screen.x - 40), h = std::min(660, screen.y - 60);
+		placed_for = screen;
+		int32_t w = std::min(1000, screen.x - 40);
+		int32_t half = (w - 28 - 28 - 24) / 2;
+		auto want_story = story->write(state, half - 18, [&](text::endless_layout& contents) { write_text(state, contents, s.tree->opening_text); });
+		auto want_facts = facts->write(state, half - 18, [&](text::endless_layout& contents) { tell_facts(state, contents, s); });
+		int32_t top = 62;
+		int32_t h = std::min(std::max(want_story, want_facts) + top + 74, screen.y - 60);
+		int32_t room = h - top - 74;
 		base_data.size = xy_pair{ int16_t(w), int16_t(h) };
 		base_data.position = xy_pair{ int16_t((screen.x - w) / 2), int16_t((screen.y - h) / 2) };
 		background->base_data.size = base_data.size;
 		title->base_data.position = xy_pair{ 28, 18 };
 		title->set_text(state, text::produce_simple_string(state, s.tree->opening_name));
-		int32_t half = (w - 28 - 28 - 24) / 2;
-		int32_t top = 62, room = h - top - 74;
 		page->base_data.position = xy_pair{ int16_t(28 + half + 24 - 14), int16_t(top - 10) };
 		page->base_data.size = xy_pair{ int16_t(half + 14 + 14), int16_t(room + 20) };
-		auto want = story->write(state, half - 18, [&](text::endless_layout& contents) { write_text(state, contents, s.tree->opening_text); });
 		story->base_data.position = xy_pair{ 28, int16_t(top) };
-		story->resize(state, half - 18, std::min(room, want));
-		want = facts->write(state, half - 18, [&](text::endless_layout& contents) { tell_facts(state, contents, s); });
+		story->resize(state, half - 18, std::min(room, want_story));
 		facts->base_data.position = xy_pair{ int16_t(28 + half + 24), int16_t(top) };
-		facts->resize(state, half - 18, std::min(room, want));
+		facts->resize(state, half - 18, std::min(room, want_facts));
 		begin->base_data.size = xy_pair{ 380, 40 };
 		begin->base_data.position = xy_pair{ int16_t((w - 380) / 2), int16_t(h - 56) };
 		begin->set_button_text(state, text::produce_simple_string(state, s.tree->opening_button));
 	}
-	void on_update(sys::state& state) noexcept override { } // it is filled when it opens: a page that changes while it is read helps nobody
+	void on_update(sys::state& state) noexcept override { // a page that changes while it is read helps nobody: only another size of the screen counts
+		if(is_visible() && (placed_for.x != state.ui_state.root->base_data.size.x || placed_for.y != state.ui_state.root->base_data.size.y))
+			fill(state);
+	}
 	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override { return message_result::consumed; }
 	message_result on_scroll(sys::state& state, int32_t x, int32_t y, float amount, sys::key_modifiers mods) noexcept override { return message_result::consumed; }
 	message_result on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override { return message_result::consumed; }
