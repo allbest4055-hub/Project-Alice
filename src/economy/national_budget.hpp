@@ -53,6 +53,17 @@ struct budget_spending_details {
 
 budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation_id n, value_per_budget_category priority, float available_funds);
 budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation_id n, float available_funds);
+
+// The whole budget in one look, for the windows
+struct balance {
+	float income = 0.f;
+	float spending = 0.f;
+	float days_left = -1.f; // until the treasury is empty at this pace, below zero: it is not getting smaller
+	float largest = 0.f;
+	char const* largest_name = ""; // the key of its name
+	float left_over() const { return income - spending; }
+};
+balance balance_of_today(sys::state& state, dcon::nation_id n); // keeps its answer for the day
 	
 }
 

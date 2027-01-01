@@ -1644,7 +1644,7 @@ alice_budget_gold;Gold Mines
 alice_budget_construction;Construction
 alice_budget_army_upkeep;Army Upkeep
 alice_budget_navy_upkeep;Navy Upkeep
-alice_budget_domestic_investment;Public Works
+alice_budget_domestic_investment;Grants to Investors
 alice_budget_debt_service;Debt Service
 alice_budget_diplo_income;Diplomatic
 alice_budget_diplo_expenses;Diplomatic

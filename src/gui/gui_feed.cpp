@@ -1,4 +1,5 @@
 #include "focus_tree.hpp"
+#include "national_budget.hpp"
 #include "gui_feed.hpp"
 
 #include <array>
@@ -430,10 +431,15 @@ class money_alert : public plain_alert {
 public:
 	void on_update(sys::state& state) noexcept override {
 		frame = alert_money;
-		shown = state.world.nation_get_spending_level(state.local_player_nation) < 1.0f;
+		auto b = economy::national_budget::balance_of_today(state, state.local_player_nation);
+		shown = state.world.nation_get_spending_level(state.local_player_nation) < 1.0f || (b.days_left >= 0.0f && b.days_left < 180.0f);
 	}
 	void button_action(sys::state& state) noexcept override { open_screen(state, state.ui_state.budget_subwindow); }
-	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override { text::add_line(state, contents, "alice_alert_money"); }
+	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
+		if(state.world.nation_get_spending_level(state.local_player_nation) < 1.0f)
+			text::add_line(state, contents, "alice_alert_money");
+		describe_balance(state, contents);
+	}
 };
 
 class research_alert : public plain_alert {
@@ -641,6 +647,25 @@ message_result alert_window::get(sys::state& state, Cyto::Any& payload) noexcept
 		return message_result::consumed;
 	}
 	return window_element_base::get(state, payload);
+}
+
+void describe_balance(sys::state& state, text::layout_base& contents) {
+	auto b = economy::national_budget::balance_of_today(state, state.local_player_nation);
+	text::add_line(state, contents, "alice_balance_line", text::variable_type::x, text::fp_currency{ b.income }, text::variable_type::y, text::fp_currency{ b.spending }, text::variable_type::val, text::fp_currency{ b.left_over() });
+	if(b.days_left >= 0.0f)
+		text::add_line(state, contents, "alice_balance_lasts", text::variable_type::x, text::pretty_integer{ int64_t(b.days_left) });
+	else
+		text::add_line(state, contents, "alice_balance_grows");
+	if(b.largest > 0.0f) {
+		text::substitution_map sub;
+		text::add_to_substitution_map(sub, text::variable_type::x, state.lookup_key(b.largest_name));
+		text::add_to_substitution_map(sub, text::variable_type::y, text::fp_currency{ b.largest });
+		auto box = text::open_layout_box(contents);
+		text::localised_format_box(state, contents, box, "alice_balance_largest", sub);
+		text::close_layout_box(contents, box);
+	}
+	if(state.world.nation_get_local_loan(state.local_player_nation) > 0.0f)
+		text::add_line(state, contents, "alice_balance_loan");
 }
 
 }

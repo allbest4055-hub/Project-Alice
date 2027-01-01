@@ -991,7 +991,7 @@ void  budgetwindow_main_espenses_table_t::update(sys::state& state, layout_windo
 	if(budget_categories::expanded[budget_categories::admin]) {
 		add_bottom_spacer();
 		auto fraction = float(state.world.nation_get_administrative_spending(state.local_player_nation)) / 100.0f;
-		auto national_budget = state.world.nation_get_treasury(state.local_player_nation);
+		auto national_budget = economy::estimate_next_budget(state, state.local_player_nation);
 		auto admin_budget_approx = fraction * national_budget;
 		float total = 0.f;
 		auto admin_count = economy::count_active_administrations(state, state.local_player_nation);
@@ -1037,7 +1037,7 @@ void  budgetwindow_main_espenses_table_t::update(sys::state& state, layout_windo
 		auto const unemp_level = state.world.nation_get_modifier_values(state.local_player_nation, sys::national_mod_offsets::unemployment_benefit);
 		auto fraction = float(state.world.nation_get_social_spending(state.local_player_nation)) / 100.0f;
 
-		auto budget = state.world.nation_get_treasury(state.local_player_nation);
+		auto budget = economy::estimate_next_budget(state, state.local_player_nation);
 		auto social_budget = budget * fraction;
 
 		auto pension_ratio = p_level > 0.f ? p_level * population / (p_level * population + unemp_level * unemployed) : 0.f;
@@ -1124,7 +1124,7 @@ void  budgetwindow_main_espenses_table_t::update(sys::state& state, layout_windo
 		auto aristocrats = state.world.nation_get_demographics(state.local_player_nation, aristocracy_key);
 		auto investors = capitalists + aristocrats;
 		if(investors > 0) {
-			auto total_budget = state.world.nation_get_treasury(state.local_player_nation)
+			auto total_budget = economy::estimate_next_budget(state, state.local_player_nation)
 				* float(state.world.nation_get_domestic_investment_spending(state.local_player_nation)) / 100.f;
 			cap_total += capitalists / investors * total_budget;
 			aristo_total += aristocrats / investors * total_budget;
@@ -1165,7 +1165,7 @@ void  budgetwindow_main_espenses_table_t::update(sys::state& state, layout_windo
 
 				if(state.world.commodity_get_overseas_penalty(cid) && (state.world.commodity_get_is_available_from_start(cid) || state.world.nation_get_unlocked_commodities(state.local_player_nation, cid))) {
 					auto amount =
-						overseas_factor * state.world.market_get_price(market, cid) * state.world.market_get_actual_probability_to_buy(market, cid) * float(state.world.nation_get_overseas_spending(state.local_player_nation)) / 100.0f;
+						overseas_factor * state.world.market_get_price(market, cid) * state.world.market_get_actual_probability_to_buy(market, cid) * economy::overseas_upkeep_scale(state, state.local_player_nation, economy::estimate_next_budget(state, state.local_player_nation));
 					add_budget_row(text::produce_simple_string(state, state.world.commodity_get_name(cid)), amount);
 				}
 			}
@@ -1900,6 +1900,14 @@ ui::message_result budgetwindow_main_t::on_rbutton_down(sys::state& state, int32
 }
 void budgetwindow_main_t::on_update(sys::state& state) noexcept {
 // BEGIN main::update
+	if(title) { // the sum of it all in one line
+		auto b = economy::national_budget::balance_of_today(state, state.local_player_nation);
+		text::substitution_map sub;
+		text::add_to_substitution_map(sub, text::variable_type::x, text::fp_currency{ b.income });
+		text::add_to_substitution_map(sub, text::variable_type::y, text::fp_currency{ b.spending });
+		text::add_to_substitution_map(sub, text::variable_type::val, text::fp_currency{ b.left_over() });
+		title->set_text(state, text::resolve_string_substitution(state, "alice_balance_title", sub));
+	}
 // END
 	income_table.update(state, this);
 	espenses_table.update(state, this);
@@ -2693,6 +2701,23 @@ void budgetwindow_section_header_label_t::on_update(sys::state& state) noexcept 
 	budgetwindow_section_header_t& section_header = *((budgetwindow_section_header_t*)(parent)); 
 	budgetwindow_main_t& main = *((budgetwindow_main_t*)(parent->parent)); 
 // BEGIN section_header::label::update
+	auto about = [&]() -> std::string_view { // what it is, in plain words
+		switch(section_header.section_type) {
+		case budget_categories::social: return "alice_about_social";
+		case budget_categories::military: return "alice_about_military";
+		case budget_categories::education: return "alice_about_education";
+		case budget_categories::admin: return "alice_about_admin";
+		case budget_categories::domestic_investment: return "alice_about_investment";
+		case budget_categories::overseas_spending: return "alice_about_overseas";
+		case budget_categories::subsidies: return "alice_about_subsidies";
+		case budget_categories::construction: return "alice_about_construction";
+		case budget_categories::army_upkeep: return "alice_about_army";
+		case budget_categories::navy_upkeep: return "alice_about_navy";
+		case budget_categories::stockpile: return "alice_about_stockpile";
+		default: return "";
+		}
+	}();
+	default_tooltip = about.empty() ? dcon::text_key{} : state.lookup_key(about);
 	switch(section_header.section_type) {
 	case budget_categories::diplomatic_income: set_text(state, text::produce_simple_string(state, "alice_budget_diplo_income")); break;
 	case budget_categories::poor_tax: set_text(state, text::produce_simple_string(state, "budget_tax_poor")); break;

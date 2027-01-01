@@ -1,0 +1,17 @@
+alice_balance_title;Income $x$, spending $y$, left over $val$ a day
+alice_balance_line;Income $x$, spending $y$, left over $val$ a day.
+alice_balance_lasts;At this pace the treasury lasts $x$ days.
+alice_balance_grows;The treasury is not getting smaller.
+alice_balance_largest;Most of it goes to: $x$, $y$ a day.
+alice_balance_loan;We have a loan. Everything left over repays it first.
+alice_about_admin;Pay for officials. More officials, better control and more taxes.\nEach percent is three percent of a day's income.
+alice_about_social;Pensions and help for the unemployed. It needs a law for it.\nEach percent is three percent of a day's income.
+alice_about_military;Wages of soldiers and officers.
+alice_about_education;Wages of teachers. The slider limits how many we can have.
+alice_about_investment;Money given to capitalists and landowners. They may invest some of it. It builds nothing by itself.\nEach percent is three percent of a day's income.
+alice_about_overseas;Goods for our provinces overseas. They keep people there calm. It never costs more than a tenth of our income.
+alice_about_subsidies;Help for the factories we have chosen to support.\nEach percent is three percent of a day's income.
+alice_about_construction;Goods for what the state builds: forts, railways, factories, regiments and ships. Nothing is paid when nothing is being built.\nThe slider is the most we may spend. Each percent is three percent of a day's income.
+alice_about_army;Supplies and replacements for the army. The slider is the most we may spend.
+alice_about_navy;Supplies and replacements for the navy. The slider is the most we may spend.
+alice_about_stockpile;Buys goods for our stores until the targets are reached. The slider is the most we may spend.

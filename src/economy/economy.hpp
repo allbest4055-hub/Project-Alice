@@ -133,6 +133,7 @@ float estimate_reparations_spending(sys::state& state, dcon::nation_id n);
 float estimate_war_subsidies_income(sys::state& state, dcon::nation_id n);
 float estimate_reparations_income(sys::state& state, dcon::nation_id n);
 float estimate_overseas_penalty_spending_before_refund(sys::state& state, dcon::nation_id n);
+float overseas_upkeep_scale(sys::state& state, dcon::nation_id n, float base_budget); // the part of the full upkeep that is ordered and paid
 float estimate_overseas_penalty_spending_after_refund(sys::state& state, dcon::nation_id n);
 
 struct full_construction_factory {
@@ -173,6 +174,7 @@ float estimate_subject_payments_received(sys::state& state, dcon::nation_id o);
 
 float estimate_daily_income_ai(sys::state& state, dcon::nation_id n);
 float estimate_daily_income(sys::state& state, dcon::nation_id n);
+void set_starting_budget(sys::state& state, dcon::nation_id n); // for a player at the beginning of a campaign
 
 construction_status province_building_construction(sys::state& state, dcon::province_id, province_building_type t);
 construction_status factory_upgrade(sys::state& state, dcon::factory_id f);

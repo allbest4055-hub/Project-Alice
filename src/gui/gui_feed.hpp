@@ -40,6 +40,8 @@ public:
 	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override { return message_result::unseen; }
 };
 
+void describe_balance(sys::state& state, text::layout_base& contents); // income, spending and how long the treasury lasts
+
 namespace feed {
 // each of them returns false if the news should open a window at once, as it did before there was a feed
 bool take_message(sys::state& state, notification::message const& m, bool pauses);

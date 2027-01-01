@@ -1,5 +1,6 @@
 #include "system_state.hpp"
 #include "national_budget.hpp"
+#include "economy_stats.hpp"
 #include "economy_government.hpp"
 #include "economy.hpp"
 #include "advanced_province_buildings.hpp"
@@ -113,9 +114,6 @@ budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation
 	result.administration_wages.dedicated_budget = admin_budget;
 	result.administration_wages.actual_spending = economy::estimate_spendings_administration_after_refund(state, n, admin_budget);
 	result.administration_wages.priority = priority.administration_wages;
-	if(admin_budget >= available_funds) {
-		return result;
-	}
 
 	// SCALED SPENDING
 
@@ -128,11 +126,11 @@ budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation
 	auto military_budget = estimate_pop_payouts_by_income_type(state, n, culture::income_type::military) * priority.military_wages;
 	auto domestic_investment = budget_ratio(available_funds, priority.domestic_investments);
 
-	auto education_budget_before_refund = budget_ratio(available_funds, priority.education_wages);;
+	auto education_budget_before_refund = estimate_education_spending_before_refund(state, n); // what is charged: the wages of the schools that exist
 	auto education_budget_after_refund = estimate_education_spending_after_refund(state, n);
 
-	auto overseas_budget_before_refund = economy::estimate_overseas_penalty_spending_before_refund(state, n) * priority.overseas_penalty;
-	auto overseas_budget_after_refund = economy::estimate_overseas_penalty_spending_after_refund(state, n) * priority.overseas_penalty;
+	auto overseas_budget_before_refund = economy::estimate_overseas_penalty_spending_before_refund(state, n) * economy::overseas_upkeep_scale(state, n, available_funds);
+	auto overseas_budget_after_refund = economy::estimate_overseas_penalty_spending_after_refund(state, n) * economy::overseas_upkeep_scale(state, n, available_funds);
 
 	auto subsidy_budget = state.world.nation_get_subsidy_token_total(n) == 0.f ? 0.f : budget_ratio(available_funds, priority.subsidy);
 	auto total_stockpiles_spending_before_refund = economy::estimate_total_stockpile_spendings_before_refund(state, n, budget_ratio(available_funds, priority.construction_supplies), budget_ratio(available_funds, priority.stockpile), budget_ratio(available_funds, priority.military_supplies_land), budget_ratio(available_funds, priority.military_supplies_navy));
@@ -157,18 +155,18 @@ budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation
 		+ subsidy_budget
 		+ construction_budget_before_refund
 		+ stockpile_budget_before_refund
-		+ construction_budget_before_refund
 		+ naval_budget_before_refund
 		+ land_budget_before_refund;
 
 	auto scale = 1.f;
-	if(total > available_funds) {
-		auto divisor = (available_funds - admin_budget);
-		if(divisor == 0.f) {
-			scale = 0.f;
-		} else {
-			scale = (available_funds - admin_budget) / divisor;
-		}
+	// the sliders are shares of available_funds, but the bill is paid from the whole treasury, as in daily_update
+	auto means = state.world.nation_get_treasury(n) - interest - admin_budget;
+	if(economy::can_take_loans(state, n)) {
+		means += std::max(0.f, economy::max_loan(state, n) - state.world.nation_get_local_loan(n));
+	}
+	means = std::max(0.f, means);
+	if(total > means) {
+		scale = means / total;
 	}
 
 	scale = std::clamp(scale, 0.f, 1.f);
@@ -256,6 +254,45 @@ budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation
 	return estimate_budget_detailed(state, n, get_current_priority(state, n), available_funds);
 }
 
+
+balance balance_of_today(sys::state& state, dcon::nation_id n) {
+	static balance last;
+	static dcon::nation_id last_nation;
+	static sys::date last_date;
+	static float last_treasury = -1.f;
+	auto treasury = state.world.nation_get_treasury(n);
+	if(last_nation == n && last_date == state.current_date && last_treasury == treasury)
+		return last;
+	balance r;
+	r.income = economy::estimate_daily_income(state, n);
+	auto d = estimate_budget_detailed(state, n, economy::estimate_next_budget(state, n));
+	r.spending = d.total_actual_spending;
+	auto look = [&](budget_spending_category const& c, char const* name) {
+		if(c.actual_spending > r.largest) {
+			r.largest = c.actual_spending;
+			r.largest_name = name;
+		}
+	};
+	look(d.administration_wages, "alice_budget_administration_expense");
+	look(d.social, "alice_budget_social_spending");
+	look(d.military_wages, "alice_budget_military_expense");
+	look(d.education_wages, "alice_budget_education_expense");
+	look(d.domestic_investments, "alice_budget_domestic_investment");
+	look(d.overseas_penalty, "alice_budget_overseas_maintanance");
+	look(d.subsidy, "budget_industrial_subsidies");
+	look(d.construction_supplies, "alice_budget_construction");
+	look(d.military_supplies_land, "alice_budget_army_upkeep");
+	look(d.military_supplies_navy, "alice_budget_navy_upkeep");
+	look(d.stockpile, "national_stockpile");
+	look(d.interest, "alice_budget_debt_service");
+	if(r.spending > r.income)
+		r.days_left = std::max(0.f, treasury) / (r.spending - r.income);
+	last = r;
+	last_nation = n;
+	last_date = state.current_date;
+	last_treasury = treasury;
+	return r;
+}
 
 }
 

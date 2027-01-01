@@ -1247,6 +1247,7 @@ inline int run_budget_test(sys::state& state, std::string const& tag, int32_t da
 		});
 		return std::to_string(ours) + " of the state, " + std::to_string(privately) + " private";
 	};
+	economy::set_starting_budget(state, us); // as a campaign does for a player
 	apply();
 	printf("BUDGET sliders: admin %d, military wages %d, education %d, social %d, investment %d, construction %d, stockpile %d, land %d, naval %d, overseas %d, subsidies %d, taxes %d/%d/%d\n", state.world.nation_get_administrative_spending(us),
 		state.world.nation_get_military_spending(us), state.world.nation_get_education_spending(us), state.world.nation_get_social_spending(us), state.world.nation_get_domestic_investment_spending(us), state.world.nation_get_construction_spending(us), state.world.nation_get_stockpile_spending(us),

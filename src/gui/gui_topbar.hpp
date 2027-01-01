@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui_feed.hpp"
 #include "focus_tree.hpp"
 #include "demographics.hpp"
 #include "gui_element_types.hpp"
@@ -559,6 +560,7 @@ public:
 				text::fp_two_places{ economy::estimate_daily_income(state, nation_id) });
 
 		*/
+		ui::describe_balance(state, contents);
 
 		{
 			text::substitution_map sub{};

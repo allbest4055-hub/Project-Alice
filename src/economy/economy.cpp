@@ -2082,7 +2082,7 @@ spending_cost full_spending_cost(sys::state& state, dcon::nation_id n, float bas
 			* base_budget
 	);
 
-	float o_spending = float(state.world.nation_get_overseas_spending(n)) / 100.f;
+	float o_spending = overseas_upkeep_scale(state, n, base_budget);
 
 	float total_construction_costs = 0.f;
 	float total_navy_costs = 0.0f;
@@ -2211,6 +2211,16 @@ float estimate_overseas_penalty_spending_before_refund(sys::state& state, dcon::
 	}
 	return total;
 }
+// The upkeep overseas is a fixed amount of ships, whatever they cost. When nobody builds them, a few provinces can cost more than a whole country
+// earns. A player never pays more than a tenth of a day's income: his base budget is three days of it. Goods that he could not pay are not ordered
+// either, and his overseas provinces feel it, just as if he had lowered the slider himself.
+float overseas_upkeep_scale(sys::state& state, dcon::nation_id n, float base_budget) {
+	auto slider = float(state.world.nation_get_overseas_spending(n)) / 100.f;
+	if(!state.world.nation_get_is_player_controlled(n))
+		return slider;
+	auto full = estimate_overseas_penalty_spending_before_refund(state, n);
+	return full <= 0.f ? slider : std::min(slider, std::max(0.f, base_budget) / 30.f / full);
+}
 float estimate_overseas_penalty_spending_after_refund(sys::state& state, dcon::nation_id n) {
 	float total = 0.0f;
 	auto capital = state.world.nation_get_capital(n);
@@ -2278,7 +2288,7 @@ void update_private_consumption(sys::state& state, dcon::nation_id n, float priv
 
 void update_national_consumption(sys::state& state, dcon::nation_id n, float spending_scale, float base_budget) {
 	uint32_t total_commodities = state.world.commodity_size();
-	float o_spending = float(state.world.nation_get_overseas_spending(n)) / 100.0f;
+	float o_spending = overseas_upkeep_scale(state, n, base_budget);
 
 	state.world.nation_for_each_state_control(n, [&](auto soid) {
 		auto local_state = state.world.state_control_get_state(soid);
@@ -3860,12 +3870,12 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 				auto current_bank_money = state.world.nation_get_national_bank(n);
 
 				if(current_money < current_interest) {
-					required_additional_loan = required_additional_loan - current_money;
+					required_additional_loan = current_interest - current_money;
 				}
 
 				if(current_money < current_interest && current_loan + required_additional_loan > max_loan_amount) {
 					is_bankrupt = true;
-				} else if(current_money > current_interest) {
+				} else if(current_money >= current_interest) {
 					// can pay interest without new loans
 					state.world.nation_set_treasury(n, current_money - current_interest);
 					state.world.nation_set_national_bank(n, current_bank_money + current_interest);
@@ -3873,6 +3883,7 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 					// we have to take additional loan to pay interest and we are able to do it
 					state.world.nation_set_local_loan(n, current_loan + required_additional_loan);
 					state.world.nation_set_treasury(n, 0);
+					state.world.nation_set_national_bank(n, current_bank_money + current_interest);
 				}
 			} else {
 				if(current_money < 0) {
@@ -4503,7 +4514,7 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 					state.world.nation_get_owned_province_count(n)
 					- state.world.nation_get_central_province_count(n)
 				);
-			auto overseas_budget = float(state.world.nation_get_overseas_spending(n)) / 100.f;
+			auto overseas_budget = overseas_upkeep_scale(state, n, state.world.nation_get_last_base_budget(n)); // the same as was paid above
 			auto overseas_budget_satisfaction = 1.f;
 
 			if(overseas_factor > 0) {
@@ -6619,6 +6630,14 @@ command::budget_settings_data budget_maximums(sys::state& state, dcon::nation_id
 		result.domestic_investment = int8_t(std::clamp(max_spend, 0, 100));
 	}
 	return result;
+}
+// Until a campaign begins the computer has run every country, and its sliders are left behind. It gives a sixth of the budget to rich
+// investors and fills stores for a war. A player starts without those gifts and decides himself.
+void set_starting_budget(sys::state& state, dcon::nation_id n) {
+	state.world.nation_set_domestic_investment_spending(n, int8_t(0));
+	state.world.nation_set_subsidies_spending(n, int8_t(0));
+	state.world.nation_set_stockpile_spending(n, int8_t(0));
+	bound_budget_settings(state, n);
 }
 void bound_budget_settings(sys::state& state, dcon::nation_id n) {
 	auto maximums = budget_maximums(state, n);
