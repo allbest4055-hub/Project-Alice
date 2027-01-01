@@ -598,6 +598,11 @@ inline int run_needs_test(sys::state& state, std::string const& tag, std::string
 	};
 	focus_tree::load(state);
 	auto us = named(tag);
+	if(!us)
+		return 1;
+	state.local_player_nation = us;
+	state.world.nation_set_is_player_controlled(us, true);
+	state.world.force_create_player_nation(us, state.local_player_id);
 	auto tree = us ? focus_tree::tree_of(state, us) : nullptr;
 	if(!tree)
 		return 1;
