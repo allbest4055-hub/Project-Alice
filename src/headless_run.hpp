@@ -580,9 +580,9 @@ inline int run_history_reload_test(sys::state& state, std::string const& tag) {
 	return same ? 0 : 1;
 }
 // any save at all: does it load, and with what history? For saves from before, and for new ones in old versions
-inline int run_load_test(sys::state& state, std::string const& file) {
+inline int run_save_test(sys::state& state, std::string const& file) {
 	bool loaded = sys::try_read_save_file(state, simple_fs::utf8_to_native(file)).has_value();
-	printf("LOAD %s loaded=%d date=%d history points=%d fronts=%d fleets with orders=%d\n", file.c_str(), int(loaded), int(state.current_date.value), int(history::points_kept()), int(state.world.battle_front_size()), int(military::fleets::any_orders()));
+	printf("SAVE %s loaded=%d date=%d history points=%d fronts=%d fleets with orders=%d\n", file.c_str(), int(loaded), int(state.current_date.value), int(history::points_kept()), int(state.world.battle_front_size()), int(military::fleets::any_orders()));
 	return loaded ? 0 : 1;
 }
 
