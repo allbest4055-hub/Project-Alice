@@ -7,6 +7,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "explain.hpp"
 #include "history.hpp"
 #include "commands.hpp"
 #include "construction.hpp"
@@ -578,6 +579,95 @@ inline int run_history_reload_test(sys::state& state, std::string const& tag) {
 	bool same = loaded && !wanted.empty() && history_as_text(state, us) == wanted;
 	printf("HISTORY RELOAD loaded=%d identical=%d\n", int(loaded), int(same));
 	return same ? 0 : 1;
+}
+// -headless -needs-test TAG OTHER: what the page of a project says, against the rule that decides. TAG has a tree, OTHER has none
+inline int run_needs_test(sys::state& state, std::string const& tag, std::string const& other) {
+	auto named = [&](std::string const& t) {
+		dcon::nation_id r;
+		state.world.for_each_nation([&](dcon::nation_id n) {
+			if(tag_of(state, n) == t && state.world.nation_get_owned_province_count(n) > 0)
+				r = n;
+		});
+		return r;
+	};
+	int32_t bad = 0, good = 0;
+	auto check = [&](bool ok, std::string const& what) {
+		if(!ok)
+			printf("NEEDS FAIL: %s\n", what.c_str());
+		ok ? ++good : ++bad;
+	};
+	auto us = named(tag);
+	auto tree = us ? focus_tree::tree_of(state, us) : nullptr;
+	if(!tree)
+		return 1;
+	state.local_player_nation = us;
+	auto before = state.get_mp_state_checksum();
+	auto slot = trigger::to_generic(us);
+	auto agree = [&](std::string const& when) { // the rows together say exactly what the rule says
+		for(size_t i = 0; i < tree->boxes.size(); ++i) {
+			auto& b = tree->boxes[i];
+			auto rows = ui::requirements_of(state, *tree, int32_t(i));
+			bool all = true;
+			for(size_t k = b.after.size() + b.any.size(); k < rows.size(); ++k)
+				all = all && rows[k].met;
+			auto allow = state.world.decision_get_allow(b.start);
+			check(all == (!allow || trigger::evaluate(state, allow, slot, slot, -1)), b.key + " " + when);
+			for(auto& q : rows)
+				check(ui::explain::exists(state, q.subject), q.subject + " leads nowhere");
+		}
+	};
+	agree("at the start");
+	for(auto& m : history::list_metrics(state))
+		check(ui::explain::exists(state, "metric:" + m.key), m.key + " has no explanation");
+	check(!ui::explain::exists(state, "box:no_such_thing") && !ui::explain::exists(state, "need:no_such_thing:0") && !ui::explain::exists(state, ""), "an unknown subject opens something");
+	check(before.is_equal(state.get_mp_state_checksum()), "looking changed the game");
+	// around every limit
+	for(size_t i = 0; i < tree->boxes.size(); ++i) {
+		auto count = ui::requirements_of(state, *tree, int32_t(i)).size();
+		for(size_t k = 0; k < count; ++k) {
+			auto q = ui::requirements_of(state, *tree, int32_t(i))[k];
+			if(q.metric.empty())
+				continue;
+			auto m = history::find_metric(state, q.metric);
+			if(!m || (q.metric != "treasury" && !m->ideology))
+				continue;
+			bool money = q.metric == "treasury";
+			auto digits = std::string();
+			for(char c : q.rule)
+				if((c >= '0' && c <= '9') || c == '.')
+					digits += c;
+			auto limit = std::atof(digits.c_str());
+			auto old = money ? state.world.nation_get_treasury(us) : state.world.nation_get_upper_house(us, m->ideology);
+			std::vector<double> around = money ? std::vector<double>{ -2500.0, -1.0, -0.25, 0.0, 1.0 } : std::vector<double>{ -0.4, -0.04, -0.004, 0.0, 0.1 };
+			bool below = q.rule.find("below") != std::string::npos;
+			for(auto d : around) {
+				auto v = float(limit + d);
+				if(money)
+					state.world.nation_set_treasury(us, v);
+				else
+					state.world.nation_set_upper_house(us, m->ideology, v);
+				auto now = ui::requirements_of(state, *tree, int32_t(i))[k];
+				printf("NEEDS %-16s %-34s at %.3f: shows %-10s %-16s %s\n", tree->boxes[i].key.c_str(), now.name.c_str(), double(v), now.now.c_str(), now.rule.c_str(), now.verdict.c_str());
+				check(now.met == (below ? d < 0.0 : d >= 0.0), tree->boxes[i].key + " " + q.metric + " is judged wrongly");
+				check(d >= 0.0 || now.now.find(digits + "%") != 0 || now.now.size() > digits.size() + 2, "a number on the wrong side is shown as the limit");
+				agree("near a limit");
+			}
+			if(money)
+				state.world.nation_set_treasury(us, old);
+			else
+				state.world.nation_set_upper_house(us, m->ideology, old);
+		}
+	}
+	check(before.is_equal(state.get_mp_state_checksum()), "the state was not put back");
+	// a country without a tree has the same treasury card and history
+	auto them = named(other);
+	check(bool(them) && !focus_tree::tree_of(state, them), other + " is expected to have no tree");
+	state.local_player_nation = them;
+	check(ui::explain::exists(state, "metric:treasury") && ui::explain::exists(state, "metric:population"), "nothing to explain without a tree");
+	check(!ui::explain::exists(state, "box:" + tree->boxes[0].key), "a project of another country can be seen");
+	state.local_player_nation = us;
+	printf("NEEDS checked=%d wrong=%d\n", good + bad, bad);
+	return bad ? 1 : 0;
 }
 // any save at all: does it load, and with what history? For saves from before, and for new ones in old versions
 inline int run_save_test(sys::state& state, std::string const& file) {

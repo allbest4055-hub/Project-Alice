@@ -425,6 +425,8 @@ int main(int argc, char* argv[]) {
 				return headless::run_history_test(game_state, argv[i + 1], std::atoi(argv[i + 2]));
 			if(std::string(argv[i]) == "-history-reload-test")
 				return headless::run_history_reload_test(game_state, argv[i + 1]);
+			if(std::string(argv[i]) == "-needs-test")
+				return headless::run_needs_test(game_state, argv[i + 1], argv[i + 2]);
 			if(std::string(argv[i]) == "-save-test")
 				return headless::run_save_test(game_state, argv[i + 1]);
 			if(std::string(argv[i]) == "-plan-test")
