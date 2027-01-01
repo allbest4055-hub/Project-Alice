@@ -27,7 +27,7 @@ namespace history {
 enum class unit : uint8_t {
 	money,   // pounds
 	percent, // 0 to 100. Changes are told in points, not in percent of the percentage
-	people
+	whole    // whole numbers: people, prestige
 };
 struct metric {
 	std::string key; // stable: saves and links use it. "treasury", "council:<ideology>"

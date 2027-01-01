@@ -523,8 +523,7 @@ bool surface::key(sys::state& state, sys::virtual_key k, sys::key_modifiers mods
 		if(!pieces.empty())
 			move(mods == sys::key_modifiers::modifiers_shift ? -1 : 1);
 		return true;
-	case sys::virtual_key::RETURN:
-	case sys::virtual_key::SPACE:
+	case sys::virtual_key::RETURN: // not the space bar: it stops and starts the time, and may never spend money by surprise
 		if(now < 0)
 			return false;
 		if(pieces[now].what == piece::kind::button) {

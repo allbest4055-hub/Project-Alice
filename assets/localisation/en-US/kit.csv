@@ -47,6 +47,8 @@ alice_history_population;Population
 alice_history_population_about;Everybody who lives in our provinces.
 alice_history_literacy;Literacy
 alice_history_literacy_about;How many of a hundred people can read and write.
+alice_history_prestige;Prestige
+alice_history_prestige_about;How highly the world thinks of us.
 alice_history_council;The council
 alice_history_council_about;How many of a hundred seats they hold in the council.
 alice_history_nothing;Nothing has been recorded yet. The history begins with the next day of the game.

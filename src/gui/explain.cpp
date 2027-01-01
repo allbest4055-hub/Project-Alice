@@ -249,7 +249,7 @@ resolved look_up(sys::state& state, std::string const& subject) {
 			});
 			if(f.lasting) {
 				if(auto l = st.world.nation_get_variables(us, f.lasting); std::abs(l) >= 0.5f)
-					s.words(fit(st, "alice_focus_by_our_acts", kit::change(history::unit::people, l)), kit::face::small, l > 0.0f ? kit::tone::good : kit::tone::bad);
+					s.words(fit(st, "alice_focus_by_our_acts", kit::change(history::unit::whole, l)), kit::face::small, l > 0.0f ? kit::tone::good : kit::tone::bad);
 			}
 			tell_last_change(s, council_key(st, i), history::unit::percent);
 			s.gap();

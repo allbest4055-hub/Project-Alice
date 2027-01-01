@@ -130,6 +130,9 @@ float treasury(sys::state& state, dcon::nation_id n, dcon::ideology_id) {
 float population(sys::state& state, dcon::nation_id n, dcon::ideology_id) {
 	return state.world.nation_get_demographics(n, demographics::total);
 }
+float prestige(sys::state& state, dcon::nation_id n, dcon::ideology_id) {
+	return nations::prestige_score(state, n);
+}
 float literacy(sys::state& state, dcon::nation_id n, dcon::ideology_id) {
 	return 100.0f * state.world.nation_get_demographics(n, demographics::literacy) / std::max(1.0f, state.world.nation_get_demographics(n, demographics::total));
 }
@@ -151,8 +154,9 @@ std::vector<metric> list_metrics(sys::state& state) {
 		r.push_back(metric{ key, kind, state.lookup_key("alice_history_" + key), state.lookup_key("alice_history_" + key + "_about"), dcon::ideology_id{}, read });
 	};
 	add("treasury", unit::money, &treasury);
-	add("population", unit::people, &population);
+	add("population", unit::whole, &population);
 	add("literacy", unit::percent, &literacy);
+	add("prestige", unit::whole, &prestige);
 	for(auto i : state.world.in_ideology) { // those that do not exist yet have no seats, but may get some
 		r.push_back(metric{ "council:" + std::string(state.to_string_view(i.get_name())), unit::percent, i.get_name(), state.lookup_key("alice_history_council_about"), i, &council });
 	}
