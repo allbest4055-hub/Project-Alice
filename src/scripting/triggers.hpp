@@ -7,6 +7,7 @@
 namespace trigger {
 
 float read_float_from_payload(uint16_t const* data);
+float seats_from_payload(uint16_t const* data); // of a hundred. A share of 0.3 is 30 seats and not 30.000002, or exactly thirty would not be enough
 int32_t read_int32_t_from_payload(uint16_t const* data);
 
 inline int32_t to_generic(dcon::province_id v) {

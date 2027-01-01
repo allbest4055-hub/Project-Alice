@@ -131,7 +131,7 @@ std::vector<requirement> requirements_of(sys::state& state, focus_tree::tree con
 		auto code = uint16_t(data[0] & trigger::code_mask);
 		if(code == trigger::upper_house) {
 			auto i = trigger::payload(data[3]).ideo_id;
-			auto limit = 100.0f * trigger::read_float_from_payload(data + 1);
+			auto limit = trigger::seats_from_payload(data + 1);
 			auto value = state.world.nation_get_upper_house(n, i);
 			q.metric = council_key(state, i);
 			q.name = fit(state, "alice_explain_share_of", name_of_ideology(state, i));

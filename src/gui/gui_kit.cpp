@@ -92,7 +92,7 @@ static std::string grouped(int64_t v) {
 	return s;
 }
 std::string exact_money(float v) {
-	auto n = int64_t(std::llround(double(v)));
+	auto n = int64_t(std::floor(double(v))); // never more than there is: with £29,999.75 something for £30,000 cannot be bought
 	return (n < 0 ? "-£" : "£") + grouped(n);
 }
 std::string share(float v) {

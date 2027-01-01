@@ -3308,7 +3308,7 @@ TRIGGER_FUNCTION(tf_check_gamerule) {
 
 
 TRIGGER_FUNCTION(tf_upper_house) {
-	return "dup " + value_to_string(trigger::payload(tval[3]).ideo_id.index()) + " >ideology_id upper_house @ " + value_to_string(100.0f * read_float_from_payload(tval + 1)) + " " + compare_values(tval[0]);
+	return "dup " + value_to_string(trigger::payload(tval[3]).ideo_id.index()) + " >ideology_id upper_house @ " + value_to_string(trigger::seats_from_payload(tval + 1)) + " " + compare_values(tval[0]);
 }
 TRIGGER_FUNCTION(tf_unemployment_by_type_nation) {
 	return "dup " + value_to_string(demographics::count_special_keys + trigger::payload(tval[3]).popt_id.index()) + " >demographics_key demographics @ >r "
