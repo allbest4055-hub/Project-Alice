@@ -523,29 +523,29 @@ float pop_vote_weight(sys::state& state, dcon::pop_id p, dcon::nation_id n) {
 	}
 }
 
-// What a story has won or lost for an ideology stands in the variable foc_seats_<ideology>, in hundredths of the house. The yearly
-// count begins with the people behind the seats, so this is added again, and a fifth of it is forgotten every year.
-static void apply_lasting_seats(sys::state& state, dcon::nation_id n) {
-	bool any = false;
+// What a story has won or lost for an ideology stands in the variable foc_seats_<ideology>, in hundredths of the house. Every count
+// begins with the people behind the seats, so this is added again. The sum of a country's shifts is zero.
+template<typename F>
+static void for_each_lasting_seat(sys::state& state, dcon::nation_id n, F&& f) {
 	for(size_t v = 0; v < state.national_definitions.variable_names.size(); ++v) {
 		dcon::national_variable_id var{ dcon::national_variable_id::value_base_t(v) };
-		auto shift = state.world.nation_get_variables(n, var);
-		if(shift == 0.0f)
+		if(state.world.nation_get_variables(n, var) == 0.0f)
 			continue;
 		auto name = state.to_string_view(state.national_definitions.variable_names[var]);
 		if(!name.starts_with("foc_seats_"))
 			continue;
 		for(auto i : state.world.in_ideology) {
-			if(state.to_string_view(i.get_name()) != name.substr(10))
-				continue;
-			shift *= 0.8f;
-			if(std::abs(shift) < 0.5f)
-				shift = 0.0f;
-			state.world.nation_set_variables(n, var, shift);
-			state.world.nation_set_upper_house(n, i, std::max(0.0f, state.world.nation_get_upper_house(n, i) + shift));
-			any = true;
+			if(state.to_string_view(i.get_name()) == name.substr(10))
+				f(var, i.id);
 		}
 	}
+}
+static void apply_lasting_seats(sys::state& state, dcon::nation_id n) {
+	bool any = false;
+	for_each_lasting_seat(state, n, [&](dcon::national_variable_id var, dcon::ideology_id i) {
+		state.world.nation_set_upper_house(n, i, std::max(0.0f, state.world.nation_get_upper_house(n, i) + state.world.nation_get_variables(n, var)));
+		any = true;
+	});
 	if(!any)
 		return;
 	float total = 0.0f;
@@ -555,6 +555,18 @@ static void apply_lasting_seats(sys::state& state, dcon::nation_id n) {
 		for(auto i : state.world.in_ideology)
 			state.world.nation_set_upper_house(n, i, state.world.nation_get_upper_house(n, i) * 100.0f / total);
 	}
+}
+// A fifth is forgotten every January, whatever the law says about the house. What is left of it goes when none of the shifts is worth half a seat.
+void fade_lasting_seats(sys::state& state, dcon::nation_id n) {
+	float largest = 0.0f;
+	for_each_lasting_seat(state, n, [&](dcon::national_variable_id var, dcon::ideology_id) {
+		largest = std::max(largest, std::abs(state.world.nation_get_variables(n, var) * 0.8f));
+	});
+	if(largest == 0.0f)
+		return;
+	for_each_lasting_seat(state, n, [&](dcon::national_variable_id var, dcon::ideology_id) {
+		state.world.nation_set_variables(n, var, largest < 0.5f ? 0.0f : state.world.nation_get_variables(n, var) * 0.8f);
+	});
 }
 
 void recalculate_upper_house(sys::state& state, dcon::nation_id n) {

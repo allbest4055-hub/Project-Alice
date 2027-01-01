@@ -2,6 +2,7 @@
 #include "dcon_generated_ids.hpp"
 #include "date_interface.hpp"
 #include "system_state_forward.hpp"
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,9 @@
 // (written by tools/focus/focus_tool.py) and so part of the scenario; this only finds them, reads where the boxes
 // go from the mod's focus/*_layout.txt, and works out what state every box is in for one country.
 namespace focus_tree {
+
+// Goes up whenever a saved game or a scenario is put into the state, so that what the windows remember of the last one can be forgotten
+inline std::atomic<uint32_t> games_loaded{ 0 };
 
 // early: its time has not come. expired: its time is over, and nobody minds. missed: its time is over, and we pay for it
 enum class status : uint8_t { hidden, hinted, locked, waiting, available, running, done, settled, closed, early, expired, missed };
@@ -99,6 +103,7 @@ struct tree {
 	std::vector<faction> factions;
 	std::vector<tie> ties;
 	dcon::decision_id cancel;
+	int32_t goal = -1; // the box at the end of the question: the window shows what is still missing for it
 	dcon::text_key name;
 };
 

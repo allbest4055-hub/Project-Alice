@@ -46,6 +46,7 @@ static void read_layout(sys::state& state, std::string_view content, tree& t) {
 		}
 		return dcon::ideology_id{};
 	};
+	std::string goal;
 	struct link { size_t box; int32_t kind; std::vector<std::string> names; };
 	std::vector<link> found;
 	size_t pos = 0;
@@ -85,6 +86,8 @@ static void read_layout(sys::state& state, std::string_view content, tree& t) {
 			a.key = std::string(w[1]);
 			a.ideology = w.size() > 2 ? ideology(w[2]) : dcon::ideology_id{};
 			t.actions.push_back(std::move(a));
+		} else if(w[0] == "goal" && w.size() > 1) {
+			goal = std::string(w[1]);
 		} else if(w[0] == "council" && w.size() > 1) {
 			t.council_name = state.lookup_key(w[1]);
 			t.council_about = state.lookup_key(std::string(w[1]) + "_tt");
@@ -171,6 +174,8 @@ static void read_layout(sys::state& state, std::string_view content, tree& t) {
 		else
 			b.excludes = to;
 	}
+	if(!goal.empty())
+		t.goal = index_of(goal);
 }
 
 void load(sys::state& state) {
@@ -354,9 +359,7 @@ int32_t running(sys::state& state, dcon::nation_id n, tree const& t) {
 	return -1;
 }
 
-tree const* tree_of(sys::state& state, dcon::nation_id n) {
-	if(!n)
-		return nullptr;
+static tree const* find_tree(sys::state& state, dcon::nation_id n) {
 	for(auto& t : trees) {
 		for(auto& b : t.boxes) { // a tree is ours if any of its boxes is still open to us, or was ours
 			if(is_done(state, n, b) || has(state, n, b.run_flag))
@@ -366,6 +369,23 @@ tree const* tree_of(sys::state& state, dcon::nation_id n) {
 		}
 	}
 	return nullptr;
+}
+tree const* tree_of(sys::state& state, dcon::nation_id n) {
+	if(!n || trees.empty())
+		return nullptr;
+	// Every line of a tooltip asks for it, and for a country without a tree that means every box. Only an answer "none" is kept, for a day
+	static thread_local dcon::nation_id none_for;
+	static thread_local sys::date none_on;
+	static thread_local uint32_t none_in = 0;
+	if(none_for == n && none_on == state.current_date && none_in == games_loaded.load())
+		return nullptr;
+	auto t = find_tree(state, n);
+	if(!t) {
+		none_for = n;
+		none_on = state.current_date;
+		none_in = games_loaded.load();
+	}
+	return t;
 }
 
 static bool no_longer_counts(sys::state& state, dcon::nation_id n, box const& b) {
@@ -495,6 +515,8 @@ std::vector<timing> timings(sys::state& state, dcon::nation_id n, tree const& t,
 sys::date finish_date(sys::state& state, dcon::nation_id n, box const& b) {
 	static sys::date last;
 	static dcon::national_event_id last_event;
+	static dcon::nation_id last_nation;
+	static uint32_t last_load = 0;
 	std::unique_lock lock(state.ugly_ui_game_interaction_hack, std::try_to_lock);
 	if(lock.owns_lock()) {
 		sys::date found;
@@ -504,9 +526,11 @@ sys::date finish_date(sys::state& state, dcon::nation_id n, box const& b) {
 		}
 		last = found;
 		last_event = b.finish;
+		last_nation = n;
+		last_load = games_loaded.load();
 		return found;
 	}
-	return last_event == b.finish ? last : sys::date{};
+	return last_event == b.finish && last_nation == n && last_load == games_loaded.load() ? last : sys::date{};
 }
 
 } // namespace focus_tree

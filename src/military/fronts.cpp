@@ -1,3 +1,4 @@
+#include "focus_tree.hpp"
 #include "fronts.hpp"
 #include "fleets.hpp"
 
@@ -1362,9 +1363,12 @@ static void update_recruits(sys::state& state, dcon::battle_front_id f) {
 	if(muster && !good_muster(state, f, muster)) { // the enemy has come too close: form up somewhere else
 		auto other = find_muster(state, f);
 		if(other) {
-			for(auto c : state.world.nation_get_province_land_construction(owner)) {
-				if(c.get_template_province() == muster)
-					c.set_template_province(other);
+			// Fronts exist on this computer only, so this may not touch the shared world: in multiplayer those already ordered keep their place
+			if(state.network_mode == sys::network_mode_type::single_player) {
+				for(auto c : state.world.nation_get_province_land_construction(owner)) {
+					if(c.get_template_province() == muster)
+						c.set_template_province(other);
+				}
 			}
 			state.world.battle_front_set_muster(f, other);
 		}
@@ -2377,7 +2381,8 @@ void wait_for_planning(sys::state& state) {
 void update_all(sys::state& state) {
 	static sys::date last_update;
 	static uint32_t last_seed = 0;
-	if(last_update == state.current_date && last_seed == state.game_seed)
+	static uint32_t last_load = 0;
+	if(last_update == state.current_date && last_seed == state.game_seed && last_load == focus_tree::games_loaded.load())
 		return;
 	if(!state.local_player_nation || (state.world.battle_front_size() == 0 && !fleets::any_orders()))
 		return;
@@ -2385,7 +2390,8 @@ void update_all(sys::state& state) {
 	std::unique_lock lock{ state.ugly_ui_game_interaction_hack, std::try_to_lock };
 	if(!lock.owns_lock())
 		return;
-	if(last_seed != state.game_seed || state.current_date < last_update) { // another game was loaded
+	if(last_seed != state.game_seed || state.current_date < last_update || last_load != focus_tree::games_loaded.load()) { // another game was loaded
+		last_load = focus_tree::games_loaded.load();
 		order_book.clear();
 		navy_order_book.clear();
 		replacements.clear();

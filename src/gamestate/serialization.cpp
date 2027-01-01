@@ -927,6 +927,11 @@ static dcon::load_record make_save_record(sys::state const& state) {
 		result.battle_front_fallback_line = true;
 		result.battle_front_falling_back = true;
 		result.battle_front_membership = true;
+		result.battle_front_muster = true;
+		result.battle_front_replace_losses = true;
+		result.battle_front_wanted_infantry = true;
+		result.battle_front_wanted_artillery = true;
+		result.battle_front_wanted_cavalry = true;
 		result.battle_front_membership_army = true;
 		result.battle_front_membership_front = true;
 		result.battle_front_offensive_targets = true;

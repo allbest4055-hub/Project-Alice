@@ -829,7 +829,7 @@ dcon::ideology_id ruling_ideology(sys::state& state) {
 std::vector<int32_t> shares(sys::state& state, focus_tree::tree const& t) {
 	std::vector<int32_t> r;
 	for(auto& f : t.factions)
-		r.push_back(int32_t(std::round(focus_tree::share_of(state, state.local_player_nation, f))));
+		r.push_back(int32_t(focus_tree::share_of(state, state.local_player_nation, f) + 0.01f)); // whole seats only: 39.6 are not yet 40, as the rules see it
 	return r;
 }
 std::string signed_number(int32_t v) {
@@ -838,16 +838,17 @@ std::string signed_number(int32_t v) {
 int32_t lasting_of(sys::state& state, focus_tree::faction const& f) { // what our own acts have brought it
 	return f.lasting ? int32_t(std::round(state.world.nation_get_variables(state.local_player_nation, f.lasting))) : 0;
 }
-void describe_faction(sys::state& state, text::layout_base& contents, focus_tree::faction const& f, int32_t share) {
+void describe_faction(sys::state& state, text::layout_base& contents, focus_tree::faction const& f) {
 	write_line(state, contents, text::produce_simple_string(state, f.name), faction_text(f));
 	text::substitution_map sub;
-	text::add_to_substitution_map(sub, text::variable_type::x, int64_t(share));
+	text::add_to_substitution_map(sub, text::variable_type::x, text::fp_one_place{ focus_tree::share_of(state, state.local_player_nation, f) });
 	write_line(state, contents, text::resolve_string_substitution(state, f.outside ? "alice_focus_of_the_people" : "alice_focus_of_the_seats", sub));
 	if(!f.outside && f.ideology == ruling_ideology(state))
 		write_line(state, contents, words(state, "alice_focus_they_govern"), text::text_color::gold);
 	if(auto l = lasting_of(state, f); l != 0) {
 		text::substitution_map sub2;
-		text::add_to_substitution_map(sub2, text::variable_type::x, std::string_view(signed_number(l)));
+		auto written = signed_number(l); // the map only points to it
+		text::add_to_substitution_map(sub2, text::variable_type::x, std::string_view(written));
 		write_line(state, contents, text::resolve_string_substitution(state, "alice_focus_by_our_acts", sub2), l > 0 ? text::text_color::green : text::text_color::red);
 	}
 	auto box = text::open_layout_box(contents);
@@ -871,6 +872,77 @@ void draw_seats(sys::state& state, focus_tree::tree const& t, std::vector<int32_
 	}
 }
 
+// The project at the end of the question, and what is still missing for it
+struct road {
+	struct step {
+		int32_t box;
+		bool done, lost;
+	};
+	std::vector<step> steps; // the projects it needs
+	bool shown = false, over = false, begun = false;
+	bool allowed = false; // what it asks for besides them
+	int32_t ready() const {
+		return int32_t(std::count_if(steps.begin(), steps.end(), [](step const& s) { return s.done; })) + (allowed ? 1 : 0);
+	}
+	int32_t all() const { return int32_t(steps.size()) + 1; }
+};
+road road_to_goal(sys::state& state, focus_tree::tree const& t) {
+	road r;
+	if(t.goal < 0)
+		return r;
+	auto n = state.local_player_nation;
+	auto& g = t.boxes[t.goal];
+	auto st = focus_tree::status_of(state, n, t, t.goal);
+	if(st == focus_tree::status::hidden || st == focus_tree::status::done || st == focus_tree::status::settled || state.current_date > g.closes)
+		return r;
+	r.shown = true;
+	r.begun = st == focus_tree::status::running;
+	auto add = [&](int32_t i) {
+		if(std::any_of(r.steps.begin(), r.steps.end(), [&](road::step const& s) { return s.box == i; }))
+			return;
+		auto of = focus_tree::status_of(state, n, t, i);
+		bool lost = of == focus_tree::status::closed || of == focus_tree::status::expired || of == focus_tree::status::missed;
+		r.steps.push_back(road::step{ i, focus_tree::is_done(state, n, t.boxes[i]), lost });
+		r.over = r.over || lost;
+	};
+	for(size_t i = 0; i < t.boxes.size(); ++i) {
+		if(std::find(g.reveal_flags.begin(), g.reveal_flags.end(), t.boxes[i].done_flag) != g.reveal_flags.end())
+			add(int32_t(i));
+	}
+	for(auto i : g.after)
+		add(i);
+	auto k = g.start ? state.world.decision_get_allow(g.start) : dcon::trigger_key{};
+	r.allowed = !k || trigger::evaluate(state, k, trigger::to_generic(n), trigger::to_generic(n), 0);
+	return r;
+}
+void describe_road(sys::state& state, text::layout_base& contents, focus_tree::tree const& t, road const& r) {
+	auto n = state.local_player_nation;
+	auto& g = t.boxes[t.goal];
+	write_line(state, contents, text::produce_simple_string(state, g.name), text::text_color::gold);
+	if(r.begun) {
+		write_line(state, contents, words(state, "alice_focus_road_begun"), text::text_color::green);
+		return;
+	}
+	if(r.over)
+		write_line(state, contents, words(state, "alice_focus_road_over"), text::text_color::red);
+	for(auto& s : r.steps) {
+		auto& b = t.boxes[s.box];
+		auto line = box_name(state, b);
+		if(s.done)
+			line += ": " + words(state, "alice_focus_road_done");
+		else if(s.lost)
+			line += ": " + words(state, "alice_focus_road_lost");
+		else
+			line += ": " + on_day(state, b.kind != focus_tree::penalty::none ? "alice_focus_road_done_by" : "alice_focus_road_begin_by", b.closes);
+		write_line(state, contents, line, s.done ? text::text_color::green : s.lost ? text::text_color::red : text::text_color::white, 15);
+	}
+	if(auto k = g.start ? state.world.decision_get_allow(g.start) : dcon::trigger_key{}; k) {
+		write_line(state, contents, words(state, "alice_focus_road_on_the_day"), text::text_color::gold);
+		trigger_description(state, contents, k, trigger::to_generic(n), trigger::to_generic(n), -1);
+	}
+	write_line(state, contents, on_day(state, "alice_focus_road_begin_by", g.closes), text::text_color::yellow);
+}
+
 // The question of the tree, below the boxes: how angry each side is, and what we can do about it. Under it those who sit in the council
 class question_bar : public element_base {
 	struct place {
@@ -886,6 +958,7 @@ class question_bar : public element_base {
 	std::vector<int32_t> share, lasting;
 	std::vector<place> faction_at;
 	int32_t governs = -1;
+	road goal;
 	focus_tree::tree const* tree = nullptr;
 	float title_w = 0.0f;
 	static constexpr int32_t council_y = 56;
@@ -898,7 +971,8 @@ public:
 		names.resize(t.meters.size());
 		levels.resize(t.meters.size());
 		buttons.resize(t.actions.size());
-		title.resize(3);
+		title.resize(4);
+		goal = road_to_goal(state, t);
 		buttons_of.clear();
 		for(size_t i = 0; i < t.actions.size(); ++i) {
 			if(!t.actions[i].ideology)
@@ -908,6 +982,11 @@ public:
 		possible.clear();
 		title[0].write(state, text::produce_simple_string(state, t.question_name), "Arial16");
 		title_w = title[0].width;
+		if(goal.shown) {
+			auto line = text::produce_simple_string(state, t.boxes[t.goal].name) + (goal.begun ? std::string() : "  " + std::to_string(goal.ready()) + "/" + std::to_string(goal.all()));
+			title[3].write(state, line, "Arial12");
+			title_w = std::max(title_w, title[3].width);
+		}
 		if(!t.factions.empty()) {
 			title[1].write(state, text::produce_simple_string(state, t.council_name), "Arial16");
 			title_w = std::max(title_w, title[1].width);
@@ -969,7 +1048,7 @@ public:
 	}
 	int32_t faction_under(int32_t x, int32_t y) const {
 		for(size_t i = 0; i < faction_at.size(); ++i) {
-			if(y >= council_y && float(x) >= faction_at[i].x && float(x) < faction_at[i].x + faction_at[i].w)
+			if(y >= council_y + 4 && y < council_y + 25 && float(x) >= faction_at[i].x && float(x) < faction_at[i].x + faction_at[i].w)
 				return int32_t(i);
 		}
 		return -1;
@@ -1003,7 +1082,9 @@ public:
 		auto h = float(height_of(*tree));
 		bar(0.0f, 0.0f, w, h, ogl::color3f{ 0.45f, 0.38f, 0.21f });
 		bar(1.0f, 1.0f, w - 2.0f, h - 2.0f, ogl::color3f{ 0.12f, 0.13f, 0.10f });
-		title[0].draw(state, float(x0) + 14.0f, float(y0) + (float(council_y) - title[0].height(state)) / 2.0f, ogl::color3f{ 0.97f, 0.89f, 0.66f });
+		title[0].draw(state, float(x0) + 14.0f, float(y0) + (goal.shown ? 9.0f : (float(council_y) - title[0].height(state)) / 2.0f), ogl::color3f{ 0.97f, 0.89f, 0.66f });
+		if(goal.shown)
+			title[3].draw(state, float(x0) + 14.0f, float(y0) + 31.0f, get_text_color(state, goal.over ? text::text_color::red : goal.begun || goal.ready() == goal.all() ? text::text_color::green : text::text_color::yellow));
 		for(size_t i = 0; i < meter_at.size() && i < tree->meters.size(); ++i) {
 			auto c = anger_colors[focus_tree::level_of(tree->meters[i], values[i])];
 			names[i].draw(state, float(x0) + meter_at[i].x, float(y0) + 8.0f, ogl::color3f{ 0.95f, 0.91f, 0.80f });
@@ -1075,7 +1156,7 @@ public:
 		auto n = state.local_player_nation;
 		auto who = faction_under(x, y);
 		if(who >= 0) {
-			describe_faction(state, contents, tree->factions[who], share[who]);
+			describe_faction(state, contents, tree->factions[who]);
 			if(favor_of[who] >= 0)
 				text::add_line_break_to_layout(state, contents);
 		}
@@ -1099,6 +1180,10 @@ public:
 			auto box = text::open_layout_box(contents);
 			text::add_to_layout_box(state, contents, box, tree->question_about);
 			text::close_layout_box(contents, box);
+			if(goal.shown) {
+				text::add_line_break_to_layout(state, contents);
+				describe_road(state, contents, *tree, goal);
+			}
 		}
 	}
 };
@@ -1437,6 +1522,7 @@ void focus_start_button::button_action(sys::state& state) noexcept {
 // Tells the player what is finished and which deadlines come near, by comparing with the day before. Nothing is told again when a game is loaded.
 struct watcher {
 	uint32_t seed = 0;
+	uint32_t load = 0;
 	dcon::nation_id nation;
 	sys::date day;
 	std::vector<focus_tree::status> states;
@@ -1456,7 +1542,7 @@ struct watcher {
 	}
 	void look_at(sys::state& state, snapshot const& s) {
 		auto& t = *s.tree;
-		bool same = seed == state.game_seed && nation == state.local_player_nation && states.size() == s.states.size() && day <= state.current_date && int32_t(state.current_date.value) - int32_t(day.value) < 40;
+		bool same = load == focus_tree::games_loaded.load() && seed == state.game_seed && nation == state.local_player_nation && states.size() == s.states.size() && day <= state.current_date && int32_t(state.current_date.value) - int32_t(day.value) < 40;
 		if(same) {
 			for(size_t i = 0; i < states.size(); ++i) {
 				if(states[i] == focus_tree::status::done || s.states[i] != focus_tree::status::done)
@@ -1554,6 +1640,7 @@ struct watcher {
 			}
 		}
 		seed = state.game_seed;
+		load = focus_tree::games_loaded.load();
 		nation = state.local_player_nation;
 		day = state.current_date;
 		states = s.states;

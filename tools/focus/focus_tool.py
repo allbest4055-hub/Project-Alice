@@ -54,7 +54,7 @@ KINDS = ('trouble', 'setback', 'lasting')
 class Focus: pass
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('tree'); ap.add_argument('out'); ap.add_argument('--texts'); ap.add_argument('--story', nargs='+', default=[])
+    ap = argparse.ArgumentParser(); ap.add_argument('tree'); ap.add_argument('out'); ap.add_argument('--texts'); ap.add_argument('--story', nargs='+', default=[]); ap.add_argument('--also', nargs='+', default=[], help='event files of the same mod, to check numbers and calls')
     a = ap.parse_args()
     root, _ = parse(tokens(open(a.tree, encoding='utf-8').read())); tree = get(root, 'tree')
     if tree is None: raise SystemExit('no tree = { } in the file')
@@ -100,7 +100,7 @@ def main():
         for s in ('', '_tt'):
             if a.texts and c.name + s not in texts: errors.append(f'faction {c.id}: text {c.name}{s} is missing')
     if factions and a.texts:
-        for s in (f'foc_{tid}_council', f'foc_{tid}_council_tt', 'foc_gains_word', 'foc_loses_word', 'foc_cities_word', 'foc_fulfils_word', 'foc_already_word'):
+        for s in (f'foc_{tid}_council', f'foc_{tid}_council_tt', 'foc_gains_word', 'foc_loses_word', 'foc_cities_word', 'foc_fulfils_word', 'foc_may_fulfil_word', 'foc_already_word'):
             if s not in texts: errors.append(f'text {s} is missing')
     told = [e for s in a.story for e in stories.load(s, parse, tokens, errors)]
     for i in {e.id for e in told if sum(o.id == e.id for o in told) > 1}: errors.append(f'event {i} is there twice')
@@ -164,7 +164,10 @@ def main():
         for k, v in b or []:
             if k == 'meter': r += move(v)
             elif k == 'seats': r += sit(v)
-            elif k == 'meter_at': r += [at(meters[i], c) for i, c in v if i in meters]
+            elif k == 'meter_at':
+                for i, c in v:
+                    if i in meters: r.append(at(meters[i], c))
+                    else: errors.append(f'meter_at: no meter "{i}"')
             elif k == 'story':
                 w = words(v); called.add(w[0]); days = w[1] if len(w) > 1 else '1'
                 if w[0] not in scenes: errors.append(f'no story "{w[0]}"'); continue
@@ -172,14 +175,16 @@ def main():
                     for c, _t, i in e.versions:
                         go = ('country_event', [('id', str(i)), ('days', days)]); cond = e.cond + c
                         r.append(('if', [('limit', expand(cond)), go]) if cond else go)
-            elif k == 'complete': # the story does a project at once, if neither it nor a rival has begun
-                if v not in F: errors.append(f'complete: no focus "{v}"'); continue
-                group = [F[v]] + [F[o] for o in F[v].ex if o in F]
-                r.append(('if', [('limit', [('NOT', [('has_country_flag', g.name + s)]) for g in group for s in ('_done', '_run')]), ('set_country_flag', F[v].name + '_done')]
+            elif k in ('complete', 'forced'): # at once by the story, with its result and instead of a rival that only runs; or by somebody else
+                if v not in F: errors.append(f'{k}: no focus "{v}"'); continue
+                rivals = [F[o] for o in F[v].ex if o in F] if k == 'complete' else []
+                # whoever runs gives the slot back, and its old clock finds nothing to finish. A project that has nothing to do with it goes on
+                stop = [('if', [('limit', FLAG(g.name + '_run')), ('clr_country_flag', g.name + '_run'), ('clr_country_flag', f'foc_{tid}_busy')] + ([('remove_country_modifier', g.name + '_upkeep')] if get(g.b, 'while_running') else []))
+                    for g in [F[v]] + rivals]
+                open_ = [('NOT', [('has_country_flag', g.name + '_done')]) for g in [F[v]] + rivals]
+                if k == 'forced': r.append(('if', [('limit', open_)] + stop + [('set_country_flag', F[v].name + '_done'), ('set_country_flag', F[v].name + '_forced')])); continue
+                r.append(('if', [('limit', open_)] + stop + [('set_country_flag', F[v].name + '_done')]
                     + [('set_country_flag', w) for w in words(get(RAW[v], 'remember', []))] + expand(get(RAW[v], 'result', []), depth + 1)))
-            elif k == 'forced': # somebody else has done it
-                if v not in F: errors.append(f'forced: no focus "{v}"'); continue
-                r += [('set_country_flag', F[v].name + '_done'), ('set_country_flag', F[v].name + '_forced')]
             else: r.append((k, expand(v, depth) if isinstance(v, list) else v))
         return r
     F = {}
@@ -187,6 +192,7 @@ def main():
         f = Focus(); f.b = b; f.id = get(b, 'id')
         for k, _v in b:
             if k not in known: errors.append(f'{f.id}: unknown entry "{k}"')
+            elif k != 'after_any' and len(every(b, k)) > 1: errors.append(f'{f.id}: "{k}" is there twice')
         if not re.fullmatch(r'[a-z][a-z0-9_]*', f.id or ''): errors.append(f'bad id "{f.id}"')
         if f.id in F: errors.append(f'{f.id}: used twice')
         f.name = f'foc_{tid}_{f.id}'; f.x, f.y = (int(v) for v in words(get(b, 'at', [(None,'0'),(None,'0')])))
@@ -389,7 +395,7 @@ def main():
         evs.append([('id', str(first + 980 + n)), ('title', f'"foc_{tid}_{k}_ends"'), ('trigger', owner + [('has_country_modifier', f'foc_{tid}_{k}')] + cond), ('mean_time_to_happen', [('days', '1')]),
             ('immediate', [('remove_country_modifier', f'foc_{tid}_{k}')])])
     # the story
-    st_ev, st_text, ties = [], {}, []
+    st_ev, st_text, ties, others = [], {}, [], set()
     def opening(e, i): # what makes it come by itself
         if not e.when: return [('is_triggered_only', 'yes')]
         once = f'foc_{tid}_s_{e.name}'
@@ -408,8 +414,11 @@ def main():
         if e.silent and e.when in (['once'], ['whenever']):
             st_ev.append([('id', str(e.id)), ('title', f'"foc_{tid}_st_{e.name}"'), ('trigger', owner + (NOT(FLAG(once)) if e.when == ['once'] else NOT([('year', str(y1))])) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')]), ('immediate', [('set_country_flag', once)] + expand(e.do))])
             if e.title:
-                done = [texts.get('foc_fulfils_word', '') + f' \u00a7Y{texts.get(F[v].name + "_title", v)}\u00a7!' for k, v in e.do if k == 'complete' and v in F]
-                short = [x for x in [e.say, spoken(e.do)] if x] + done
+                may = [v for k, v in e.do if k == 'complete' and v in F] + [v for k, x in e.do if k == 'if' for kk, v in x if kk == 'complete' and v in F]
+                sure = len(may) < 2
+                done = [texts.get('foc_fulfils_word' if sure else 'foc_may_fulfil_word', '') + ' ' + ', '.join(f'\u00a7Y{texts.get(F[v].name + "_title", v)}\u00a7!' for v in may)] if may else []
+                open_do = [x for x in e.do if sure or x[0] != 'complete']
+                short = [x for x in [e.say, spoken(open_do)] if x] + done
                 st_text[once + '_line'] = '\\n'.join(short); st_text[once + '_tt'] = '\\n'.join([f'\u00a7Y{e.title}\u00a7!'] + short); ties.append((once, e.of))
             continue
         if e.silent:
@@ -439,6 +448,11 @@ def main():
             ('allow', [('NOT', [('has_country_modifier', rest)])] + ([('money', '%g' % -float(get(get(c.b, 'cost', []), 'treasury', '0')))] if get(get(c.b, 'cost', []), 'treasury') else [])),
             ('effect', get(c.b, 'cost', []) + expand(get(c.b, 'effect', [])) + [('add_country_modifier', [('name', rest), ('duration', '365')])]),
             ('ai_will_do', expand(get(c.b, 'ai', [('factor', '0')])))]))
+    numbers = [get(e, 'id') for e in st_ev] # every number once, and every call finds its event
+    for p in a.also:
+        for k, e in parse(tokens(open(p, encoding='cp1252').read()))[0]:
+            if isinstance(e, list) and get(e, 'id'): numbers.append(get(e, 'id')); others.add(get(e, 'id'))
+    for i in {x for x in numbers if numbers.count(x) > 1}: errors.append(f'event {i} is there twice')
     if errors: fail(errors)
     dec.append((f'foc_{tid}_cancel', [('potential', owner + [('ai', 'no')] + FLAG(busy)), ('allow', [('always', 'yes')]),
         ('effect', [('clr_country_flag', busy)] + [x for f in order for x in clear(f) if x[1] != busy]), ('ai_will_do', [('factor', '0')])]))
@@ -461,6 +475,14 @@ def main():
             opts.append(('option', [('name', f'"{f.name}_title"')] + start(f) + [('ai_chance', w + blocked)]))
         evs.append([('id', str(ai0 + i)), ('title', f'"foc_{tid}_ai"'), ('desc', f'"foc_{tid}_ai"'), ('picture', '"Administration"'), ('is_triggered_only', 'yes')] + opts)
 
+    there = {get(e, 'id') for e in evs + st_ev} | others
+    def calls(b):
+        for k, v in b:
+            if k in ('country_event', 'province_event'): yield get(v, 'id') if isinstance(v, list) else v
+            elif isinstance(v, list): yield from calls(v)
+    for i in sorted({i for x in [e for e in evs + st_ev] + [b for _n, b in dec] for i in calls(x)} - there): (errors if a.also else warnings).append(f'event {i} is called, but it is not in these files')
+    if len({get(e, 'id') for e in evs + st_ev}) != len(evs) + len(st_ev): errors.append('two events have the same number')
+    if errors: fail(errors)
     os.makedirs(a.out + '/decisions', exist_ok=True); os.makedirs(a.out + '/events', exist_ok=True); os.makedirs(a.out + '/localisation', exist_ok=True); os.makedirs(a.out + '/focus', exist_ok=True)
     head = f'# Written by focus_tool.py from {os.path.basename(a.tree)}: change that file, not this one\n'
     open(f'{a.out}/decisions/foc_{tid}.txt', 'w').write(head + 'political_decisions = {\n' + ''.join(f'\t{n} = {{\n{script(b, 2)}\t}}\n' for n, b in dec) + '}\n')
@@ -478,6 +500,9 @@ def main():
         for c in acts: lay += f'action {c.name}' + (f' {factions[get(c.b, "faction")].ideology}' if get(c.b, 'faction') else '') + '\n'
         if factions: lay += f'council foc_{tid}_council\n'
         for c in factions.values(): lay += f'faction {c.name} {c.ideology} {c.color}' + (' outside' if c.outside else '') + '\n'
+        if get(question, 'goal'):
+            if get(question, 'goal') not in F: errors.append('goal: no such focus')
+            lay += f'goal foc_{tid}_{get(question, "goal")}\n'
         for k, d in ties: lay += ' '.join(['tie', k] + d) + '\n'
     for f in order:
         lay += f'focus {f.name} {f.x} {f.y} icon {f.icon} days {f.days}\n'
@@ -496,7 +521,8 @@ def main():
         t = dict(texts)
         for f in order:
             if spoken(get(RAW[f.id], 'result')): t[f.name + '_result'] += '\\n' + spoken(get(RAW[f.id], 'result'))
-            if f.due and f.leads and house(get(RAW[f.id], 'missed')): t[f.name + '_penalty'] += '\\n' + house(get(RAW[f.id], 'missed'))
+            if f.due and f.leads and spoken(get(RAW[f.id], 'missed')): t[f.name + '_penalty'] += '\\n' + spoken(get(RAW[f.id], 'missed'))
+            if f.due and f.leads and f.late and spoken(get(RAW[f.id], 'late')): t[f.name + '_late_text'] += '\\n' + spoken(get(RAW[f.id], 'late'))
             n = texts[f.name + '_title']; t[f.name + '_done'] = n; t[f.name + '_run'] = n + ' (under way)'; t[f.name + '_upkeep'] = n
             if f.due:
                 t[f.name + '_missed'] = n + ' (missed)'; t[f.name + '_late'] = n + ' (late)'; t[f.name + '_void'] = n + ' (no longer needed)'
@@ -508,7 +534,7 @@ def main():
         t.setdefault('foc_stopped_ok', 'So be it.'); t.setdefault('foc_missed_ok', 'We shall answer for it.')
         open(f'{a.out}/localisation/00_foc_{tid}.csv', 'wb').write(('CODE;ENGLISH;X\r\n' + ''.join(f'{k};{v};X\r\n' for k, v in t.items())).encode('cp1252', 'replace'))
     for w in warnings: print('note:', w)
-    if told: print(f'{sum(len(e.versions) for e in told)} story events ({min(e.id for e in told)}-{free - 1})')
+    if told: print(f'{len(st_ev)} story events ({min(e.id for e in told)}-{free - 1})')
     print(f'{len(order)} focuses, {len(dec)} decisions, {len(evs)} events ({first}-{ai0 + len(groups) - 1}), {len(mods)} modifiers')
     rows = max(f.y for f in order) + 1
     for y in range(rows): print('  '.join(f'[{f.id}]' for f in sorted((f for f in order if f.y == y), key=lambda f: f.x)))

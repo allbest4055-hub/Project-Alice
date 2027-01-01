@@ -416,6 +416,42 @@ inline int run_invasion_test(sys::state& state, std::string const& attacker, std
 	return ashore ? 0 : 1;
 }
 
+inline std::string describe_fronts(sys::state& state) {
+	std::string r;
+	state.world.for_each_battle_front([&](dcon::battle_front_id f) {
+		r += tag_of(state, state.world.battle_front_get_target(f)) + " stance " + std::to_string(state.world.battle_front_get_stance(f)) + " anchor "
+			+ std::to_string(state.world.battle_front_get_anchor(f).id.index()) + " executing " + std::to_string(int(state.world.battle_front_get_executing(f)))
+			+ " replaces " + std::to_string(int(state.world.battle_front_get_replace_losses(f))) + " muster " + std::to_string(state.world.battle_front_get_muster(f).id.index())
+			+ " wants " + std::to_string(state.world.battle_front_get_wanted_infantry(f)) + "/" + std::to_string(state.world.battle_front_get_wanted_artillery(f)) + "/" + std::to_string(state.world.battle_front_get_wanted_cavalry(f)) + " targets";
+		for(auto p : state.world.battle_front_get_offensive_targets(f))
+			r += " " + std::to_string(p.index());
+		r += " fallback";
+		for(auto p : state.world.battle_front_get_fallback_line(f))
+			r += " " + std::to_string(p.index());
+		r += " armies";
+		for(auto m : state.world.battle_front_get_battle_front_membership(f))
+			r += " " + std::to_string(m.get_army().id.index()) + ":" + std::to_string(int(m.get_army().get_planning()));
+		r += "; ";
+	});
+	return r;
+}
+
+// after -front-test, in a new process: what the other one wrote must be there
+inline int run_front_reload_test(sys::state& state) {
+	bool loaded = sys::try_read_save_file(state, NATIVE("front_test.bin")).has_value();
+	std::string wanted;
+	if(FILE* in = fopen("/tmp/front_test.txt", "r"); in) {
+		char part[4096];
+		while(auto n = fread(part, 1, sizeof(part), in))
+			wanted.append(part, n);
+		fclose(in);
+	}
+	auto found = describe_fronts(state);
+	bool same = loaded && !wanted.empty() && found == wanted;
+	printf("FRONT RELOAD loaded=%d identical=%d\n  %s\n", int(loaded), int(same), found.c_str());
+	return same ? 0 : 1;
+}
+
 // -headless -front-test ATTACKER DEFENDER DAYS [STANCE 0-3, 9 = leave it to the ai for comparison] [MODE 1 = drive on the capital, 2 = fall back on day 90]: gives ATTACKER to the front line system (nobody else commands it), starts a
 // war, puts every army on a front and prints the state of the front every 10 days. Exits with 1 if the front never did anything.
 inline int run_front_test(sys::state& state, std::string const& attacker, std::string const& defender, int days, int stance, int mode) {
@@ -633,21 +669,21 @@ inline int run_front_test(sys::state& state, std::string const& attacker, std::s
 	printf("FRONT RESULT days_with_battles=%d peak_occupied=%d peak_planning=%.0f%%\n", battles_seen, peak_occupied, peak_planning * 100.0f);
 
 	// fronts, their orders and army planning must survive a save and load
-	auto describe = [&]() {
-		std::string r;
-		state.world.for_each_battle_front([&](dcon::battle_front_id f) {
-			r += tag_of(state, state.world.battle_front_get_target(f)) + " stance " + std::to_string(state.world.battle_front_get_stance(f)) + " anchor "
-				+ std::to_string(state.world.battle_front_get_anchor(f).id.index()) + " executing " + std::to_string(int(state.world.battle_front_get_executing(f)))
-				+ " targets " + std::to_string(state.world.battle_front_get_offensive_targets(f).size())
-				+ " fallback " + std::to_string(state.world.battle_front_get_fallback_line(f).size()) + " armies";
-			for(auto m : state.world.battle_front_get_battle_front_membership(f))
-				r += " " + std::to_string(m.get_army().id.index()) + ":" + std::to_string(int(m.get_army().get_planning()));
-			r += "; ";
-		});
-		return r;
-	};
+	auto describe = [&]() { return describe_fronts(state); };
+	state.world.for_each_battle_front([&](dcon::battle_front_id f) { // nothing may be at its default, or the comparison proves nothing
+		state.world.battle_front_set_replace_losses(f, true);
+		state.world.battle_front_set_wanted_infantry(f, uint16_t(7));
+		state.world.battle_front_set_wanted_artillery(f, uint16_t(5));
+		state.world.battle_front_set_wanted_cavalry(f, uint16_t(3));
+		if(!state.world.battle_front_get_muster(f))
+			state.world.battle_front_set_muster(f, state.world.nation_get_capital(us));
+	});
 	auto before = describe();
 	sys::write_save_file(state, sys::save_type::normal, "front test", "front_test");
+	if(FILE* out = fopen("/tmp/front_test.txt", "w"); out) { // for -front-reload-test, in a new process
+		fputs(before.c_str(), out);
+		fclose(out);
+	}
 	for(auto f : all_fronts) {
 		if(state.world.battle_front_is_valid(f))
 			state.world.delete_battle_front(f);
@@ -943,6 +979,20 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			}
 		}
 	};
+	bool own_money = parts.find('m') != std::string::npos; // the real treasury of a country that nobody looks after
+	int32_t ready_days = 0, too_strong = 0, too_poor = 0;
+	dcon::ideology_id tsarists;
+	for(auto i : state.world.in_ideology) {
+		if(state.to_string_view(i.get_name()) == "reactionary")
+			tsarists = i.id;
+	}
+	auto goal_ready = [&]() {
+		if(t->goal < 0)
+			return false;
+		auto& g = t->boxes[t->goal];
+		auto st = focus_tree::status_of(state, us, *t, t->goal);
+		return (st == status::waiting || st == status::available) && state.current_date <= g.closes;
+	};
 	bool quick = parts.find('q') != std::string::npos; // only two years, with many friends for the favored faction
 	if(quick) {
 		for(auto& f : t->factions) {
@@ -954,7 +1004,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		report();
 		for(auto e : std::vector<event::pending_human_f_n_event>(state.pending_f_n_event)) {
 			auto key = std::string(state.to_string_view(state.world.free_national_event_get_name(e.e)));
-			if(e.n != us || !key.starts_with("FOC95"))
+			if(e.n != us || (key != "FOC952_T" && key != "FOC953_T" && key != "FOC954_T"))
 				continue;
 			bool give = parts.find('g') != std::string::npos; // whoever asks for the government gets it
 			printf("  %s asks: %s, %s\n", day().c_str(), key.c_str(), give ? "given" : "refused");
@@ -962,8 +1012,14 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			command::execute_pending_commands(state);
 		}
 		favor();
+		if(goal_ready()) { // why the last step cannot be taken on this day
+			++ready_days;
+			too_strong += state.world.nation_get_upper_house(us, tsarists) >= 40.0f ? 1 : 0;
+			too_poor += state.world.nation_get_treasury(us) < 75000.0f ? 1 : 0;
+		}
 		if(focus_tree::running(state, us, *t) < 0) {
-			state.world.nation_set_treasury(us, 1000000.0f);
+			if(!own_money)
+				state.world.nation_set_treasury(us, 1000000.0f);
 			s = look();
 			auto times = focus_tree::timings(state, us, *t, s, 0);
 			int32_t best = -1;
@@ -975,7 +1031,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			if(best >= 0) {
 				command::take_decision(state, us, t->boxes[best].start);
 				command::execute_pending_commands(state);
-				check(focus_tree::running(state, us, *t) == best, day() + " begins " + t->boxes[best].key + ", " + std::to_string(times[best].days == focus_tree::no_hurry ? 0 : times[best].days) + " days to spare");
+				check(focus_tree::running(state, us, *t) == best, day() + " begins " + t->boxes[best].key + ", " + (times[best].days == focus_tree::no_hurry ? std::string("no deadline") : std::to_string(times[best].days) + " days to spare"));
 			} else {
 				++idle;
 			}
@@ -998,7 +1054,13 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		}
 		printf("  flags:%s\n", left.c_str());
 	}
-	check(done >= 40 || !second, "a careful player finishes " + std::to_string(done) + " projects and waits " + std::to_string(idle) + " days");
+	if(second && t->goal >= 0) {
+		bool reached = focus_tree::is_done(state, us, t->boxes[t->goal]);
+		printf("  the end of the question: %s. %d days it could have begun but for the council or the treasury: Tsarists too strong on %d, too poor on %d\n", reached ? "reached" : "NOT reached", ready_days, too_strong, too_poor);
+		if(parts.find('e') != std::string::npos)
+			check(reached, t->boxes[t->goal].key + " is done");
+	}
+	check(done >= 40 || !second || own_money || quick, "a careful player finishes " + std::to_string(done) + " projects and waits " + std::to_string(idle) + " days");
 	// 4: late, missed and repaired (only when asked for)
 	if(parts.find('4') != std::string::npos) {
 		auto find = [&](std::string const& name) {
@@ -1041,19 +1103,109 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		until(1844, 3, 1);
 		check(has_modifier("The question nobody answered"), "nobody answered the peasants");
 	}
+	// 5: somebody else does it, before, during and after our own work
+	if(parts.find('5') != std::string::npos) {
+		auto find = [&](std::string const& name) {
+			for(size_t i = 0; i < t->boxes.size(); ++i) {
+				if(t->boxes[i].key == "foc_" + t->id + "_" + name)
+					return int32_t(i);
+			}
+			return 0;
+		};
+		auto named = [&](std::string_view name) {
+			for(uint32_t i = 0; i < state.national_definitions.flag_variable_names.size(); ++i) {
+				dcon::national_flag_id f{ dcon::national_flag_id::value_base_t(i) };
+				if(state.to_string_view(state.national_definitions.flag_variable_names[f]) == name)
+					return f;
+			}
+			return dcon::national_flag_id{};
+		};
+		auto set = [&](std::string const& name) { state.world.nation_set_flag_variables(us, named(name), true); };
+		auto begin_box = [&](int32_t i) { effect::execute(state, state.world.decision_get_effect(t->boxes[i].start), trigger::to_generic(us), trigger::to_generic(us), 0, 0, 0); };
+		auto wait = [&](int32_t d) {
+			for(; d > 0; --d)
+				state.single_game_tick();
+		};
+		auto lasting = [&]() {
+			std::vector<float> r;
+			for(auto& f : t->factions)
+				r.push_back(f.lasting ? state.world.nation_get_variables(us, f.lasting) : 0.0f);
+			return r;
+		};
+		auto busy = named("foc_" + t->id + "_busy");
+		auto freedom = find("end_serfdom"), fleet = find("black_sea_fleet"), rails = find("rails_moscow"), late = find("rails_late"), crown = find("crown_builds"), investors = find("private_capital");
+		begin(true); // abolition while ours runs
+		wait(3);
+		begin_box(freedom);
+		wait(5);
+		check(focus_tree::running(state, us, *t) == freedom, "freedom is under way");
+		set("serfdom_abolished_generic");
+		wait(5);
+		check(focus_tree::is_done(state, us, t->boxes[freedom]) && flag(t->boxes[freedom].forced_flag) && !flag(t->boxes[freedom].run_flag) && !flag(busy), "others end serfdom: ours stops and the slot is free");
+		auto then = lasting();
+		auto d0 = state.current_date;
+		wait(200);
+		begin_box(fleet); // the old clock of freedom strikes while this one runs
+		wait(100);
+		check(flag(t->boxes[fleet].run_flag) || focus_tree::is_done(state, us, t->boxes[fleet]), "another project goes on");
+		wait(80);
+		auto now = lasting();
+		bool less = true;
+		for(size_t i = 0; i < now.size(); ++i)
+			less = less && std::abs(now[i]) <= std::abs(then[i]) + 1.5f; // the fleet moves nobody, and a year only takes away
+		check(less, "the old clock pays nothing more");
+		begin(true); // abolition while something else runs
+		wait(3);
+		begin_box(fleet);
+		wait(3);
+		set("serfdom_abolished_generic");
+		wait(5);
+		check(focus_tree::running(state, us, *t) == fleet && flag(busy), "a project that has nothing to do with it is left alone");
+		begin(true); // the railway: investors chosen, our deadline missed, then the other mod builds it while the repair runs
+		wait(3);
+		set("foc_rus_iron_road_done");
+		set("foc_rus_private_capital_done");
+		set("foc_rus_rails_moscow_missed");
+		begin_box(late);
+		wait(3);
+		set("build_the_smr");
+		wait(5);
+		check(focus_tree::is_done(state, us, t->boxes[rails]) && focus_tree::is_done(state, us, t->boxes[late]) && flag(t->boxes[late].forced_flag) && !flag(busy), "the line is open: the repair stops");
+		check(!focus_tree::is_done(state, us, t->boxes[crown]) && focus_tree::is_done(state, us, t->boxes[investors]), "the investors keep what they paid for");
+		begin(true); // the same, before the repair has begun
+		wait(3);
+		set("foc_rus_iron_road_done");
+		set("foc_rus_private_capital_done");
+		set("foc_rus_rails_moscow_missed");
+		set("build_the_smr");
+		wait(5);
+		auto k = state.world.decision_get_potential(t->boxes[late].start);
+		sys::date in_time(sys::year_month_day{ 1852, 6, 1 }, state.start_date);
+		auto today = state.current_date;
+		state.current_date = in_time;
+		check(!trigger::evaluate(state, k, trigger::to_generic(us), trigger::to_generic(us), 0), "nobody offers to finish a line that is open");
+		state.world.nation_set_flag_variables(us, t->boxes[rails].done_flag, false);
+		check(trigger::evaluate(state, k, trigger::to_generic(us), trigger::to_generic(us), 0), "but a line that is not open can be finished");
+		state.current_date = today;
+		(void)d0;
+	}
 	// 3: the ai
 	begin(false);
 	while(third && state.current_date < end())
 		state.single_game_tick();
 	int32_t missed = 0;
+	std::vector<std::string> counted; // rivals share one deadline
 	done = 0;
 	for(auto& b : t->boxes) {
 		done += focus_tree::is_done(state, us, b) ? 1 : 0;
-		missed += flag(b.missed_flag) ? 1 : 0;
+		if(flag(b.missed_flag) && std::find(counted.begin(), counted.end(), b.penalty_of) == counted.end()) {
+			counted.push_back(b.penalty_of);
+			++missed;
+		}
 		if(flag(b.missed_flag) || flag(b.late_flag))
 			printf("  the ai %s %s\n", flag(b.late_flag) ? "was late with" : "missed", b.key.c_str());
 	}
-	check(done >= 20 || !third, "the ai finishes " + std::to_string(done) + " and misses " + std::to_string(missed));
+	check(done >= 20 || !third, "the ai finishes " + std::to_string(done) + " and misses " + std::to_string(missed) + " deadlines");
 	printf("CLOCK RESULT %s\n", failed == 0 ? "passed" : "FAILED");
 	return failed == 0 ? 0 : 1;
 }

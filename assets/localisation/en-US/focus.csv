@@ -70,3 +70,10 @@ alice_focus_by_our_acts;$x$ seats through our decisions. A fifth of this is forg
 alice_focus_yearly_count;The seats are counted again every January
 alice_focus_in_council;of the Council of State
 alice_focus_one_party_house;At present only the party of the government may sit here. Who governs holds every seat, and our favours count for nothing until that is changed.
+alice_focus_road_done;done
+alice_focus_road_lost;closed for good
+alice_focus_road_done_by;must be done by $x$
+alice_focus_road_begin_by;must begin by $x$
+alice_focus_road_on_the_day;On the day it begins:
+alice_focus_road_over;This road is closed in this game.
+alice_focus_road_begun;It is under way.

@@ -44,6 +44,7 @@
 #include "math_fns.hpp"
 #include "trade_network.hpp"
 #include "nations_templates.hpp"
+#include "focus_tree.hpp"
 
 namespace sys {
 
@@ -4659,6 +4660,7 @@ void state::on_scenario_load() {
 }
 
 void state::fill_unsaved_data() { // reconstructs derived values that are not directly saved after a save has been loaded
+	focus_tree::games_loaded.fetch_add(1);
 	// reset ui gamerule settings to match the actual setting of the save
 	gamerule::restore_gamerule_ui_settings(*this);
 	great_nations.reserve(int32_t(defines.great_nations_count));
@@ -5435,8 +5437,10 @@ void state::single_game_tick() {
 
 				// yearly update : redo the upper house
 				for(auto n : world.in_nation) {
-					if(n.get_owned_province_count() != 0)
+					if(n.get_owned_province_count() != 0) {
+						politics::fade_lasting_seats(*this, n);
 						politics::recalculate_upper_house(*this, n);
+					}
 				}
 
 				ai::update_influence_priorities(*this);

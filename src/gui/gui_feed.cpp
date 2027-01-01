@@ -1,3 +1,4 @@
+#include "focus_tree.hpp"
 #include "gui_feed.hpp"
 
 #include <array>
@@ -170,8 +171,10 @@ static std::string title_of(sys::state& state, item const& i) {
 // old news goes by itself, and all of it when another game is loaded
 static void forget_old(sys::state& state) {
 	static uint32_t seed = 0;
-	bool other_game = seed != state.game_seed;
+	static uint32_t load = 0;
+	bool other_game = seed != state.game_seed || load != focus_tree::games_loaded.load();
 	seed = state.game_seed;
+	load = focus_tree::games_loaded.load();
 	for(auto& list : items) {
 		std::erase_if(list, [&](item const& i) {
 			if(other_game || i.day > state.current_date || i.day + days_kept < state.current_date)
