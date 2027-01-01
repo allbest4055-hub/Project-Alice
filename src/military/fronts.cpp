@@ -2416,7 +2416,9 @@ std::recursive_mutex& plan_lock() {
 
 static std::atomic<uint16_t> day_done{ 0 };
 sys::date planned_day() {
-	return sys::date{ day_done.load(std::memory_order::acquire) };
+	sys::date d;
+	d.value = day_done.load(std::memory_order::acquire); // the constructor counts from zero, the value from one
+	return d;
 }
 
 void update_all(sys::state& state) {
