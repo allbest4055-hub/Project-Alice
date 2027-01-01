@@ -518,6 +518,10 @@ static void open_card(sys::state& state, element_base& from, int32_t from_level,
 		for(int32_t i = 0; i < level; ++i)
 			cards[i]->pinned = cards[i]->is_visible();
 	cards[level]->show(state, from, subject, pinned, beside);
+	if(!beside && state.ui_state.tooltip) { // the tooltip of what was clicked would stay upon it until the mouse moves on
+		state.ui_state.last_tooltip = nullptr;
+		state.ui_state.tooltip->set_visible(state, false);
+	}
 }
 void open(sys::state& state, kit::surface& from, int32_t level, std::string const& subject, bool pinned) {
 	open_card(state, from, level, subject, pinned, true);
