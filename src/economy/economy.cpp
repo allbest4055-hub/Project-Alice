@@ -5169,7 +5169,10 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 					+ preserve_stockpiles_for_future * stockpile_is_running_out
 				) / total_score;
 
-				auto next_merchants_supply = ve::min(ve::max(historical_demand * 0.1f, stockpiles * stockpile_to_supply), current_merchants_supply * 0.5f + historical_balance * 0.4f + target * 0.10f); //+ desired_sales * 0.000002f ;
+				// merchants used to bring in no more than a tenth of what was asked for, however empty the shelves were: a good that nobody in the
+				// country makes could only become dearer. Now they may fill what is missing
+				auto may_sell = historical_demand * ve::max(ve::fp_vector{ 0.1f }, 1.1f - historical_chance_to_buy);
+				auto next_merchants_supply = ve::min(ve::max(may_sell, stockpiles * stockpile_to_supply), current_merchants_supply * 0.5f + historical_balance * 0.4f + target * 0.10f); //+ desired_sales * 0.000002f ;
 
 				auto bounded_next_merchants_supply = ve::min(stockpiles, ve::max(0.f, next_merchants_supply));
 				state.world.market_set_stockpile_sales(markets, c, bounded_next_merchants_supply);

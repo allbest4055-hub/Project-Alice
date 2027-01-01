@@ -267,7 +267,7 @@ float location_build_cost_multiplier(const sys::state& state, dcon::province_id 
 float factory_build_cost_multiplier(const sys::state& state, dcon::nation_id n, dcon::province_id location, bool privately_owned) {
 	return
 		location_build_cost_multiplier(state, location, privately_owned)
-		* (std::max(0.f, state.world.nation_get_modifier_values(n, sys::national_mod_offsets::factory_cost)) + 1.0f)
+		* (std::max(-0.5f, state.world.nation_get_modifier_values(n, sys::national_mod_offsets::factory_cost)) + 1.0f)
 		* (std::max(0.1f, state.world.nation_get_modifier_values(n, sys::national_mod_offsets::factory_owner_cost)));
 }
 
