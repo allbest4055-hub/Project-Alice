@@ -359,8 +359,8 @@ def main():
     for e in told:
         once = f'foc_{tid}_s_{e.name}'
         if e.silent:
-            y, step = int(e.when[1]), int(e.when[2]); i2 = free; free += 1
-            again = [('if', [('limit', NOT([('year', str(y1))]) + expand(e.cond))] + expand(e.do) + [('country_event', [('id', str(i2)), ('days', str(365 * step))])])]
+            y, step = int(e.when[1]), float(e.when[2]); i2 = free; free += 1
+            again = [('if', [('limit', NOT([('year', str(y1))]) + expand(e.cond))] + expand(e.do) + [('country_event', [('id', str(i2)), ('days', str(round(365 * step)))])])]
             st_ev.append([('id', str(e.id)), ('title', f'"foc_{tid}_st_{e.name}"'), ('trigger', owner + [('year', str(y))] + NOT(FLAG(once))), ('mean_time_to_happen', [('days', '1')]), ('immediate', [('set_country_flag', once)] + again)])
             st_ev.append([('id', str(i2)), ('title', f'"foc_{tid}_st_{e.name}"'), ('is_triggered_only', 'yes'), ('immediate', again)])
             continue
@@ -368,7 +368,7 @@ def main():
         for c, text, i in e.versions:
             if e.when and c: errors.append(f'{e.name}: a scene that comes by itself cannot have versions'); break
             T = f'FOC{i}'
-            ev = [('id', str(i)), ('title', f'"{T}_T"'), ('desc', f'"{T}_D"'), ('picture', f'"cna_rus_{e.picture}"')] + opening(e, i)
+            ev = [('id', str(i)), ('title', f'"{T}_T"'), ('desc', f'"{T}_D"'), ('picture', e.picture if e.picture[0] == '"' else f'"cna_rus_{e.picture}"')] + opening(e, i)
             if e.when or e.now: ev.append(('immediate', ([('set_country_flag', once)] if e.when else []) + expand(e.now)))
             st_text[T + '_T'] = e.title; st_text[T + '_D'] = text
             for n, o in enumerate(e.options):
