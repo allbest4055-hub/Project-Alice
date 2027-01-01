@@ -35,7 +35,7 @@ def load(path, parse, tokens, errors):
             if word == 'slot' and not in_text: slot = (e.slots if e else common).setdefault(rest, []); continue
             if word in ('event', 'silent') and re.match(r'\d+ [a-z_0-9]+$', rest):
                 e = Event(); e.id, e.name = int(rest.split()[0]), rest.split()[1]; e.silent = word == 'silent'; e.where = where
-                e.title = e.picture = ''; e.when = None; e.cond = []; e.now = []; e.text = []; e.options = []; e.slots = {}; e.do = []; e.of = []
+                e.title = e.picture = ''; e.when = None; e.cond = []; e.now = []; e.text = []; e.options = []; e.slots = {}; e.do = []; e.of = []; e.say = ''
                 events.append(e); o = None; in_text = False; continue
             if word == 'option' and e: o = Event(); o.words = rest; o.do = []; o.say = ''; e.options.append(o); in_text = False; continue
             if in_text: e.text.append(l); continue
@@ -51,7 +51,7 @@ def load(path, parse, tokens, errors):
             else: errors.append(f'{where}: what is "{word}"?')
         elif in_text: errors.append(f'{where}: a line of a text begins with a space')
         elif word == 'do' and (o or e and e.silent): (o or e).do.extend(code(rest, where))
-        elif word == 'say' and o: o.say = rest
+        elif word == 'say' and (o or e and e.silent): (o or e).say = rest
         else: errors.append(f'{where}: what is "{word}"?')
     for e in events:
         e.slots = {**common, **e.slots}

@@ -931,8 +931,21 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		begin(true);
 	int32_t idle = 0;
 	std::string log;
+	auto favor = [&]() { // w, t, s: every favor of the year to one faction
+		for(auto& a : t->actions) {
+			if(!a.ideology)
+				continue;
+			auto name = state.to_string_view(state.world.ideology_get_name(a.ideology));
+			auto letter = name == "liberal" ? 'w' : name == "reactionary" ? 't' : 's';
+			if(parts.find(letter) != std::string::npos && command::can_take_decision(state, us, a.decision)) {
+				command::take_decision(state, us, a.decision);
+				command::execute_pending_commands(state);
+			}
+		}
+	};
 	while(second && state.current_date < end()) {
 		report();
+		favor();
 		if(focus_tree::running(state, us, *t) < 0) {
 			state.world.nation_set_treasury(us, 1000000.0f);
 			s = look();

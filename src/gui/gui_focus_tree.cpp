@@ -1083,8 +1083,11 @@ public:
 		} else if(auto m = meter_under(x, y); m >= 0) {
 			describe_meter(state, contents, tree->meters[m], values[m]);
 		} else if(y >= council_y) {
-			if(who < 0)
+			if(who < 0) {
 				write_line(state, contents, text::produce_simple_string(state, tree->council_about));
+				if((state.world.nation_get_combined_issue_rules(n) & issue_rule::same_as_ruling_party) != 0)
+					write_line(state, contents, words(state, "alice_focus_one_party_house"), text::text_color::yellow);
+			}
 		} else {
 			auto box = text::open_layout_box(contents);
 			text::add_to_layout_box(state, contents, box, tree->question_about);
