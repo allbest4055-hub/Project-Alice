@@ -1279,9 +1279,9 @@ inline int run_budget_test(sys::state& state, std::string const& tag, int32_t da
 		auto t = state.world.nation_get_treasury(us);
 		if(d < 30 || d % 30 == 0) {
 			auto b = economy::national_budget::estimate_budget_detailed(state, us, economy::estimate_next_budget(state, us));
-			printf("%d,%.0f,%+.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f%s\n", d, t, t - before, b.administration_wages.actual_spending, b.diplomacy.actual_spending, b.social.actual_spending, b.military_wages.actual_spending,
+			printf("%d,%.0f,%+.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f%%%s\n", d, t, t - before, b.administration_wages.actual_spending, b.diplomacy.actual_spending, b.social.actual_spending, b.military_wages.actual_spending,
 				b.education_wages.actual_spending, b.domestic_investments.actual_spending, b.overseas_penalty.actual_spending, b.subsidy.actual_spending, b.construction_supplies.actual_spending, b.military_supplies_land.actual_spending,
-				b.military_supplies_navy.actual_spending, b.stockpile.actual_spending, b.total_actual_spending, d % 30 == 0 ? ("  | " + works()).c_str() : "");
+				b.military_supplies_navy.actual_spending, b.stockpile.actual_spending, b.total_actual_spending, state.world.nation_get_spending_level(us) * 100.0f, d % 30 == 0 ? ("  | " + works()).c_str() : "");
 		}
 		if(d % 15 == 0) { // the goods of the overseas upkeep, where they are bought
 			auto m = state.world.state_instance_get_market_from_local_market(state.world.province_get_state_membership(state.world.nation_get_capital(us)));

@@ -3904,7 +3904,9 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 			auto shared_out = estimate_next_budget(state, n); // what the sliders are a share of
 			auto costs = full_spending_cost(state, n, shared_out);
 			auto admin = costs.administration;
-			auto required_additional_funding = std::max(0.f, costs.total - base_budget);
+			auto wanted = std::max(0.f, costs.total - admin);
+			auto allowed = std::min(wanted, running_costs_limit(state, n, admin, costs.construction));
+			auto required_additional_funding = std::max(0.f, admin + allowed - base_budget);
 			auto current_loan = state.world.nation_get_local_loan(n);
 
 			assert(costs.total >= 0.f);
@@ -3918,13 +3920,10 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 
 			// by definition, ADMIN must be lower or equal than BASE_BUDGET, so we can always pay for admin budget
 
-			if(base_budget + additional_funding >= costs.total) {
+			if(wanted < 0.001f) {
 				spending_scale = 1.f;
 			} else {
-				spending_scale =
-					(costs.total - admin < 0.001f)
-					? 1.f
-					: (base_budget + additional_funding - admin) / (costs.total - admin);
+				spending_scale = std::clamp(std::min(allowed, base_budget + additional_funding - admin) / wanted, 0.f, 1.f);
 			}
 
 			assert(spending_scale >= 0);
@@ -6637,6 +6636,8 @@ void set_starting_budget(sys::state& state, dcon::nation_id n) {
 	state.world.nation_set_domestic_investment_spending(n, int8_t(0));
 	state.world.nation_set_subsidies_spending(n, int8_t(0));
 	state.world.nation_set_stockpile_spending(n, int8_t(0));
+	state.world.nation_set_land_spending(n, std::min(state.world.nation_get_land_spending(n), int8_t(15)));
+	state.world.nation_set_naval_spending(n, std::min(state.world.nation_get_naval_spending(n), int8_t(10)));
 	bound_budget_settings(state, n);
 }
 void bound_budget_settings(sys::state& state, dcon::nation_id n) {

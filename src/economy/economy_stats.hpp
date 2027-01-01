@@ -419,6 +419,7 @@ float estimate_probability_to_buy_after_demand_increase(sys::state const& state,
 float estimate_probability_to_sell_after_supply_increase(sys::state const& state, dcon::market_id m, dcon::commodity_id c, float additional_supply);
 float estimate_probability_to_buy_after_supply_increase(sys::state const& state, dcon::market_id m, dcon::commodity_id c, float additional_supply);
 float estimate_next_budget(sys::state& state, dcon::nation_id n); // what the sliders of the budget are a share of
+float running_costs_limit(sys::state& state, dcon::nation_id n, float admin, float construction); // the most that may be paid in a day besides the officials
 
 struct market_budget {
 	float sold = 0.f;

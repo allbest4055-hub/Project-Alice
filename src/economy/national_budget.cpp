@@ -164,7 +164,7 @@ budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation
 	if(economy::can_take_loans(state, n)) {
 		means += std::max(0.f, economy::max_loan(state, n) - state.world.nation_get_local_loan(n));
 	}
-	means = std::max(0.f, means);
+	means = std::clamp(means, 0.f, economy::running_costs_limit(state, n, admin_budget, construction_budget_before_refund));
 	if(total > means) {
 		scale = means / total;
 	}

@@ -437,7 +437,7 @@ public:
 	void button_action(sys::state& state) noexcept override { open_screen(state, state.ui_state.budget_subwindow); }
 	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
 		if(state.world.nation_get_spending_level(state.local_player_nation) < 1.0f)
-			text::add_line(state, contents, "alice_alert_money");
+			text::add_line(state, contents, "alice_alert_money", text::variable_type::x, text::fp_percentage{ state.world.nation_get_spending_level(state.local_player_nation) });
 		describe_balance(state, contents);
 	}
 };
