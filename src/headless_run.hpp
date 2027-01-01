@@ -950,8 +950,19 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 				e.set_auto_choice(2);
 		}
 	}
-	while(second && state.current_date < end()) {
+	bool quick = parts.find('q') != std::string::npos; // only two years, with many friends for the favored faction
+	if(quick) {
+		for(auto& f : t->factions) {
+			if(f.lasting && parts.find(f.color == 'B' ? 'w' : f.color == 'O' ? 't' : 's') != std::string::npos)
+				state.world.nation_set_variables(us, f.lasting, 30.0f);
+		}
+	}
+	while(second && state.current_date < (quick ? sys::date(sys::year_month_day{ 1838, 1, 2 }, state.start_date) : end())) {
 		report();
+		for(auto& e : state.pending_f_n_event) {
+			if(e.n == us && state.to_string_view(state.world.free_national_event_get_name(e.e)).starts_with("FOC95"))
+				printf("  %s asks: %s\n", day().c_str(), std::string(state.to_string_view(state.world.free_national_event_get_name(e.e))).c_str());
+		}
 		favor();
 		if(focus_tree::running(state, us, *t) < 0) {
 			state.world.nation_set_treasury(us, 1000000.0f);
