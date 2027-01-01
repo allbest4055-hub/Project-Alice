@@ -423,7 +423,7 @@ def main():
             T = f'FOC{i}'
             ev = [('id', str(i)), ('title', f'"{T}_T"'), ('desc', f'"{T}_D"'), ('picture', e.picture if e.picture[0] == '"' else f'"cna_rus_{e.picture}"')] + opening(e, i)
             by_council = e.when and e.when[0] == 'council'
-            if e.when or e.now: ev.append(('immediate', ([('add_country_modifier', [('name', f'foc_{tid}_council_asked'), ('duration', '1825')])] if by_council else [('set_country_flag', once)] if e.when else []) + expand(e.now)))
+            if e.when or e.now: ev.append(('immediate', ([('hidden_tooltip', [('add_country_modifier', [('name', f'foc_{tid}_council_asked'), ('duration', '1825')])])] if by_council else [('set_country_flag', once)] if e.when else []) + expand(e.now)))
             st_text[T + '_T'] = e.title; st_text[T + '_D'] = text
             for n, o in enumerate(e.options):
                 name = f'{T}_{"ABCDE"[n]}'

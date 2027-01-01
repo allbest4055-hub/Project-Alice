@@ -943,6 +943,13 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			}
 		}
 	};
+	if(parts.find('g') != std::string::npos) { // whoever asks for the government gets it
+		for(auto e : state.world.in_free_national_event) {
+			auto key = state.to_string_view(e.get_name());
+			if(key == "FOC952_T" || key == "FOC953_T" || key == "FOC954_T")
+				e.set_auto_choice(2);
+		}
+	}
 	while(second && state.current_date < end()) {
 		report();
 		favor();

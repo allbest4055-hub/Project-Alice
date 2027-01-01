@@ -74,6 +74,12 @@ text::text_color haste_text(int32_t h) {
 	return h == 2 ? text::text_color::red : h == 1 ? text::text_color::yellow : text::text_color::white;
 }
 
+void write_text(sys::state& state, text::layout_base& contents, dcon::text_key key) { // with its colors and its lines
+	auto box = text::open_layout_box(contents);
+	text::add_to_layout_box(state, contents, box, key);
+	text::close_layout_box(contents, box);
+}
+
 // One look at the whole tree, for the window, the panel, the warnings and the alert
 struct snapshot {
 	focus_tree::tree const* tree = nullptr;
@@ -1457,10 +1463,10 @@ struct watcher {
 					continue;
 				auto& ff = t.boxes[i].forced_flag; // others have done it
 				bool forced = ff && state.world.nation_get_flag_variables(state.local_player_nation, ff);
-				auto result = state.key_is_localized(t.boxes[i].result) ? text::produce_simple_string(state, t.boxes[i].result) : std::string();
+				auto result = state.key_is_localized(t.boxes[i].result) ? t.boxes[i].result : dcon::text_key{};
 				auto& lf = t.boxes[i].late_flag;
 				bool was_late = lf && state.world.nation_get_flag_variables(state.local_player_nation, lf);
-				auto late = was_late && state.key_is_localized(t.boxes[i].late_text) ? text::produce_simple_string(state, t.boxes[i].late_text) : std::string();
+				auto late = was_late && state.key_is_localized(t.boxes[i].late_text) ? t.boxes[i].late_text : dcon::text_key{};
 				std::vector<std::string> now;
 				for(size_t k = 0; k < states.size(); ++k) {
 					bool was_shut = states[k] == focus_tree::status::hidden || states[k] == focus_tree::status::hinted || states[k] == focus_tree::status::locked;
@@ -1469,11 +1475,11 @@ struct watcher {
 				}
 				tell(state, t.boxes[i], [result, late, now, forced](sys::state& st, text::layout_base& contents) {
 					write_line(st, contents, words(st, forced ? "alice_focus_msg_forced" : "alice_focus_msg_done"), forced ? text::text_color::red : text::text_color::green);
-					if(!result.empty() && !forced)
-						write_line(st, contents, result);
-					if(!late.empty()) {
+					if(result && !forced)
+						write_text(st, contents, result);
+					if(late) {
 						write_line(st, contents, words(st, "alice_focus_came_late"), text::text_color::red);
-						write_line(st, contents, late);
+						write_text(st, contents, late);
 					}
 					if(!now.empty()) {
 						write_line(st, contents, words(st, "alice_focus_now_open"), text::text_color::gold);
@@ -1499,10 +1505,10 @@ struct watcher {
 			bool told = false; // the news of a project says itself what it did to the factions
 			for(size_t i = 0; i < states.size(); ++i)
 				told = told || (states[i] != focus_tree::status::done && s.states[i] == focus_tree::status::done);
-			std::vector<std::string> causes;
+			std::vector<dcon::text_key> causes;
 			for(size_t i = 0; i < t.ties.size() && i < tied.size(); ++i) {
 				if(!tied[i] && t.ties[i].flag && state.world.nation_get_flag_variables(state.local_player_nation, t.ties[i].flag) && state.key_is_localized(t.ties[i].line))
-					causes.push_back(text::produce_simple_string(state, t.ties[i].line));
+					causes.push_back(t.ties[i].line);
 			}
 			auto house = shares(state, t);
 			bool moved = false;
@@ -1521,8 +1527,8 @@ struct watcher {
 					}
 					if(new_year && causes.empty())
 						write_line(st, contents, words(st, "alice_focus_yearly_count"), text::text_color::light_grey);
-					for(auto& c : causes)
-						write_line(st, contents, c);
+					for(auto c : causes)
+						write_text(st, contents, c);
 				});
 			}
 			for(auto i : s.due()) {
@@ -1533,16 +1539,16 @@ struct watcher {
 				auto name = names_with_rivals(state, t, i);
 				auto by = on_day(state, "alice_focus_due", t.boxes[i].closes);
 				auto begin = on_day(state, "alice_focus_begin_by", state.current_date + std::max(0, now), int64_t(std::max(0, now)));
-				auto cost = state.key_is_localized(t.boxes[i].penalty_text) ? text::produce_simple_string(state, t.boxes[i].penalty_text) : std::string();
+				auto cost = state.key_is_localized(t.boxes[i].penalty_text) ? t.boxes[i].penalty_text : dcon::text_key{};
 				auto h = haste(now);
 				tell(state, t.boxes[i], [h, name, by, begin, cost](sys::state& st, text::layout_base& contents) {
 					write_line(st, contents, words(st, h == 2 ? "alice_focus_msg_urgent" : "alice_focus_msg_soon"), haste_text(h));
 					write_line(st, contents, name);
 					write_line(st, contents, by);
 					write_line(st, contents, begin);
-					if(!cost.empty()) {
+					if(cost) {
 						write_line(st, contents, words(st, "alice_focus_if_missed"), text::text_color::gold);
-						write_line(st, contents, cost);
+						write_text(st, contents, cost);
 					}
 				});
 			}
