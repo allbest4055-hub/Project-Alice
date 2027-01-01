@@ -1,4 +1,4 @@
-alice_balance_title;Income $x$, spending $y$, left over $val$ a day
+alice_balance_title;$val$ left over each day
 alice_balance_line;Income $x$, spending $y$, left over $val$ a day.
 alice_balance_lasts;At this pace the treasury lasts $x$ days.
 alice_balance_grows;The treasury is not getting smaller.

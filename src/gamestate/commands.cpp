@@ -6297,7 +6297,7 @@ void execute_notify_start_game(sys::state& state, dcon::nation_id source) {
 	for(const auto n : state.world.in_nation) {
 		if(state.world.nation_get_is_player_controlled(n)) {
 			ai::remove_ai_data(state, n);
-			if(state.current_date == sys::date{ 0 }) // a new campaign, on every machine
+			if(state.current_date.value <= 1) // the first day of a new campaign, on every machine
 				economy::set_starting_budget(state, n);
 			// give back units if puppet becomes player controlled
 			if(nations::is_vassal(state, n) && nations::is_units_commanded_by_overlord(state, n)) {
