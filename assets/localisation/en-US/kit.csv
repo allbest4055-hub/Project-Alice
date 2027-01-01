@@ -16,8 +16,8 @@ alice_need_at_least;$x$ needed
 alice_need_not;not $x$
 alice_need_exactly;exactly $x$
 alice_need_short;$x$ short
-alice_need_council_sentence;$x$ hold $y$ of the council. What is asked for: $val$.
-alice_need_money_sentence;The treasury holds $x$. What is asked for: $y$.
+alice_need_council_sentence;$x$ hold $y$ of the council. The rule: $val$.
+alice_need_money_sentence;The treasury holds $x$. The rule: $y$.
 alice_need_plain_sentence;This condition has to hold on the day the project begins.
 alice_need_for;Asked for by $x$. Judged on $y$.
 alice_explain_share_of;$x$: share of the council

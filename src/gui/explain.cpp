@@ -377,6 +377,7 @@ public:
 	std::string from; // what it was opened for, and from which surface
 	element_base* parent_surface = nullptr;
 	bool beside = true;
+	uint32_t measured_with = 0;
 	std::chrono::steady_clock::time_point last_wanted{}, last_drawn{};
 	int32_t unwanted = 0; // pictures in which neither it nor what opened it was under the mouse: time alone would close it at once where pictures come slowly
 
@@ -388,21 +389,25 @@ public:
 		parent_surface = &source;
 		last_wanted = std::chrono::steady_clock::now();
 		if(same) {
-			state.ui_state.root->move_child_to_front(this);
+			raise(state);
 			rebuild(state);
 			return;
 		}
 		scroll = 0.0f;
 		focus.clear();
+		set_visible(state, true);
+		measure(state);
+		place(state);
+		rebuild(state);
+		raise(state);
+	}
+	void measure(sys::state& state) { // as large as what it says needs, with the text as large as it is now
+		measured_with = kit::prefs().revision;
 		auto k = 0.55f + 0.45f * kit::prefs().text;
 		base_data.size = xy_pair{ int16_t(360.0f * k), 200 };
-		set_visible(state, true);
 		rebuild(state);
 		auto screen = state.ui_state.root->base_data.size;
 		base_data.size.y = int16_t(std::clamp(wanted_height() + 4.0f, 120.0f, float(screen.y) * 0.8f));
-		place(state);
-		rebuild(state);
-		state.ui_state.root->move_child_to_front(this);
 	}
 	// beside the surface it came from, where there is room, near the mouse
 	void place(sys::state& state) {
@@ -429,6 +434,10 @@ public:
 	void on_update(sys::state& state) noexcept override {
 		if(is_visible() && !look_up(state, subject).found) // the country, the government or the game is another one now
 			set_visible(state, false);
+		if(is_visible() && measured_with != kit::prefs().revision) {
+			measure(state);
+			keep_on_screen(state);
+		}
 		window::on_update(state);
 	}
 	message_result on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override {
@@ -474,6 +483,14 @@ std::unique_ptr<element_base> make_card(sys::state& state, int32_t level) {
 bool exists(sys::state& state, std::string const& subject) {
 	return look_up(state, subject).found;
 }
+uint32_t raised() {
+	uint32_t r = 0;
+	for(auto c : cards) {
+		if(c && c->is_visible())
+			r = std::max(r, c->raised);
+	}
+	return r;
+}
 bool any_open() {
 	return std::any_of(std::begin(cards), std::end(cards), [](card* c) { return c && c->is_visible(); });
 }
@@ -488,7 +505,7 @@ static void open_card(sys::state& state, element_base& from, int32_t from_level,
 	for(int32_t i = 0; i <= from_level && i < deepest; ++i) { // it leads back to where we come from: that card, and not another one
 		if(cards[i] && cards[i]->is_visible() && cards[i]->subject == subject) {
 			if(pinned)
-				state.ui_state.root->move_child_to_front(cards[i]);
+				cards[i]->raise(state);
 			return;
 		}
 	}
@@ -721,6 +738,7 @@ protected:
 	void build_foot(sys::state& state, kit::sheet& s) override {
 		s.buttons({ kit::button{ "reset", words(state, "alice_kit_reset_layout"), [this](sys::state& st) {
 			kit::prefs().reset_layout();
+			st.game_state_updated.store(true, std::memory_order::release);
 			set_visible(st, false);
 			open(st);
 		} } });
@@ -758,16 +776,22 @@ bool history_is_open() {
 
 // From the hotkeys, before the game looks at them. Only a window of ours that is open may take a key
 bool kit_key(sys::state& state, sys::virtual_key k, sys::key_modifiers mods) {
-	if(explain::key(state, k, mods))
-		return true;
-	if(history_is_open()) {
+	auto history_takes = [&]() {
+		if(!history_is_open())
+			return false;
 		if(k == sys::virtual_key::ESCAPE || k == sys::virtual_key::BACK) {
 			the_history->close(state);
 			return true;
 		}
-		if(the_history->key(state, k, mods))
-			return true;
-	}
+		return the_history->key(state, k, mods);
+	};
+	bool history_first = history_is_open() && the_history->raised > explain::raised(); // what came last is asked first
+	if(history_first && history_takes())
+		return true;
+	if(explain::key(state, k, mods))
+		return true;
+	if(!history_first && history_takes())
+		return true;
 	if(auto p = project_surface(); p && p->key(state, k, mods))
 		return true;
 	return false;

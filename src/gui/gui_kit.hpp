@@ -158,7 +158,7 @@ public:
 	float scroll = 0.0f;
 	void rebuild(sys::state& state);
 	bool key(sys::state& state, sys::virtual_key k, sys::key_modifiers mods); // true: used
-	float wanted_height() const { return body_height + foot_height + top() + 2.0f * look.pad; }
+	float wanted_height() const { return body_height + (foot_height > 0.0f ? foot_height + look.gap : 0.0f) + top() + 2.0f * look.pad; }
 	std::string hovered_subject() const;
 
 	void render(sys::state& state, int32_t x, int32_t y) noexcept override;
@@ -209,6 +209,8 @@ public:
 	std::function<bool(sys::state&)> back; // set: there is a way back
 	void open(sys::state& state);
 	void close(sys::state& state);
+	void raise(sys::state& state); // before all others
+	uint32_t raised = 0;           // the higher, the later: Escape closes what came last
 	void keep_on_screen(sys::state& state);
 
 	void render(sys::state& state, int32_t x, int32_t y) noexcept override;

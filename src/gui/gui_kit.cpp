@@ -791,6 +791,11 @@ void window::open(sys::state& state) {
 	keep_on_screen(state);
 	set_visible(state, true);
 	rebuild(state);
+	raise(state);
+}
+void window::raise(sys::state& state) {
+	static uint32_t last = 0;
+	raised = ++last;
 	state.ui_state.root->move_child_to_front(this);
 }
 void window::close(sys::state& state) {
@@ -805,11 +810,12 @@ void window::on_update(sys::state& state) noexcept {
 	rebuild(state);
 }
 message_result window::on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept {
-	state.ui_state.root->move_child_to_front(this);
+	raise(state);
 	if(auto t = tool_at(x, y); t >= 0) {
-		if(t == 0)
+		if(t == 0) {
 			prefs().next_text_size();
-		else if(t == 1 && back)
+			state.game_state_updated.store(true, std::memory_order::release); // the windows around it make room
+		} else if(t == 1 && back)
 			back(state);
 		else if(t == 2)
 			close(state);

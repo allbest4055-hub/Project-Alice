@@ -39,6 +39,7 @@ void watch(sys::state& state, kit::surface& s, std::chrono::steady_clock::time_p
 bool key(sys::state& state, sys::virtual_key k, sys::key_modifiers mods); // true: used
 void close_all(sys::state& state);
 bool any_open();
+uint32_t raised(); // of the card that came last, see kit::window
 } // namespace explain
 
 std::unique_ptr<element_base> make_history_window(sys::state& state);
