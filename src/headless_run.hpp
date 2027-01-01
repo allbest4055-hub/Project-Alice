@@ -1140,7 +1140,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		wait(5);
 		check(focus_tree::running(state, us, *t) == freedom, "freedom is under way");
 		set("serfdom_abolished_generic");
-		wait(5);
+		wait(40); // events without a call are looked at about once a month
 		check(focus_tree::is_done(state, us, t->boxes[freedom]) && flag(t->boxes[freedom].forced_flag) && !flag(t->boxes[freedom].run_flag) && !flag(busy), "others end serfdom: ours stops and the slot is free");
 		auto then = lasting();
 		auto d0 = state.current_date;
@@ -1159,7 +1159,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		begin_box(fleet);
 		wait(3);
 		set("serfdom_abolished_generic");
-		wait(5);
+		wait(40); // events without a call are looked at about once a month
 		check(focus_tree::running(state, us, *t) == fleet && flag(busy), "a project that has nothing to do with it is left alone");
 		begin(true); // the railway: investors chosen, our deadline missed, then the other mod builds it while the repair runs
 		wait(3);
@@ -1169,7 +1169,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		begin_box(late);
 		wait(3);
 		set("build_the_smr");
-		wait(5);
+		wait(40); // events without a call are looked at about once a month
 		check(focus_tree::is_done(state, us, t->boxes[rails]) && focus_tree::is_done(state, us, t->boxes[late]) && flag(t->boxes[late].forced_flag) && !flag(busy), "the line is open: the repair stops");
 		check(!focus_tree::is_done(state, us, t->boxes[crown]) && focus_tree::is_done(state, us, t->boxes[investors]), "the investors keep what they paid for");
 		begin(true); // the same, before the repair has begun
@@ -1178,7 +1178,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		set("foc_rus_private_capital_done");
 		set("foc_rus_rails_moscow_missed");
 		set("build_the_smr");
-		wait(5);
+		wait(40); // events without a call are looked at about once a month
 		auto k = state.world.decision_get_potential(t->boxes[late].start);
 		sys::date in_time(sys::year_month_day{ 1852, 6, 1 }, state.start_date);
 		auto today = state.current_date;
