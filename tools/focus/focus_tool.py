@@ -496,7 +496,6 @@ def main():
         t = dict(texts)
         for f in order:
             if spoken(get(RAW[f.id], 'result')): t[f.name + '_result'] += '\\n' + spoken(get(RAW[f.id], 'result'))
-            elif factions: warnings.append(f'{f.id}: no faction gains or loses')
             if f.due and f.leads and house(get(RAW[f.id], 'missed')): t[f.name + '_penalty'] += '\\n' + house(get(RAW[f.id], 'missed'))
             n = texts[f.name + '_title']; t[f.name + '_done'] = n; t[f.name + '_run'] = n + ' (under way)'; t[f.name + '_upkeep'] = n
             if f.due:
