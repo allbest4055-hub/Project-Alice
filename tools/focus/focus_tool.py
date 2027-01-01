@@ -325,7 +325,7 @@ def main():
     def needs(f): # what the player is told
         r = []
         spend = -sum(float(v) for k, v in get(f.b, 'cost', []) if k == 'treasury')
-        if spend > 0: r.append(('money', '%g' % spend))
+        if spend > 0: r.append(('money', '%.10g' % spend))
         return r + get(f.b, 'needs', [])
     def in_time(f): return since(f.a) + NOT(since(following(f.z)))
     def allow(f): return in_time(f) + order_rules(f) + get(f.b, 'reveal', []) + needs(f)
@@ -445,7 +445,7 @@ def main():
     for c in acts: # between the projects; one a year
         rest = f'foc_{tid}_act_rest'
         dec.append((c.name, [('potential', owner + [('year', str(y0)), ('NOT', [('year', str(y1))])] + expand(get(c.b, 'while', []))),
-            ('allow', [('NOT', [('has_country_modifier', rest)])] + ([('money', '%g' % -float(get(get(c.b, 'cost', []), 'treasury', '0')))] if get(get(c.b, 'cost', []), 'treasury') else [])),
+            ('allow', [('NOT', [('has_country_modifier', rest)])] + ([('money', '%.10g' % -float(get(get(c.b, 'cost', []), 'treasury', '0')))] if get(get(c.b, 'cost', []), 'treasury') else [])),
             ('effect', get(c.b, 'cost', []) + expand(get(c.b, 'effect', [])) + [('add_country_modifier', [('name', rest), ('duration', '365')])]),
             ('ai_will_do', expand(get(c.b, 'ai', [('factor', '0')])))]))
     numbers = [get(e, 'id') for e in st_ev] # every number once, and every call finds its event
