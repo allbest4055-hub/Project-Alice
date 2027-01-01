@@ -151,6 +151,7 @@ struct border_edge {
 
 constexpr int national_groups_count = 32;
 uint8_t nation_to_group(sys::state const& state, dcon::nation_id nation, bool sea);
+std::vector<bool> provinces_in_sight(sys::state const& state, dcon::nation_id us); // by map id. Empty: all, as the rules of this game hide nothing
 
 enum class map_view;
 class display_data {

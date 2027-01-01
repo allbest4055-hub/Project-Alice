@@ -1105,7 +1105,7 @@ public:
 				key = "alice_front_row_siege";
 			else if(std::find(line.begin(), line.end(), here) != line.end())
 				key = "alice_front_row_line";
-			else if(auto& posts = military::fronts::garrison_posts(f); f && military::fronts::is_garrison(state, f) && std::find(posts.begin(), posts.end(), here) != posts.end())
+			else if(auto posts = military::fronts::garrison_posts(f); f && military::fronts::is_garrison(state, f) && std::find(posts.begin(), posts.end(), here) != posts.end())
 				key = "alice_garrison_row_guard";
 			set_text(state, text::produce_simple_string(state, key));
 		}

@@ -70,7 +70,7 @@ uint8_t nation_to_group(sys::state const& state, dcon::nation_id nation, bool se
 	return 1 + nation.value % (national_groups_count - 1);
 }
 
-void add_nation_visible_provinces(sys::state& state, std::vector<dcon::province_id>& list, dcon::nation_id n) {
+void add_nation_visible_provinces(sys::state const& state, std::vector<dcon::province_id>& list, dcon::nation_id n) {
 	for(auto pc : state.world.nation_get_province_control_as_nation(n))
 		list.push_back(pc.get_province());
 	for(auto ac : state.world.nation_get_army_control_as_controller(n))
@@ -218,38 +218,43 @@ display_data::display_data() {
 	}
 }
 
-void display_data::update_fog_of_war(sys::state& state) {
+std::vector<bool> provinces_in_sight(sys::state const& state, dcon::nation_id us) {
+	auto setting = gamerule::get_gamerule_setting<gamerule::fog_of_war_settings>(state, state.hardcoded_gamerules.fog_of_war);
+	if(setting != gamerule::fog_of_war_settings::enable
+		&& !(setting == gamerule::fog_of_war_settings::disable_for_observer && state.world.nation_get_identity_from_identity_holder(us) != state.national_definitions.rebel_id))
+		return {};
 	std::vector<dcon::province_id> direct_provinces;
-	add_nation_visible_provinces(state, direct_provinces, state.local_player_nation);
-	for(auto urel : state.world.nation_get_overlord_as_ruler(state.local_player_nation))
+	add_nation_visible_provinces(state, direct_provinces, us);
+	for(auto urel : state.world.nation_get_overlord_as_ruler(us))
 		add_nation_visible_provinces(state, direct_provinces, urel.get_subject());
-	for(auto rel : state.world.nation_get_diplomatic_relation(state.local_player_nation)) {
+	for(auto rel : state.world.nation_get_diplomatic_relation(us)) {
 		if(rel.get_are_allied()) {
-			auto n = rel.get_related_nations(0) == state.local_player_nation ? rel.get_related_nations(1) : rel.get_related_nations(0);
+			auto n = rel.get_related_nations(0) == us ? rel.get_related_nations(1) : rel.get_related_nations(0);
 			add_nation_visible_provinces(state, direct_provinces, n);
 			for(auto urel : state.world.nation_get_overlord_as_ruler(n))
 				add_nation_visible_provinces(state, direct_provinces, urel.get_subject());
 		}
 	}
+	std::vector<bool> result(state.world.province_size() + 1, false);
+	for(auto p : direct_provinces) {
+		if(!p)
+			continue;
+		result[province::to_map_id(p)] = true;
+		for(auto c : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+			auto pc = c.get_connected_provinces(0) == p ? c.get_connected_provinces(1) : c.get_connected_provinces(0);
+			if(pc)
+				result[province::to_map_id(pc)] = true;
+		}
+	}
+	return result;
+}
 
+void display_data::update_fog_of_war(sys::state& state) {
 	// update fog of war too
 	std::vector<uint32_t> province_fows(state.world.province_size() + 1, 0xFFFFFFFF);
-	gamerule::fog_of_war_settings cur_gamerule_setting = gamerule::get_gamerule_setting<gamerule::fog_of_war_settings>(state, state.hardcoded_gamerules.fog_of_war);
-	if(cur_gamerule_setting == gamerule::fog_of_war_settings::enable ||
-	(state.world.nation_get_identity_from_identity_holder(state.local_player_nation) != state.national_definitions.rebel_id && cur_gamerule_setting == gamerule::fog_of_war_settings::disable_for_observer)) {
-		state.map_state.visible_provinces.clear();
-		state.map_state.visible_provinces.resize(state.world.province_size() + 1, false);
-		for(auto p : direct_provinces) {
-			if(bool(p)) {
-				state.map_state.visible_provinces[province::to_map_id(p)] = true;
-				for(auto c : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
-					auto pc = c.get_connected_provinces(0) == p ? c.get_connected_provinces(1) : c.get_connected_provinces(0);
-					if(bool(pc)) {
-						state.map_state.visible_provinces[province::to_map_id(pc)] = true;
-					}
-				}
-			}
-		}
+	auto in_sight = provinces_in_sight(state, state.local_player_nation);
+	if(!in_sight.empty()) {
+		state.map_state.visible_provinces = std::move(in_sight);
 		for(auto p : state.world.in_province)
 			province_fows[province::to_map_id(p)] = uint32_t(state.map_state.visible_provinces[province::to_map_id(p)] ? 0xFFFFFFFF : 0x7B7B7B7B);
 		gen_prov_color_texture(textures[texture_province_fow], province_fows);

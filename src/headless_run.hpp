@@ -457,6 +457,142 @@ inline int run_front_reload_test(sys::state& state) {
 	return same ? 0 : 1;
 }
 
+// -headless -threads 1 -plan-test ATTACKER DEFENDER DAYS MODE: the same war with the same orders, run in different ways. The DAY lines of all modes
+// must be the same: what the staff orders may not depend on whether, or how fast, anything is drawn.
+//   0 day by day without a window   1 the same while another thread asks for everything the interface shows, as fast as it can, and the map has
+//   drawn a list of visible provinces that is out of date   2 by the game's own loop at full speed, nobody drawing   3 the same with a slow interface
+inline int run_plan_test(sys::state& state, std::string const& attacker, std::string const& defender, int days, int mode) {
+	dcon::nation_id us, them;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(state.world.nation_get_owned_province_count(n) == 0)
+			return;
+		if(tag_of(state, n) == attacker)
+			us = n;
+		if(tag_of(state, n) == defender)
+			them = n;
+	});
+	if(!us || !them)
+		return 1;
+	state.local_player_nation = us;
+	state.world.nation_set_is_player_controlled(us, true);
+	state.world.force_create_player_nation(us, state.local_player_id);
+	state.user_settings.autosaves = sys::autosave_frequency::none;
+	state.single_game_tick();
+	if(!military::are_at_war(state, us, them)) {
+		dcon::cb_type_id cb{ 0 };
+		military::create_war(state, us, them, cb, dcon::state_definition_id{}, dcon::national_identity_id{}, dcon::nation_id{});
+	}
+	std::vector<dcon::battle_front_id> all_fronts;
+	for(int32_t i = 0; i < state.province_definitions.first_sea_province.index() && all_fronts.size() < 3; ++i) {
+		dcon::province_id p{ dcon::province_id::value_base_t(i) };
+		if(state.world.province_get_nation_from_province_control(p) != us)
+			continue;
+		bool touches = false;
+		for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+			auto o = adj.get_connected_provinces(adj.get_connected_provinces(0) == p ? 1 : 0);
+			touches = touches || (o.get_nation_from_province_control() == them && (adj.get_type() & (province::border::impassible_bit | province::border::coastal_bit)) == 0);
+		}
+		if(!touches || std::any_of(all_fronts.begin(), all_fronts.end(), [&](dcon::battle_front_id f) { auto l = military::fronts::compute_front_line(state, f); return std::find(l.begin(), l.end(), p) != l.end(); }))
+			continue;
+		if(auto f = military::fronts::create_front(state, p); f) {
+			state.world.battle_front_set_target(f, them);
+			military::fronts::set_stance(state, f, military::fronts::stance::aggressive);
+			all_fronts.push_back(f);
+		}
+	}
+	if(all_fronts.empty())
+		return 1;
+	size_t next = 0;
+	std::vector<dcon::army_id> armies;
+	for(auto a : state.world.nation_get_army_control(us))
+		armies.push_back(a.get_army());
+	for(auto a : armies)
+		military::fronts::add_army(state, all_fronts[next++ % all_fronts.size()], a);
+	for(auto f : all_fronts) {
+		military::fronts::set_offensive(state, f, { state.world.nation_get_capital(them) }, false);
+		military::fronts::toggle_replace_losses(state, f);
+		state.world.battle_front_set_executing(f, true);
+	}
+	for(auto nc : state.world.nation_get_navy_control(us)) { // and a fleet with an order
+		auto here = state.world.navy_get_location_from_navy_location(nc.get_navy());
+		auto sea = here.index() < state.province_definitions.first_sea_province.index() ? state.world.province_get_port_to(here) : here;
+		if(military::fleets::set_patrol(state, { nc.get_navy() }, { sea }))
+			break;
+	}
+	command::execute_pending_commands(state);
+	printf("PLAN TEST mode %d: %d fronts, %d armies, fleets with orders %d\n", mode, int(all_fronts.size()), int(armies.size()), int(military::fleets::any_orders()));
+
+	std::atomic<bool> stop{ false };
+	std::atomic<int64_t> looks{ 0 };
+	std::thread interface;
+	if(mode == 1 || mode == 3) {
+		state.map_state.visible_provinces.assign(state.world.province_size() + 1, false);
+		interface = std::thread([&]() {
+			while(!stop.load()) {
+				for(auto f : military::fronts::list_fronts(state)) {
+					auto line = military::fronts::compute_front_line(state, f);
+					military::fronts::compute_offensive(state, f, line);
+					military::fronts::summarize(state, f);
+				}
+				military::fronts::list_free_armies(state);
+				++looks;
+				if(mode == 3)
+					std::this_thread::sleep_for(std::chrono::milliseconds(300));
+			}
+		});
+	}
+	std::thread loop;
+	if(mode >= 2) {
+		state.pause_on.store(state.current_date.value, std::memory_order::release);
+		state.actual_game_speed.store(5, std::memory_order::release);
+		loop = std::thread([&]() { state.game_loop(); });
+	}
+	auto describe = [&](int d) {
+		auto key = state.get_mp_state_checksum();
+		uint32_t h = 2166136261u;
+		for(auto b : key.key)
+			h = (h ^ uint32_t(b)) * 16777619u;
+		auto plan = describe_fronts(state);
+		uint32_t p = 2166136261u;
+		for(auto c : plan)
+			p = (p ^ uint8_t(c)) * 16777619u;
+		int32_t moving = 0, taken = 0;
+		for(auto a : state.world.nation_get_army_control(us))
+			moving += a.get_army().get_path().size() > 0 ? 1 : 0;
+		for(auto po : state.world.nation_get_province_ownership(them))
+			taken += po.get_province().get_nation_from_province_control() == us ? 1 : 0;
+		printf("DAY %d world %08x plans %08x moving %d taken %d\n", d, h, p, moving, taken);
+		fflush(stdout);
+	};
+	auto begin = std::chrono::steady_clock::now();
+	auto first = state.current_date.value;
+	for(int d = 0; d < days; d += 10) {
+		if(mode < 2) {
+			for(int i = 0; i < 10; ++i) {
+				command::execute_pending_commands(state);
+				state.single_game_tick();
+				military::fronts::update_all(state);
+			}
+		} else {
+			state.pause_on.store(uint16_t(first + d + 10), std::memory_order::release);
+			while(state.current_date.value < first + d + 10)
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+			std::this_thread::sleep_for(std::chrono::milliseconds(100)); // the staff follows the day
+		}
+		std::lock_guard plans{ military::fronts::plan_lock() };
+		describe(d + 10);
+	}
+	auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+	stop = true;
+	state.quit_signaled.store(true, std::memory_order::release);
+	if(interface.joinable())
+		interface.join();
+	if(loop.joinable())
+		loop.join();
+	printf("PLAN RESULT %d days in %d ms, the interface looked %d times\n", days, int(ms), int(looks.load()));
+	return 0;
+}
+
 // -headless -front-test ATTACKER DEFENDER DAYS [STANCE 0-3, 9 = leave it to the ai for comparison] [MODE 1 = drive on the capital, 2 = fall back on day 90]: gives ATTACKER to the front line system (nobody else commands it), starts a
 // war, puts every army on a front and prints the state of the front every 10 days. Exits with 1 if the front never did anything.
 inline int run_front_test(sys::state& state, std::string const& attacker, std::string const& defender, int days, int stance, int mode) {

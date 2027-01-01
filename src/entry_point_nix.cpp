@@ -421,6 +421,8 @@ int main(int argc, char* argv[]) {
 				return headless::run_budget_test(game_state, argv[i + 1], std::atoi(argv[i + 2]), argv[i + 3]);
 			if(std::string(argv[i]) == "-front-reload-test")
 				return headless::run_front_reload_test(game_state);
+			if(std::string(argv[i]) == "-plan-test")
+				return headless::run_plan_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), i + 4 < argc ? std::atoi(argv[i + 4]) : 0);
 			if(std::string(argv[i]) == "-front-test")
 				return headless::run_front_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]), i + 4 < argc ? std::atoi(argv[i + 4]) : 2, i + 5 < argc ? std::atoi(argv[i + 5]) : 0);
 		}

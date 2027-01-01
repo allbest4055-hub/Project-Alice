@@ -974,6 +974,7 @@ struct alignas(64) state {
 
 	// internal game timer / update logic
 	std::chrono::time_point<std::chrono::steady_clock> last_update = std::chrono::steady_clock::now();
+	std::atomic<uint16_t> pause_on{ 0 }; // the clock stops when it reaches this day (sys::date::value), for tests. 0: never
 	bool internally_paused = false; // should NOT be set from the ui context (but may be read)
 
 	// common data for the window

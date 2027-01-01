@@ -1,3 +1,4 @@
+#include "map.hpp"
 #include "focus_tree.hpp"
 #include "fronts.hpp"
 #include "fleets.hpp"
@@ -142,11 +143,29 @@ float defense_value(sys::state& state, dcon::army_id a) {
 	return v > 0.0f ? v : regiments_equivalent(state, a);
 }
 
+// The provinces in sight on the day of the plan. The map keeps such a list as well, but only as new as the last picture that was drawn, and none
+// at all while nothing is drawn
+struct {
+	std::vector<bool> provinces; // empty: everything
+	sys::date day;
+	uint32_t seed = 0;
+	uint32_t load = 0;
+	dcon::nation_id nation;
+} sight;
+void look_around(sys::state const& state) {
+	auto us = state.local_player_nation;
+	if(sight.day == state.current_date && sight.seed == state.game_seed && sight.load == focus_tree::games_loaded.load() && sight.nation == us)
+		return;
+	sight.day = state.current_date;
+	sight.seed = state.game_seed;
+	sight.load = focus_tree::games_loaded.load();
+	sight.nation = us;
+	sight.provinces = map::provinces_in_sight(state, us);
+}
 bool is_visible(sys::state const& state, dcon::province_id p) {
+	look_around(state);
 	auto idx = province::to_map_id(p);
-	if(idx >= state.map_state.visible_provinces.size())
-		return true;
-	return state.map_state.visible_provinces[idx];
+	return idx >= sight.provinces.size() || sight.provinces[idx];
 }
 
 float hostile_value_in(sys::state& state, dcon::nation_id owner, dcon::province_id p) {
@@ -195,6 +214,7 @@ bool order_move(sys::state& state, dcon::nation_id owner, dcon::army_id a, dcon:
 
 } // namespace
 bool under_manual_orders(sys::state& state, dcon::army_id a) {
+	std::lock_guard plans{ plan_lock() };
 	auto it = order_book.find(a.index());
 	if(is_moving(state, a)) {
 		auto to = destination(state, a);
@@ -445,6 +465,7 @@ struct line_axis {
 
 // Under a marshal every army holds a sector of its own, as long as its share of the regiments
 std::vector<dcon::province_id> compute_front_line(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(is_invasion(state, f) || is_garrison(state, f))
 		return {};
 	auto marshal = marshal_of(state, f);
@@ -491,6 +512,7 @@ std::vector<dcon::province_id> compute_front_line(sys::state& state, dcon::battl
 }
 
 offensive_plan compute_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& line) {
+	std::lock_guard plans{ plan_lock() };
 	offensive_plan plan;
 	auto targets = state.world.battle_front_get_offensive_targets(f);
 	if(targets.size() == 0 || line.empty())
@@ -629,6 +651,7 @@ bool is_invasion(sys::state const& state, dcon::battle_front_id f) {
 }
 
 std::vector<dcon::province_id> invasion_route(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	auto targets = state.world.battle_front_get_offensive_targets(f);
 	auto port = state.world.battle_front_get_anchor(f);
 	if(targets.size() == 0 || !port)
@@ -642,6 +665,7 @@ std::vector<dcon::province_id> invasion_route(sys::state& state, dcon::battle_fr
 }
 
 invasion_state get_invasion_state(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	invasion_state result;
 	if(!f || !state.world.battle_front_is_valid(f))
 		return result;
@@ -972,6 +996,7 @@ static void update_invasion(sys::state& state, dcon::battle_front_id f) {
 }
 
 dcon::battle_front_id create_invasion(sys::state& state, std::vector<dcon::province_id> const& clicked, std::vector<dcon::army_id> const& armies, dcon::battle_front_id existing) {
+	std::lock_guard plans{ plan_lock() };
 	auto owner = state.local_player_nation;
 	if(!owner)
 		return dcon::battle_front_id{};
@@ -1117,6 +1142,7 @@ static void count_army(sys::state& state, troops& t, dcon::army_id a) {
 		count_type(state, t, r.get_regiment().get_type());
 }
 troops troops_in_front(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	troops result;
 	for(auto m : state.world.battle_front_get_battle_front_membership(f))
 		count_army(state, result, m.get_army());
@@ -1154,6 +1180,7 @@ static recruits_by_stage find_recruits(sys::state& state, dcon::battle_front_id 
 	return result;
 }
 troops recruits_for(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	auto r = find_recruits(state, f);
 	return troops{ r.training.infantry + r.marching.infantry + r.formed_up.infantry, r.training.artillery + r.marching.artillery + r.formed_up.artillery,
 		r.training.cavalry + r.marching.cavalry + r.formed_up.cavalry };
@@ -1263,6 +1290,7 @@ static std::vector<recruiting_ground> recruiting_grounds(sys::state& state, dcon
 }
 
 recruit_outlook get_recruit_outlook(sys::state& state, dcon::battle_front_id f, troops const& order) {
+	std::lock_guard plans{ plan_lock() };
 	recruit_outlook result;
 	if(!f || !state.world.battle_front_is_valid(f))
 		return result;
@@ -1295,6 +1323,7 @@ static std::atomic<uint8_t>& settling(dcon::battle_front_id f) {
 }
 
 int32_t raise_troops(sys::state& state, dcon::battle_front_id f, troops const& order) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f) || order.total() <= 0)
 		return 0;
 	auto owner = state.world.battle_front_get_owner(f);
@@ -1327,6 +1356,7 @@ int32_t raise_troops(sys::state& state, dcon::battle_front_id f, troops const& o
 }
 
 void toggle_replace_losses(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f))
 		return;
 	state.world.battle_front_set_replace_losses(f, !state.world.battle_front_get_replace_losses(f));
@@ -1438,6 +1468,7 @@ static void put_under_marshal(sys::state& state, dcon::battle_front_id f, int32_
 	++plan_revision;
 }
 std::vector<dcon::battle_front_id> fronts_of_marshal(sys::state& state, int32_t marshal) {
+	std::lock_guard plans{ plan_lock() };
 	std::vector<dcon::battle_front_id> result;
 	if(marshal != 0) {
 		for(auto f : list_fronts(state)) {
@@ -1448,6 +1479,7 @@ std::vector<dcon::battle_front_id> fronts_of_marshal(sys::state& state, int32_t 
 	return result;
 }
 std::vector<int32_t> list_marshals(sys::state& state) {
+	std::lock_guard plans{ plan_lock() };
 	std::vector<int32_t> result;
 	for(int32_t m = 1; m <= max_marshals; ++m) {
 		if(!fronts_of_marshal(state, m).empty())
@@ -1479,6 +1511,7 @@ static std::vector<dcon::battle_front_id> fronts_against_same_enemy(sys::state& 
 constexpr int32_t armies_to_divide_a_front = 4;
 
 bool can_have_marshal(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!is_ours(state, f) || is_invasion(state, f) || is_garrison(state, f))
 		return false;
 	return marshal_of(state, f) != 0 || fronts_against_same_enemy(state, f).size() > 1 || (armies_in(state, f) >= armies_to_divide_a_front && whole_line(state, f).size() > 1);
@@ -1520,6 +1553,7 @@ static void divide_front(sys::state& state, dcon::battle_front_id f) {
 }
 
 int32_t appoint_marshal(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!can_have_marshal(state, f))
 		return 0;
 	if(auto m = marshal_of(state, f); m != 0)
@@ -1557,6 +1591,7 @@ int32_t appoint_marshal(sys::state& state, dcon::battle_front_id f) {
 	return marshal;
 }
 void leave_marshal(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	auto marshal = marshal_of(state, f);
 	if(marshal == 0)
 		return;
@@ -1565,6 +1600,7 @@ void leave_marshal(sys::state& state, dcon::battle_front_id f) {
 		put_under_marshal(state, rest[0], 0);
 }
 void dismiss_marshal(sys::state& state, int32_t marshal) {
+	std::lock_guard plans{ plan_lock() };
 	for(auto f : fronts_of_marshal(state, marshal))
 		put_under_marshal(state, f, 0);
 }
@@ -1639,6 +1675,7 @@ static std::vector<std::vector<dcon::province_id>> share_out(sys::state& state, 
 	return shares;
 }
 bool set_marshal_offensive(sys::state& state, int32_t marshal, std::vector<dcon::province_id> const& provinces, bool spearhead) {
+	std::lock_guard plans{ plan_lock() };
 	auto fronts = fronts_of_marshal(state, marshal);
 	std::vector<dcon::province_id> usable;
 	for(auto p : provinces) {
@@ -1654,6 +1691,7 @@ bool set_marshal_offensive(sys::state& state, int32_t marshal, std::vector<dcon:
 	return done;
 }
 bool set_marshal_fallback(sys::state& state, int32_t marshal, std::vector<dcon::province_id> const& provinces) {
+	std::lock_guard plans{ plan_lock() };
 	auto fronts = fronts_of_marshal(state, marshal);
 	std::vector<dcon::province_id> usable;
 	for(auto p : provinces) {
@@ -1712,16 +1750,19 @@ static std::vector<dcon::province_id> area_of(sys::state& state, dcon::nation_id
 	return result;
 }
 std::vector<dcon::province_id> garrison_area(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f) || !is_garrison(state, f))
 		return {};
 	return area_of(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_fallback_line(f));
 }
 std::vector<dcon::province_id> garrison_preview(sys::state& state, std::vector<dcon::province_id> const& provinces) {
+	std::lock_guard plans{ plan_lock() };
 	auto usable = provinces;
 	std::erase_if(usable, [&](dcon::province_id p) { return !can_garrison(state, state.local_player_nation, p); });
 	return area_of(state, state.local_player_nation, usable);
 }
-std::vector<dcon::province_id> const& garrison_posts(dcon::battle_front_id f) {
+std::vector<dcon::province_id> garrison_posts(dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	static const std::vector<dcon::province_id> none;
 	auto it = posts_of_garrison.find(f.index());
 	return it != posts_of_garrison.end() ? it->second : none;
@@ -1730,11 +1771,13 @@ bool garrison_option(sys::state const& state, dcon::battle_front_id f, uint8_t o
 	return f && is_garrison(state, f) && (state.world.battle_front_get_stance(f) & option) != 0;
 }
 void toggle_garrison_option(sys::state& state, dcon::battle_front_id f, uint8_t option) {
+	std::lock_guard plans{ plan_lock() };
 	if(f && is_garrison(state, f))
 		state.world.battle_front_set_stance(f, uint8_t(state.world.battle_front_get_stance(f) ^ option));
 }
 
 bool set_garrison(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces) {
+	std::lock_guard plans{ plan_lock() };
 	if(!is_ours(state, f))
 		return false;
 	auto owner = state.world.battle_front_get_owner(f);
@@ -2100,12 +2143,13 @@ static void update_garrison(sys::state& state, dcon::battle_front_id f) {
 }
 
 garrison_state get_garrison_state(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	garrison_state result;
 	if(!f || !state.world.battle_front_is_valid(f) || !is_garrison(state, f))
 		return result;
 	auto owner = state.world.battle_front_get_owner(f);
 	bool rebels = garrison_option(state, f, garrison_rebels);
-	auto& posts = garrison_posts(f);
+	auto posts = garrison_posts(f);
 	result.posts = int32_t(posts.size());
 	std::vector<dcon::province_id> held;
 	for(auto m : state.world.battle_front_get_battle_front_membership(f)) {
@@ -2144,6 +2188,7 @@ garrison_state get_garrison_state(sys::state& state, dcon::battle_front_id f) {
 }
 
 void update_front(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(is_invasion(state, f)) {
 		update_invasion(state, f);
 		return;
@@ -2361,36 +2406,27 @@ void update_front(sys::state& state, dcon::battle_front_id f) {
 	man_positions(state, owner, on_the_line, positions);
 }
 
-static std::atomic<int32_t> last_day_planned{ -1 };
-
-void wait_for_planning(sys::state& state) {
-	static int32_t given_up_on = -2; // no plans are made while the window is minimized, so do not wait for them every day
-	auto planned = last_day_planned.load(std::memory_order::acquire);
-	auto today = int32_t(state.current_date.value);
-	if((state.world.battle_front_size() == 0 && !fleets::any_orders()) || given_up_on == planned || (planned <= today && today - planned < 2))
-		return;
-	state.game_state_updated.store(true, std::memory_order::release);
-	for(int32_t i = 0; i < 1000; ++i) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		if(last_day_planned.load(std::memory_order::acquire) != planned || state.quit_signaled.load(std::memory_order::acquire))
-			return;
-	}
-	given_up_on = planned;
+bool can_see(sys::state const& state, dcon::province_id p) {
+	return is_visible(state, p);
+}
+std::recursive_mutex& plan_lock() {
+	static std::recursive_mutex m;
+	return m;
 }
 
 void update_all(sys::state& state) {
 	static sys::date last_update;
 	static uint32_t last_seed = 0;
 	static uint32_t last_load = 0;
-	if(last_update == state.current_date && last_seed == state.game_seed && last_load == focus_tree::games_loaded.load())
+	static dcon::nation_id last_nation;
+	std::lock_guard plans{ plan_lock() };
+	if(last_update == state.current_date && last_seed == state.game_seed && last_load == focus_tree::games_loaded.load() && last_nation == state.local_player_nation)
 		return;
 	if(!state.local_player_nation || (state.world.battle_front_size() == 0 && !fleets::any_orders()))
 		return;
-	// The game thread holds this lock while it runs a day. Never wait for it: just try again on the next update.
-	std::unique_lock lock{ state.ugly_ui_game_interaction_hack, std::try_to_lock };
-	if(!lock.owns_lock())
-		return;
-	if(last_seed != state.game_seed || state.current_date < last_update || last_load != focus_tree::games_loaded.load()) { // another game was loaded
+	std::lock_guard world{ state.ugly_ui_game_interaction_hack };
+	command::collector orders;
+	if(last_seed != state.game_seed || state.current_date < last_update || last_load != focus_tree::games_loaded.load() || last_nation != state.local_player_nation) { // another game was loaded, or another country taken over
 		last_load = focus_tree::games_loaded.load();
 		order_book.clear();
 		navy_order_book.clear();
@@ -2400,7 +2436,8 @@ void update_all(sys::state& state) {
 	navies_in_use.clear();
 	last_update = state.current_date;
 	last_seed = state.game_seed;
-	last_day_planned.store(int32_t(state.current_date.value), std::memory_order::release);
+	last_nation = state.local_player_nation;
+	++plan_revision; // nothing that was worked out for the screen earlier in the day
 
 	std::vector<dcon::battle_front_id> mine;
 	std::vector<dcon::battle_front_id> foreign;
@@ -2423,6 +2460,7 @@ void update_all(sys::state& state) {
 			put_under_marshal(state, rest[0], 0);
 	}
 	fleets::update(state, navies_in_use);
+	command::execute(state, orders);
 }
 
 // whom a click on this province means
@@ -2448,6 +2486,7 @@ bool faces(sys::state& state, line_preview const& preview, dcon::nation_id contr
 	return is_hostile(state, state.local_player_nation, preview.target, controller);
 }
 line_preview preview_line(sys::state& state, dcon::province_id clicked) {
+	std::lock_guard plans{ plan_lock() };
 	line_preview result;
 	result.target = opponent_at(state, state.local_player_nation, clicked);
 	result.line = compute_whole_line(state, state.local_player_nation, result.target, clicked);
@@ -2459,6 +2498,7 @@ bool has_line(sys::state const& state, dcon::battle_front_id f) {
 }
 
 dcon::battle_front_id create_army(sys::state& state, std::vector<dcon::army_id> const& units) {
+	std::lock_guard plans{ plan_lock() };
 	if(!state.local_player_nation)
 		return dcon::battle_front_id{};
 	dcon::battle_front_id f;
@@ -2475,6 +2515,7 @@ dcon::battle_front_id create_army(sys::state& state, std::vector<dcon::army_id> 
 }
 
 bool set_front_line(sys::state& state, dcon::battle_front_id f, dcon::province_id clicked) {
+	std::lock_guard plans{ plan_lock() };
 	if(!is_ours(state, f))
 		return false;
 	auto owner = state.world.battle_front_get_owner(f);
@@ -2498,6 +2539,7 @@ bool set_front_line(sys::state& state, dcon::battle_front_id f, dcon::province_i
 }
 
 void clear_line(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f))
 		return;
 	leave_marshal(state, f);
@@ -2510,6 +2552,7 @@ void clear_line(sys::state& state, dcon::battle_front_id f) {
 }
 
 std::vector<dcon::army_id> list_free_armies(sys::state& state) {
+	std::lock_guard plans{ plan_lock() };
 	std::vector<dcon::army_id> result;
 	if(!state.local_player_nation)
 		return result;
@@ -2522,6 +2565,7 @@ std::vector<dcon::army_id> list_free_armies(sys::state& state) {
 }
 
 dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked) {
+	std::lock_guard plans{ plan_lock() };
 	auto f = create_army(state, {});
 	if(f && !set_front_line(state, f, clicked)) {
 		delete_front(state, f);
@@ -2531,6 +2575,7 @@ dcon::battle_front_id create_front(sys::state& state, dcon::province_id clicked)
 }
 
 void delete_front(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f))
 		return;
 	leave_marshal(state, f);
@@ -2547,6 +2592,7 @@ static void forget_strength(sys::state& state, dcon::battle_front_id f) {
 }
 
 void add_army(sys::state& state, dcon::battle_front_id f, dcon::army_id a) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.army_is_valid(a) || military::get_effective_unit_commander(state, a) != state.world.battle_front_get_owner(f))
 		return;
 	// the older regiment-level army groups would fight us over every order
@@ -2568,6 +2614,7 @@ void add_army(sys::state& state, dcon::battle_front_id f, dcon::army_id a) {
 }
 
 void remove_army(sys::state& state, dcon::army_id a) {
+	std::lock_guard plans{ plan_lock() };
 	if(!state.world.army_is_valid(a))
 		return;
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
@@ -2579,6 +2626,7 @@ void remove_army(sys::state& state, dcon::army_id a) {
 }
 
 void remove_all_armies(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f)
 		return;
 	std::vector<dcon::army_id> members;
@@ -2619,6 +2667,7 @@ static std::vector<dcon::army_id> free_armies_near(sys::state& state, dcon::nati
 }
 
 int32_t gather_nearby(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f)
 		return 0;
 	auto owner = state.world.battle_front_get_owner(f);
@@ -2640,6 +2689,7 @@ int32_t gather_nearby(sys::state& state, dcon::battle_front_id f) {
 }
 
 int32_t gather_for_marshal(sys::state& state, int32_t marshal) {
+	std::lock_guard plans{ plan_lock() };
 	auto fronts = fronts_of_marshal(state, marshal);
 	if(fronts.empty())
 		return 0;
@@ -2657,6 +2707,7 @@ int32_t gather_for_marshal(sys::state& state, int32_t marshal) {
 }
 
 bool toggle_armies_in(sys::state& state, dcon::battle_front_id f, dcon::province_id p) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !is_land(state, p))
 		return false;
 	auto owner = state.world.battle_front_get_owner(f);
@@ -2686,6 +2737,7 @@ bool is_enemy_province(sys::state& state, dcon::province_id p) {
 }
 
 bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces, bool spearhead) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f) || is_invasion(state, f) || is_garrison(state, f))
 		return false;
 	std::vector<dcon::province_id> usable;
@@ -2709,6 +2761,7 @@ bool set_offensive(sys::state& state, dcon::battle_front_id f, std::vector<dcon:
 }
 
 bool set_fallback(sys::state& state, dcon::battle_front_id f, std::vector<dcon::province_id> const& provinces) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f) || is_invasion(state, f) || is_garrison(state, f))
 		return false;
 	std::vector<dcon::province_id> usable;
@@ -2727,6 +2780,7 @@ bool set_fallback(sys::state& state, dcon::battle_front_id f, std::vector<dcon::
 }
 
 void clear_plans(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(!f || !state.world.battle_front_is_valid(f))
 		return;
 	std::lock_guard l{ state.ugly_ui_game_interaction_hack };
@@ -2748,10 +2802,12 @@ bool is_spearhead(sys::state const& state, dcon::battle_front_id f) {
 	return (state.world.battle_front_get_stance(f) & spearhead_bit) != 0;
 }
 void set_stance(sys::state& state, dcon::battle_front_id f, stance s) {
+	std::lock_guard plans{ plan_lock() };
 	if(f && !is_garrison(state, f))
 		state.world.battle_front_set_stance(f, uint8_t((state.world.battle_front_get_stance(f) & ~stance_mask) | uint8_t(s)));
 }
 void cycle_stance(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(f && !is_garrison(state, f))
 		set_stance(state, f, stance((uint8_t(get_stance(state, f)) + 1) % uint8_t(stance::count)));
 }
@@ -2764,6 +2820,7 @@ bool is_ours(sys::state const& state, dcon::battle_front_id f) {
 	return f && state.world.battle_front_is_valid(f) && state.world.battle_front_get_owner(f) == state.local_player_nation;
 }
 std::vector<dcon::battle_front_id> list_fronts(sys::state& state) {
+	std::lock_guard plans{ plan_lock() };
 	std::vector<dcon::battle_front_id> result;
 	state.world.for_each_battle_front([&](dcon::battle_front_id f) {
 		if(is_ours(state, f))
@@ -2772,6 +2829,7 @@ std::vector<dcon::battle_front_id> list_fronts(sys::state& state) {
 	return result;
 }
 std::vector<dcon::army_id> list_armies(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	std::vector<dcon::army_id> result;
 	if(is_ours(state, f)) {
 		for(auto m : state.world.battle_front_get_battle_front_membership(f))
@@ -2792,15 +2850,18 @@ uint32_t color_rgb(int32_t index) {
 }
 
 bool can_execute(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	return is_ours(state, f) && has_line(state, f) && !is_garrison(state, f) && military::are_at_war(state, state.world.battle_front_get_owner(f), state.world.battle_front_get_target(f));
 }
 void toggle_execute(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(can_execute(state, f)) {
 		state.world.battle_front_set_executing(f, !state.world.battle_front_get_executing(f));
 		state.world.battle_front_set_falling_back(f, false);
 	}
 }
 void toggle_fall_back(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	if(f && !is_garrison(state, f) && (state.world.battle_front_get_falling_back(f) || has_fallback(state, f))) {
 		state.world.battle_front_set_falling_back(f, !state.world.battle_front_get_falling_back(f));
 		state.world.battle_front_set_executing(f, false);
@@ -2808,6 +2869,7 @@ void toggle_fall_back(sys::state& state, dcon::battle_front_id f) {
 }
 
 front_summary summarize(sys::state& state, dcon::battle_front_id f) {
+	std::lock_guard plans{ plan_lock() };
 	front_summary result;
 	if(!f || !state.world.battle_front_is_valid(f))
 		return result;

@@ -1,4 +1,5 @@
 #pragma once
+#include <mutex>
 #include <vector>
 #include "dcon_generated_ids.hpp"
 #include "system_state_forward.hpp"
@@ -114,7 +115,7 @@ bool set_garrison(sys::state& state, dcon::battle_front_id f, std::vector<dcon::
 bool can_garrison(sys::state const& state, dcon::nation_id owner, dcon::province_id p); // ours, or occupied by us
 std::vector<dcon::province_id> garrison_area(sys::state& state, dcon::battle_front_id f);
 std::vector<dcon::province_id> garrison_preview(sys::state& state, std::vector<dcon::province_id> const& provinces); // the area these would give
-std::vector<dcon::province_id> const& garrison_posts(dcon::battle_front_id f); // as of the last day planned
+std::vector<dcon::province_id> garrison_posts(dcon::battle_front_id f); // as of the last day planned
 garrison_state get_garrison_state(sys::state& state, dcon::battle_front_id f);
 bool garrison_option(sys::state const& state, dcon::battle_front_id f, uint8_t option);
 void toggle_garrison_option(sys::state& state, dcon::battle_front_id f, uint8_t option);
@@ -181,10 +182,15 @@ int32_t color_index(dcon::battle_front_id f);
 uint32_t color_rgb(int32_t index); // 0xRRGGBB
 front_summary summarize(sys::state& state, dcon::battle_front_id f);
 
-// acts at most once per game day, does nothing if the game thread is busy
+// The staff of the player: gives the orders of a day to fronts, garrisons and fleets, once for every day and never again for the same one.
+// It runs on the thread that runs the game, after a day is complete and before the next one begins. Nothing is drawn for it, so that a slow,
+// hidden or missing window changes no order.
+//   Plans (fronts, fleets and what the staff remembers) are read and written under plan_lock. Who needs the game's own lock too takes it second.
+//   The shared world is changed by commands only, and every command is checked again when it is carried out.
+//   An order that the player gives meanwhile waits in the queue of the interface and is carried out after those of the staff, so it wins.
 void update_all(sys::state& state);
-// For the game thread, between two days: at full speed it would leave the planner, which runs with the interface, no moment to give its orders.
-void wait_for_planning(sys::state& state);
+std::recursive_mutex& plan_lock();
+bool can_see(sys::state const& state, dcon::province_id p); // what the staff knows today: the same rules as the map, but not taken from the map
 void update_front(sys::state& state, dcon::battle_front_id f);
 
 // game rule, runs in the daily tick for every army of every nation

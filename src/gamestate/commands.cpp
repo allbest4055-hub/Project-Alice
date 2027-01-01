@@ -39,6 +39,15 @@ bool is_console_command(command_type t) {
 	return uint8_t(t) == 255;
 }
 // This overload will broadcast the command to all clients in MP and SP, if is_host_broadcast_command is true
+static thread_local collector* collecting = nullptr;
+collector::collector() {
+	assert(!collecting);
+	collecting = this;
+}
+collector::~collector() {
+	collecting = nullptr;
+}
+
 void add_to_command_queue(sys::state& state, command_data& p) {
 	switch(p.header.type) {
 	case command_type::notify_preview_game:
@@ -68,6 +77,10 @@ void add_to_command_queue(sys::state& state, command_data& p) {
 	switch(state.network_mode) {
 	case sys::network_mode_type::single_player:
 	{
+		if(collecting) {
+			collecting->commands.push_back(p);
+			break;
+		}
 		bool b = state.singleplayer_commands.try_push(p);
 		break;
 	}
@@ -8387,6 +8400,17 @@ void execute_pending_commands(sys::state& state) {
 		nations::update_cached_values(state);
 		state.game_state_updated.store(true, std::memory_order::release);
 	}
+}
+void execute(sys::state& state, collector& c) {
+	for(auto& one : c.commands)
+		try_execute_command(state, one);
+	if(!c.commands.empty()) {
+		province::update_connected_regions(state);
+		province::update_cached_values(state);
+		nations::update_cached_values(state);
+		state.game_state_updated.store(true, std::memory_order::release);
+	}
+	c.commands.clear();
 }
 
 } // namespace command

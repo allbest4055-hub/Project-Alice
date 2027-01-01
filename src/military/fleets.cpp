@@ -1,4 +1,5 @@
 #include "fleets.hpp"
+#include "fronts.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -113,8 +114,7 @@ float fighting_value(sys::state& state, dcon::navy_id n) {
 }
 
 bool in_sight(sys::state const& state, dcon::province_id p) {
-	auto idx = province::to_map_id(p);
-	return idx >= state.map_state.visible_provinces.size() || state.map_state.visible_provinces[idx];
+	return fronts::can_see(state, p);
 }
 
 struct waters {
@@ -413,14 +413,17 @@ bool any_orders() {
 	return orders_exist.load(std::memory_order::acquire);
 }
 bool has_order(sys::state const& state, dcon::navy_id n) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	return find_record(state, n) != nullptr;
 }
 fleet_state get_state(sys::state const& state, dcon::navy_id n) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	auto r = find_record(state, n);
 	return r ? fleet_state{ r->kind, r->doing, r->place } : fleet_state{};
 }
 
 bool set_patrol(sys::state& state, std::vector<dcon::navy_id> const& navies, std::vector<dcon::province_id> const& provinces) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	auto fleets = ours_among(state, navies);
 	std::vector<dcon::province_id> points;
 	for(auto p : provinces) {
@@ -434,6 +437,7 @@ bool set_patrol(sys::state& state, std::vector<dcon::navy_id> const& navies, std
 }
 
 std::vector<dcon::province_id> blockade_stations(sys::state& state, dcon::nation_id owner, dcon::province_id coast) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	constexpr float coast_length_km = 900.0f;
 	std::vector<std::pair<float, dcon::province_id>> found;
 	if(!coast)
@@ -466,6 +470,7 @@ std::vector<dcon::province_id> blockade_stations(sys::state& state, dcon::nation
 }
 
 bool set_blockade(sys::state& state, std::vector<dcon::navy_id> const& navies, std::vector<dcon::province_id> const& provinces) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	auto fleets = ours_among(state, navies);
 	auto owner = state.local_player_nation;
 	auto hostile_coast = [&](dcon::province_id p) {
@@ -493,16 +498,19 @@ bool set_blockade(sys::state& state, std::vector<dcon::navy_id> const& navies, s
 }
 
 bool set_escort(sys::state& state, std::vector<dcon::navy_id> const& navies) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	auto fleets = ours_among(state, navies);
 	give(state, fleets, order::escort, {});
 	return !fleets.empty();
 }
 bool set_return(sys::state& state, std::vector<dcon::navy_id> const& navies) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	auto fleets = ours_among(state, navies);
 	give(state, fleets, order::port, {});
 	return !fleets.empty();
 }
 void stop(sys::state& state, std::vector<dcon::navy_id> const& navies) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	for(auto n : ours_among(state, navies)) {
 		fleet_book.erase(n.index());
 		if(command::can_stop_navy_movement(state, state.local_player_nation, n))
@@ -512,6 +520,7 @@ void stop(sys::state& state, std::vector<dcon::navy_id> const& navies) {
 }
 
 std::vector<dcon::province_id> stations(sys::state& state, dcon::navy_id n) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	auto r = find_record(state, n);
 	if(!r || r->points.empty())
 		return {};
@@ -519,6 +528,7 @@ std::vector<dcon::province_id> stations(sys::state& state, dcon::navy_id n) {
 }
 
 void update(sys::state& state, std::vector<dcon::navy_id> const& invasion_navies) {
+	std::lock_guard plans{ fronts::plan_lock() };
 	remember_game(state);
 	std::vector<dcon::navy_id> fleets;
 	std::vector<int32_t> gone;

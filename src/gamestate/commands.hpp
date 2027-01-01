@@ -1300,6 +1300,17 @@ void execute_command(sys::state& state, command_data& c);
 // Only executes the command if the player is allowed to, and returns true if allowed, false if not
 bool try_execute_command(sys::state& state, command_data& c);
 void execute_pending_commands(sys::state& state);
+
+// While one of these lives, the single player commands of this thread are collected instead of sent: the queue between the interface and the game
+// can only have one sender. In multiplayer they take the usual way, as its queues take several.
+struct collector {
+	std::vector<command_data> commands;
+	collector();
+	~collector();
+	collector(collector const&) = delete;
+	collector& operator=(collector const&) = delete;
+};
+void execute(sys::state& state, collector& c); // on the thread that runs the game, with the usual checks for every command
 bool can_perform_command(sys::state& state, command_data& c);
 // Returns true if the command type can be recevied by the host FROM a client. False otherwise
 bool is_host_receive_command(command_type type, const sys::state& state);

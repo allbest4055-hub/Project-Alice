@@ -1016,8 +1016,6 @@ void state::render() { // called to render the frame may (and should) delay retu
 			army_group_update_tasks(item);
 			army_group_update_regiment_status(item);
 		});
-		military::fronts::update_all(*this);
-
 		current_scene.on_game_state_update(*this);
 
 		nations::update_ui_rankings(*this);
@@ -5738,6 +5736,9 @@ void state::game_loop() {
 		else {
 			network::send_and_receive_commands(*this);
 		}
+		// a day is complete here, however it came to pass, and the next one has not begun
+		if(current_scene.game_in_progress && !current_scene.is_lobby)
+			military::fronts::update_all(*this);
 		if(network_mode == sys::network_mode_type::client) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(15));
 		} else {
@@ -5747,7 +5748,8 @@ void state::game_loop() {
 				upause = upause || ui::events_pause_test(*this);
 			}
 
-			if(speed <= 0 || upause || internally_paused || current_scene.enforced_pause) {
+			auto stop = pause_on.load(std::memory_order::acquire);
+			if(speed <= 0 || upause || internally_paused || current_scene.enforced_pause || (stop != 0 && current_date.value >= stop)) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(15));
 			} else {
 				auto entry_time = std::chrono::steady_clock::now();
@@ -5761,7 +5763,7 @@ void state::game_loop() {
 							std::lock_guard l{ ugly_ui_game_interaction_hack };
 							single_game_tick();
 						}
-						military::fronts::wait_for_planning(*this);
+						military::fronts::update_all(*this);
 					}
 				} else {
 					std::this_thread::sleep_for(std::chrono::milliseconds(1));
