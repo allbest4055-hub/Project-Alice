@@ -943,13 +943,6 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			}
 		}
 	};
-	if(parts.find('g') != std::string::npos) { // whoever asks for the government gets it
-		for(auto e : state.world.in_free_national_event) {
-			auto key = state.to_string_view(e.get_name());
-			if(key == "FOC952_T" || key == "FOC953_T" || key == "FOC954_T")
-				e.set_auto_choice(2);
-		}
-	}
 	bool quick = parts.find('q') != std::string::npos; // only two years, with many friends for the favored faction
 	if(quick) {
 		for(auto& f : t->factions) {
@@ -959,9 +952,14 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	}
 	while(second && state.current_date < (quick ? sys::date(sys::year_month_day{ 1838, 1, 2 }, state.start_date) : end())) {
 		report();
-		for(auto& e : state.pending_f_n_event) {
-			if(e.n == us && state.to_string_view(state.world.free_national_event_get_name(e.e)).starts_with("FOC95"))
-				printf("  %s asks: %s\n", day().c_str(), std::string(state.to_string_view(state.world.free_national_event_get_name(e.e))).c_str());
+		for(auto e : std::vector<event::pending_human_f_n_event>(state.pending_f_n_event)) {
+			auto key = std::string(state.to_string_view(state.world.free_national_event_get_name(e.e)));
+			if(e.n != us || !key.starts_with("FOC95"))
+				continue;
+			bool give = parts.find('g') != std::string::npos; // whoever asks for the government gets it
+			printf("  %s asks: %s, %s\n", day().c_str(), key.c_str(), give ? "given" : "refused");
+			command::make_event_choice(state, e, give ? uint8_t(1) : uint8_t(0));
+			command::execute_pending_commands(state);
 		}
 		favor();
 		if(focus_tree::running(state, us, *t) < 0) {
