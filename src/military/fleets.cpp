@@ -715,8 +715,13 @@ std::vector<uint8_t> write(sys::state const& state) {
 		return r;
 	put(r, format);
 	put(r, uint32_t(fleet_book.size()));
-	for(auto& [navy, f] : fleet_book) {
-		put(r, int32_t(navy));
+	std::vector<int32_t> navies; // in the same order every time
+	for(auto& entry : fleet_book)
+		navies.push_back(entry.first);
+	std::sort(navies.begin(), navies.end());
+	for(auto navy : navies) {
+		auto& f = fleet_book[navy];
+		put(r, navy);
 		put(r, uint8_t(f.kind));
 		put(r, uint8_t(f.doing));
 		put(r, int32_t(f.place.index()));
