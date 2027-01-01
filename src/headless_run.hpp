@@ -8,6 +8,10 @@
 #include <unordered_map>
 
 #include "commands.hpp"
+#include "construction.hpp"
+#include "economy.hpp"
+#include "economy_templates.hpp"
+#include "national_budget.hpp"
 #include "economy_stats.hpp"
 #include "demographics.hpp"
 #include "effects.hpp"
@@ -1209,6 +1213,57 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	check(done >= 20 || !third, "the ai finishes " + std::to_string(done) + " and misses " + std::to_string(missed) + " deadlines");
 	printf("CLOCK RESULT %s\n", failed == 0 ? "passed" : "FAILED");
 	return failed == 0 ? 0 : 1;
+}
+
+// Where the money of TAG goes, day by day, with a player who touches nothing. SET: ADMIN,INVEST,CONSTRUCTION,SOCIAL,STOCKPILE in percent, or -
+inline int run_budget_test(sys::state& state, std::string const& tag, int32_t days, std::string const& set) {
+	dcon::nation_id us;
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		if(tag_of(state, n) == tag)
+			us = n;
+	});
+	if(!us)
+		return 1;
+	state.local_player_nation = dcon::nation_id{};
+	state.world.nation_set_is_player_controlled(us, true);
+	int32_t v[5] = { -1, -1, -1, -1, -1 };
+	if(set != "-")
+		sscanf(set.c_str(), "%d,%d,%d,%d,%d", v, v + 1, v + 2, v + 3, v + 4);
+	auto apply = [&]() {
+		if(v[0] >= 0) state.world.nation_set_administrative_spending(us, int8_t(v[0]));
+		if(v[1] >= 0) state.world.nation_set_domestic_investment_spending(us, int8_t(v[1]));
+		if(v[2] >= 0) state.world.nation_set_construction_spending(us, int8_t(v[2]));
+		if(v[3] >= 0) state.world.nation_set_social_spending(us, int8_t(v[3]));
+		if(v[4] >= 0) state.world.nation_set_stockpile_spending(us, int8_t(v[4]));
+	};
+	auto works = [&]() {
+		int32_t ours = 0, privately = 0;
+		economy::for_each_construction(state, [&](auto con) {
+			if(economy::construction_get_controller(state, con) != us)
+				return;
+			if(economy::construction_is_privately_owned(state, con)) ++privately; else ++ours;
+		});
+		return std::to_string(ours) + " of the state, " + std::to_string(privately) + " private";
+	};
+	apply();
+	printf("BUDGET sliders: admin %d, military wages %d, education %d, social %d, investment %d, construction %d, stockpile %d, land %d, naval %d, overseas %d, subsidies %d, taxes %d/%d/%d\n", state.world.nation_get_administrative_spending(us),
+		state.world.nation_get_military_spending(us), state.world.nation_get_education_spending(us), state.world.nation_get_social_spending(us), state.world.nation_get_domestic_investment_spending(us), state.world.nation_get_construction_spending(us), state.world.nation_get_stockpile_spending(us),
+		state.world.nation_get_land_spending(us), state.world.nation_get_naval_spending(us), state.world.nation_get_overseas_spending(us), state.world.nation_get_subsidies_spending(us), state.world.nation_get_poor_tax(us), state.world.nation_get_middle_tax(us), state.world.nation_get_rich_tax(us));
+	printf("day,treasury,change,admin,diplomacy,social,soldiers,education,investment,overseas,subsidy,construction,land,naval,stockpile,total  | constructions: %s\n", works().c_str());
+	float before = state.world.nation_get_treasury(us);
+	for(int32_t d = 0; d <= days; ++d) {
+		auto t = state.world.nation_get_treasury(us);
+		if(d < 30 || d % 30 == 0) {
+			auto b = economy::national_budget::estimate_budget_detailed(state, us, t);
+			printf("%d,%.0f,%+.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f%s\n", d, t, t - before, b.administration_wages.actual_spending, b.diplomacy.actual_spending, b.social.actual_spending, b.military_wages.actual_spending,
+				b.education_wages.actual_spending, b.domestic_investments.actual_spending, b.overseas_penalty.actual_spending, b.subsidy.actual_spending, b.construction_supplies.actual_spending, b.military_supplies_land.actual_spending,
+				b.military_supplies_navy.actual_spending, b.stockpile.actual_spending, b.total_actual_spending, d % 30 == 0 ? ("  | " + works()).c_str() : "");
+		}
+		before = t;
+		apply();
+		state.single_game_tick();
+	}
+	return 0;
 }
 
 inline int run_garrison_test(sys::state& state, std::string const& tag, std::string const& enemy, int days) {

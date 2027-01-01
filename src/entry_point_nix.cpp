@@ -417,6 +417,8 @@ int main(int argc, char* argv[]) {
 				return headless::run_garrison_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
 			if(std::string(argv[i]) == "-fleet-test")
 				return headless::run_fleet_test(game_state, argv[i + 1], argv[i + 2], std::atoi(argv[i + 3]));
+			if(std::string(argv[i]) == "-budget-test")
+				return headless::run_budget_test(game_state, argv[i + 1], std::atoi(argv[i + 2]), argv[i + 3]);
 			if(std::string(argv[i]) == "-front-reload-test")
 				return headless::run_front_reload_test(game_state);
 			if(std::string(argv[i]) == "-front-test")
