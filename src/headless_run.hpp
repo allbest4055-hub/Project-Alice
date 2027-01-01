@@ -1250,8 +1250,29 @@ inline int run_budget_test(sys::state& state, std::string const& tag, int32_t da
 		state.world.nation_get_military_spending(us), state.world.nation_get_education_spending(us), state.world.nation_get_social_spending(us), state.world.nation_get_domestic_investment_spending(us), state.world.nation_get_construction_spending(us), state.world.nation_get_stockpile_spending(us),
 		state.world.nation_get_land_spending(us), state.world.nation_get_naval_spending(us), state.world.nation_get_overseas_spending(us), state.world.nation_get_subsidies_spending(us), state.world.nation_get_poor_tax(us), state.world.nation_get_middle_tax(us), state.world.nation_get_rich_tax(us));
 	printf("day,treasury,change,admin,diplomacy,social,soldiers,education,investment,overseas,subsidy,construction,land,naval,stockpile,total  | constructions: %s\n", works().c_str());
+	auto prices = [&](int32_t day) { // every good against its base price: in the capital, and over all markets, weighted by what is bought
+		auto m = state.world.state_instance_get_market_from_local_market(state.world.province_get_state_membership(state.world.nation_get_capital(us)));
+		printf("PRICES day %d: good, base, capital x, world median x, world supply, world demand\n", day);
+		state.world.for_each_commodity([&](dcon::commodity_id c) {
+			auto base = state.world.commodity_get_cost(c);
+			if(base <= 0.0f || state.world.commodity_get_money_rgo(c))
+				return;
+			std::vector<float> all;
+			float supply = 0.0f, demand = 0.0f;
+			state.world.for_each_market([&](dcon::market_id k) {
+				all.push_back(state.world.market_get_price(k, c) / base);
+				supply += state.world.market_get_aggregated_supply_history(k, c);
+				demand += state.world.market_get_aggregated_demand_history(k, c);
+			});
+			std::sort(all.begin(), all.end());
+			printf("  PRICE %d %s, %.2f, %.2f, %.2f, %.1f, %.1f%s\n", day, text::produce_simple_string(state, state.world.commodity_get_name(c)).c_str(), base, state.world.market_get_price(m, c) / base, all.empty() ? 0.0f : all[all.size() / 2], supply, demand, state.world.commodity_get_is_available_from_start(c) ? "" : " (later)");
+		});
+	};
+	prices(0);
 	float before = state.world.nation_get_treasury(us);
 	for(int32_t d = 0; d <= days; ++d) {
+		if(d > 0 && d % 360 == 0)
+			prices(d);
 		auto t = state.world.nation_get_treasury(us);
 		if(d < 30 || d % 30 == 0) {
 			auto b = economy::national_budget::estimate_budget_detailed(state, us, t);
