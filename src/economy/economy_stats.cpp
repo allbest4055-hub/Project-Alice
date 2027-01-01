@@ -1128,7 +1128,7 @@ float estimate_next_budget(sys::state& state, dcon::nation_id n) {
 	auto treasury = state.world.nation_get_treasury(n);
 	if(!state.world.nation_get_is_player_controlled(n) || treasury <= 0.f)
 		return treasury;
-	return std::min(treasury, std::max(estimate_daily_income(state, n) * 3.f, treasury * 0.001f));
+	return std::min(treasury, std::max(estimate_daily_income_ai(state, n) * 3.f, treasury * 0.001f));
 }
 
 
