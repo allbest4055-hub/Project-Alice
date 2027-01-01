@@ -99,6 +99,15 @@ guiTypes = {
         }
 
         guiButtonType = {
+            name = "again"
+            position = { 420 8 }
+            size = { x = 190 y = 30 }
+            quadTextureSprite = "GFX_alice_story_button"
+            buttonText = ""
+            buttonFont = "Arial14"
+        }
+
+        guiButtonType = {
             name = "start"
             position = { 0 0 }
             quadTextureSprite = "GFX_alice_story_button"
@@ -106,6 +115,69 @@ guiTypes = {
             buttonFont = "Arial18"
         }
 
+    }
+
+    windowType = {
+        name = "alice_focus_opening"
+        position = { 0 0 }
+        size = { 1000 660 }
+        moveable = 0
+        Orientation = "UPPER_LEFT"
+
+        iconType = {
+            name = "background"
+            spriteType = "GFX_alice_story_panel"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        iconType = {
+            name = "page"
+            spriteType = "GFX_alice_story_page"
+            position = { 0 0 }
+            Orientation = "UPPER_LEFT"
+        }
+
+        instantTextBoxType = {
+            name = "title"
+            position = { x = 28 y = 18 }
+            font = "vic_22"
+            text = ""
+            maxWidth = 700
+            maxHeight = 26
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "story"
+            position = { x = 28 y = 18 }
+            font = "Arial18"
+            text = ""
+            maxWidth = 440
+            maxHeight = 500
+            fixedsize = yes
+            format = left
+        }
+
+        instantTextBoxType = {
+            name = "facts"
+            position = { x = 28 y = 18 }
+            font = "Arial16"
+            text = ""
+            maxWidth = 440
+            maxHeight = 500
+            fixedsize = yes
+            format = left
+        }
+
+        guiButtonType = {
+            name = "begin"
+            position = { 0 0 }
+            quadTextureSprite = "GFX_alice_story_button"
+            buttonText = ""
+            buttonFont = "Arial18"
+        }
     }
 
     windowType = {

@@ -340,6 +340,7 @@ void create_in_game_windows(sys::state& state) {
 	if(state.ui_state.defs_by_name.find(state.lookup_key("alice_focus_tree")) != state.ui_state.defs_by_name.end()) {
 		state.ui_state.root->add_child_to_front(ui::make_focus_panel(state));
 		state.ui_state.root->add_child_to_front(ui::make_focus_tree_window(state));
+		state.ui_state.root->add_child_to_front(ui::make_focus_opening(state));
 	}
 	{
 		auto alerts = ui::make_element_by_type<ui::alert_window>(state, "alice_alerts");

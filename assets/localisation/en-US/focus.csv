@@ -78,3 +78,9 @@ alice_focus_road_on_the_day;On the day it begins:
 alice_focus_road_over;This road is closed in this game.
 alice_focus_road_begun;It is under way.
 alice_focus_road_start;All of this has to be ready by $x$
+alice_focus_how_things_stand;How things stand
+alice_focus_opening_power;Who holds power
+alice_focus_opening_rules;they form the government
+alice_focus_opening_outside;without a seat
+alice_focus_opening_urgent;What cannot wait
+alice_focus_opening_risks;What can go wrong

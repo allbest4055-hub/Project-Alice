@@ -652,6 +652,12 @@ public:
 	}
 };
 
+void show_opening(sys::state& state);
+class opening_again_button : public button_element_base { // in the tree: how things stand, at any time
+public:
+	void button_action(sys::state& state) noexcept override { show_opening(state); }
+};
+
 // what a box needs, costs and brings; the same words in the tooltip and on the page at the side
 void describe_box(sys::state& state, text::layout_base& contents, focus_tree::tree const& t, std::vector<focus_tree::status> const& states, std::vector<focus_tree::timing> const& times, int32_t index, int32_t days_left) {
 	auto n = state.local_player_nation;
@@ -1233,6 +1239,7 @@ class focus_tree_window : public window_element_base {
 	story_text* description = nullptr;
 	story_text* facts = nullptr;
 	focus_start_button* start = nullptr;
+	opening_again_button* again = nullptr;
 	xy_pair arranged_for{ 0, 0 };
 	int32_t page_shows = -2;
 	focus_tree::status page_state = focus_tree::status::hidden;
@@ -1290,6 +1297,8 @@ public:
 			return keep(make_element_by_type<story_text>(state, id), facts);
 		if(n == "start")
 			return keep(make_element_by_type<focus_start_button>(state, id), start);
+		if(n == "again")
+			return keep(make_element_by_type<opening_again_button>(state, id), again);
 		return nullptr;
 	}
 
@@ -1383,7 +1392,7 @@ public:
 		if(!hinted) {
 			want_story = description->write(state, text_w, [&](text::endless_layout& contents) {
 				auto box = text::open_layout_box(contents);
-				text::add_to_layout_box(state, contents, box, b.description);
+				text::add_to_layout_box(state, contents, box, focus_tree::description_of(state, state.local_player_nation, *t, i));
 				text::close_layout_box(contents, box);
 			});
 		}
@@ -1433,6 +1442,10 @@ public:
 		}
 		if(state.key_is_localized(t->name))
 			title->set_text(state, text::produce_simple_string(state, t->name));
+		if(again) {
+			again->set_visible(state, state.key_is_localized(t->opening_text));
+			again->set_button_text(state, words(state, "alice_focus_how_things_stand"));
+		}
 		if(other || canvas->selected < 0) {
 			canvas->selected = r;
 			for(size_t i = 0; i < t->boxes.size() && canvas->selected < 0; ++i) {
@@ -1517,6 +1530,131 @@ void focus_start_button::button_action(sys::state& state) noexcept {
 		waiting_line.toggle(b.key);
 		the_window->fill_page(state);
 	}
+}
+
+void list_deadlines(sys::state& state, text::layout_base& contents, snapshot const& s, size_t most, int32_t within);
+
+// The first page of a campaign: who holds power, what cannot wait, what can go wrong. On the left the words of the tree, on the right how things
+// stand today, so that it stays useful when it is opened again later.
+class opening_window : public window_element_base {
+	element_base* background = nullptr;
+	element_base* page = nullptr;
+	simple_text_element_base* title = nullptr;
+	story_text* story = nullptr;
+	story_text* facts = nullptr;
+	button_element_base* begin = nullptr;
+
+	class begin_button : public button_element_base {
+	public:
+		void button_action(sys::state& state) noexcept override {
+			parent->set_visible(state, false);
+			if(the_window && !the_window->is_visible())
+				toggle_focus_tree(state);
+		}
+	};
+
+public:
+	void on_create(sys::state& state) noexcept override {
+		window_element_base::on_create(state);
+		set_visible(state, false);
+	}
+	std::unique_ptr<element_base> make_child(sys::state& state, std::string_view n, dcon::gui_def_id id) noexcept override {
+		auto keep = [](auto ptr, auto& where) -> std::unique_ptr<element_base> {
+			where = ptr.get();
+			return ptr;
+		};
+		if(n == "background")
+			return keep(make_element_by_type<opaque_element_base>(state, id), background);
+		if(n == "page")
+			return keep(make_element_by_type<image_element_base>(state, id), page);
+		if(n == "title")
+			return keep(make_element_by_type<simple_text_element_base>(state, id), title);
+		if(n == "story")
+			return keep(make_element_by_type<story_text>(state, id), story);
+		if(n == "facts")
+			return keep(make_element_by_type<story_text>(state, id), facts);
+		if(n == "begin")
+			return keep(make_element_by_type<begin_button>(state, id), begin);
+		return nullptr;
+	}
+	void tell_facts(sys::state& state, text::endless_layout& contents, snapshot const& s) {
+		auto& t = *s.tree;
+		if(!t.factions.empty()) {
+			write_line(state, contents, words(state, "alice_focus_opening_power"), text::text_color::gold);
+			auto share = shares(state, t);
+			for(size_t i = 0; i < t.factions.size(); ++i) {
+				auto& f = t.factions[i];
+				bool rules = !f.outside && f.ideology == ruling_ideology(state);
+				write_line(state, contents, text::produce_simple_string(state, f.name) + ": " + std::to_string(share[i]) + "%" + (rules ? ", " + words(state, "alice_focus_opening_rules") : f.outside ? ", " + words(state, "alice_focus_opening_outside") : std::string()), faction_text(f));
+			}
+			text::add_line_break_to_layout(state, contents);
+		}
+		if(!s.due().empty()) {
+			write_line(state, contents, words(state, "alice_focus_opening_urgent"), text::text_color::gold);
+			list_deadlines(state, contents, s, 4, focus_tree::no_hurry - 1);
+			text::add_line_break_to_layout(state, contents);
+		}
+		write_line(state, contents, words(state, "alice_focus_opening_risks"), text::text_color::gold);
+		for(auto& m : t.meters) {
+			auto v = focus_tree::value_of(state, state.local_player_nation, m);
+			auto level = focus_tree::level_of(m, v);
+			write_line(state, contents, text::produce_simple_string(state, m.name) + ": " + std::to_string(v) + "/" + std::to_string(m.breaks) + ", " + text::produce_simple_string(state, m.words[level]), anger_text(level));
+			write_line(state, contents, text::produce_simple_string(state, m.breaking), text::text_color::white, 15);
+		}
+		describe_balance(state, contents);
+	}
+	void fill(sys::state& state) {
+		auto s = look(state);
+		if(!s.tree) {
+			set_visible(state, false);
+			return;
+		}
+		auto screen = state.ui_state.root->base_data.size;
+		int32_t w = std::min(1000, screen.x - 40), h = std::min(660, screen.y - 60);
+		base_data.size = xy_pair{ int16_t(w), int16_t(h) };
+		base_data.position = xy_pair{ int16_t((screen.x - w) / 2), int16_t((screen.y - h) / 2) };
+		background->base_data.size = base_data.size;
+		title->base_data.position = xy_pair{ 28, 18 };
+		title->set_text(state, text::produce_simple_string(state, s.tree->opening_name));
+		int32_t half = (w - 28 - 28 - 24) / 2;
+		int32_t top = 62, room = h - top - 74;
+		page->base_data.position = xy_pair{ int16_t(28 + half + 24 - 14), int16_t(top - 10) };
+		page->base_data.size = xy_pair{ int16_t(half + 14 + 14), int16_t(room + 20) };
+		auto want = story->write(state, half - 18, [&](text::endless_layout& contents) { write_text(state, contents, s.tree->opening_text); });
+		story->base_data.position = xy_pair{ 28, int16_t(top) };
+		story->resize(state, half - 18, std::min(room, want));
+		want = facts->write(state, half - 18, [&](text::endless_layout& contents) { tell_facts(state, contents, s); });
+		facts->base_data.position = xy_pair{ int16_t(28 + half + 24), int16_t(top) };
+		facts->resize(state, half - 18, std::min(room, want));
+		begin->base_data.size = xy_pair{ 380, 40 };
+		begin->base_data.position = xy_pair{ int16_t((w - 380) / 2), int16_t(h - 56) };
+		begin->set_button_text(state, text::produce_simple_string(state, s.tree->opening_button));
+	}
+	void on_update(sys::state& state) noexcept override { } // it is filled when it opens: a page that changes while it is read helps nobody
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override { return message_result::consumed; }
+	message_result on_scroll(sys::state& state, int32_t x, int32_t y, float amount, sys::key_modifiers mods) noexcept override { return message_result::consumed; }
+	message_result on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override { return message_result::consumed; }
+};
+opening_window* the_opening = nullptr;
+
+void show_opening(sys::state& state) {
+	auto t = focus_tree::tree_of(state, state.local_player_nation);
+	if(!the_opening || !t || !state.key_is_localized(t->opening_text))
+		return;
+	the_opening->set_visible(state, true);
+	the_opening->fill(state);
+	state.ui_state.root->move_child_to_front(the_opening);
+}
+// by itself only on the first day of a campaign, once
+void open_on_the_first_day(sys::state& state) {
+	static uint32_t load = 0xffffffff;
+	static dcon::nation_id nation;
+	if(load == focus_tree::games_loaded.load() && nation == state.local_player_nation)
+		return;
+	load = focus_tree::games_loaded.load();
+	nation = state.local_player_nation;
+	if(state.current_date.value <= 1)
+		show_opening(state);
 }
 
 // Tells the player what is finished and which deadlines come near, by comparing with the day before. Nothing is told again when a game is loaded.
@@ -1831,6 +1969,7 @@ public:
 		auto r = s.running;
 		if(t) {
 			waiting_line.go_on(state, s);
+			open_on_the_first_day(state);
 			the_watcher.look_at(state, s);
 		}
 		bool choose = t && r < 0 && std::find(s.states.begin(), s.states.end(), focus_tree::status::available) != s.states.end();
@@ -1880,6 +2019,11 @@ public:
 std::unique_ptr<element_base> make_focus_tree_window(sys::state& state) {
 	auto ptr = make_element_by_type<focus_tree_window>(state, "alice_focus_tree");
 	the_window = ptr.get();
+	return ptr;
+}
+std::unique_ptr<element_base> make_focus_opening(sys::state& state) {
+	auto ptr = make_element_by_type<opening_window>(state, "alice_focus_opening");
+	the_opening = ptr.get();
 	return ptr;
 }
 std::unique_ptr<element_base> make_focus_panel(sys::state& state) {

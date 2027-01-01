@@ -290,7 +290,15 @@ void load(sys::state& state) {
 			b.late_text = state.lookup_key(b.penalty_of + "_late_text");
 			if(!state.key_is_localized(b.late_text))
 				b.late_text = b.penalty_text;
+			for(size_t i = 0; i < t.boxes.size(); ++i) {
+				auto short_name = t.boxes[i].key.substr(std::min(t.boxes[i].key.size(), t.id.size() + 5)); // without foc_<tree>_
+				if(auto k = state.lookup_key(b.key + "_desc_without_" + short_name); state.key_is_localized(k))
+					b.without.emplace_back(int32_t(i), k);
+			}
 		}
+		t.opening_name = state.lookup_key("foc_" + t.id + "_opening_title");
+		t.opening_text = state.lookup_key("foc_" + t.id + "_opening");
+		t.opening_button = state.lookup_key("foc_" + t.id + "_opening_button");
 	}
 	// a layout without its rules, as after an update with an old scenario, is no tree
 	std::erase_if(trees, [](tree const& t) { return std::none_of(t.boxes.begin(), t.boxes.end(), [](box const& b) { return bool(b.start) && bool(b.run_flag); }); });
@@ -302,6 +310,13 @@ bool is_focus(sys::state& state, dcon::decision_id d) {
 
 static bool has(sys::state& state, dcon::nation_id n, dcon::national_flag_id f) {
 	return f && state.world.nation_get_flag_variables(n, f);
+}
+dcon::text_key description_of(sys::state& state, dcon::nation_id n, tree const& t, int32_t index) {
+	for(auto& [other, text] : t.boxes[index].without) {
+		if(!is_done(state, n, t.boxes[other]))
+			return text;
+	}
+	return t.boxes[index].description;
 }
 static bool allowed(sys::state& state, dcon::nation_id n, dcon::decision_id d) {
 	if(!d)

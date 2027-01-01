@@ -47,6 +47,7 @@ struct box {
 	dcon::national_flag_id run_flag, done_flag, settled_flag, lapsed_flag, missed_flag, late_flag, void_flag, forced_flag; // forced: done, but not by us
 	std::vector<dcon::national_flag_id> reveal_flags, hint_flags;
 	dcon::text_key name, description, result, hint_text, penalty_text, late_text;
+	std::vector<std::pair<int32_t, dcon::text_key>> without; // another description while that project has not been done: <box>_desc_without_<project>
 };
 struct era {
 	std::string key;
@@ -103,6 +104,7 @@ struct tree {
 	std::vector<faction> factions;
 	std::vector<tie> ties;
 	dcon::decision_id cancel;
+	dcon::text_key opening_name, opening_text, opening_button; // for the first day, if the tree has the words
 	int32_t goal = -1; // the box at the end of the question: the window shows what is still missing for it
 	dcon::text_key name;
 };
@@ -120,6 +122,7 @@ int32_t level_of(meter const& m, int32_t value); // 0 to 5, for its words and it
 bool is_done(sys::state& state, dcon::nation_id n, box const& b);
 int32_t running(sys::state& state, dcon::nation_id n, tree const& t); // -1: none
 bool any_available(sys::state& state, dcon::nation_id n, tree const& t);
+dcon::text_key description_of(sys::state& state, dcon::nation_id n, tree const& t, int32_t index);
 int32_t era_now(sys::state& state, tree const& t); // -1: before the first, or there are none; the last one stays
 
 // How the time stands for every box that is still to be done. A box that others wait for has to hurry for their sake.
