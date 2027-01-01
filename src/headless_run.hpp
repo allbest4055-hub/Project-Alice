@@ -596,6 +596,7 @@ inline int run_needs_test(sys::state& state, std::string const& tag, std::string
 			printf("NEEDS FAIL: %s\n", what.c_str());
 		ok ? ++good : ++bad;
 	};
+	focus_tree::load(state);
 	auto us = named(tag);
 	auto tree = us ? focus_tree::tree_of(state, us) : nullptr;
 	if(!tree)
