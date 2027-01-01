@@ -867,6 +867,10 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		printf("  %d", d.year);
 		for(auto& m : t->meters)
 			printf("  %s %d", m.key.c_str(), focus_tree::value_of(state, us, m));
+		for(auto i : state.world.in_ideology) { // the factions: seats, and the people behind them
+			if(auto u = state.world.nation_get_upper_house(us, i); u > 0.5f)
+				printf("  %s %.0f/%.0f", text::produce_simple_string(state, i.get_name()).c_str(), u, 100.0f * state.world.nation_get_demographics(us, demographics::to_key(state, i.id)) / std::max(1.0f, state.world.nation_get_demographics(us, demographics::total)));
+		}
 		printf("\n");
 	};
 	// the careful player's road: r frees the serfs, n stands by the nobility, without either he takes what is most urgent
