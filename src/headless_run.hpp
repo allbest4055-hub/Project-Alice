@@ -568,8 +568,9 @@ inline int run_plan_test(sys::state& state, std::string const& attacker, std::st
 	auto first = state.current_date.value;
 	for(int d = 0; d < days; d += 10) {
 		if(mode < 2) {
-			for(int i = 0; i < 10; ++i) {
+			for(int i = 0; i < 10; ++i) { // as in the game's own loop
 				command::execute_pending_commands(state);
+				military::fronts::update_all(state);
 				state.single_game_tick();
 				military::fronts::update_all(state);
 			}
