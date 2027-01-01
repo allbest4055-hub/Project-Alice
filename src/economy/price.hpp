@@ -62,6 +62,7 @@ inline constexpr float max = 1'000'000'000'000.f;
 inline constexpr float epsilon = min * 0.1f;
 inline constexpr float speed_multiplier = 0.02f;
 inline constexpr float additive_smoothing = 0.0075f;
+inline float ceiling = 0.f; // times the cost that the mod gives a good; 0: none
 template<typename VALUE>
 VALUE change(VALUE current_price, VALUE supply, VALUE demand) {
 	return common::change<VALUE, min, speed_multiplier, additive_smoothing>(current_price, supply, demand);

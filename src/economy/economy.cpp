@@ -3890,7 +3890,8 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 			// now we can assume that money stockpile is equal to BASE_BUDGET
 			auto base_budget = state.world.nation_get_treasury(n);
 			auto additional_funding = 0.f;
-			auto costs = full_spending_cost(state, n, base_budget);
+			auto shared_out = estimate_next_budget(state, n); // what the sliders are a share of
+			auto costs = full_spending_cost(state, n, shared_out);
 			auto admin = costs.administration;
 			auto required_additional_funding = std::max(0.f, costs.total - base_budget);
 			auto current_loan = state.world.nation_get_local_loan(n);
@@ -3923,7 +3924,7 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 				n, base_budget - std::min(base_budget, (costs.total - admin) * spending_scale + admin)
 			);
 			state.world.nation_set_spending_level(n, spending_scale);
-			state.world.nation_set_last_base_budget(n, base_budget);
+			state.world.nation_set_last_base_budget(n, shared_out);
 
 			
 
@@ -5771,7 +5772,10 @@ void daily_update(sys::state& state, bool presimulation, float presimulation_sta
 #ifndef NDEBUG
 			ve::apply([&](auto value) { assert(std::isfinite(value)); }, next_price);
 #endif
-			auto next_price_clamped = ve::min(ve::max(next_price, price_properties::commodity::min), price_properties::commodity::max);
+			// A good that nobody can make has no natural end to its price: clippers went to 60 000 times their cost, and one of them took the
+			// income of an empire. A mod means its costs as the middle of a range, so the price stops at a multiple of that.
+			auto highest = price_properties::commodity::ceiling > 0.f && state.world.commodity_get_cost(cid) > 0.f ? state.world.commodity_get_cost(cid) * price_properties::commodity::ceiling : price_properties::commodity::max;
+			auto next_price_clamped = ve::min(ve::max(next_price, price_properties::commodity::min), highest);
 
 			auto current_confidence = state.world.market_get_price_confidence(ids, cid);
 			auto price_ratio = current_price / next_price_clamped;

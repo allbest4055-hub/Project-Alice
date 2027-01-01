@@ -11,6 +11,7 @@
 #include "construction.hpp"
 #include "economy.hpp"
 #include "economy_templates.hpp"
+#include "price.hpp"
 #include "national_budget.hpp"
 #include "economy_stats.hpp"
 #include "demographics.hpp"
@@ -1226,9 +1227,10 @@ inline int run_budget_test(sys::state& state, std::string const& tag, int32_t da
 		return 1;
 	state.local_player_nation = dcon::nation_id{};
 	state.world.nation_set_is_player_controlled(us, true);
-	int32_t v[5] = { -1, -1, -1, -1, -1 };
+	int32_t v[6] = { -1, -1, -1, -1, -1, 0 };
 	if(set != "-")
-		sscanf(set.c_str(), "%d,%d,%d,%d,%d", v, v + 1, v + 2, v + 3, v + 4);
+		sscanf(set.c_str(), "%d,%d,%d,%d,%d,%d", v, v + 1, v + 2, v + 3, v + 4, v + 5);
+	economy::price_properties::commodity::ceiling = float(v[5]); // the last one: how many times its cost a good may reach
 	auto apply = [&]() {
 		if(v[0] >= 0) state.world.nation_set_administrative_spending(us, int8_t(v[0]));
 		if(v[1] >= 0) state.world.nation_set_domestic_investment_spending(us, int8_t(v[1]));
@@ -1275,7 +1277,7 @@ inline int run_budget_test(sys::state& state, std::string const& tag, int32_t da
 			prices(d);
 		auto t = state.world.nation_get_treasury(us);
 		if(d < 30 || d % 30 == 0) {
-			auto b = economy::national_budget::estimate_budget_detailed(state, us, t);
+			auto b = economy::national_budget::estimate_budget_detailed(state, us, economy::estimate_next_budget(state, us));
 			printf("%d,%.0f,%+.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f%s\n", d, t, t - before, b.administration_wages.actual_spending, b.diplomacy.actual_spending, b.social.actual_spending, b.military_wages.actual_spending,
 				b.education_wages.actual_spending, b.domestic_investments.actual_spending, b.overseas_penalty.actual_spending, b.subsidy.actual_spending, b.construction_supplies.actual_spending, b.military_supplies_land.actual_spending,
 				b.military_supplies_navy.actual_spending, b.stockpile.actual_spending, b.total_actual_spending, d % 30 == 0 ? ("  | " + works()).c_str() : "");

@@ -418,7 +418,7 @@ float effective_tariff_export_rate(sys::state const& state, dcon::nation_id n, d
 float estimate_probability_to_buy_after_demand_increase(sys::state const& state, dcon::market_id, dcon::commodity_id, float additional_demand);
 float estimate_probability_to_sell_after_supply_increase(sys::state const& state, dcon::market_id m, dcon::commodity_id c, float additional_supply);
 float estimate_probability_to_buy_after_supply_increase(sys::state const& state, dcon::market_id m, dcon::commodity_id c, float additional_supply);
-float estimate_next_budget(sys::state const& state, dcon::nation_id n);
+float estimate_next_budget(sys::state& state, dcon::nation_id n); // what the sliders of the budget are a share of
 
 struct market_budget {
 	float sold = 0.f;

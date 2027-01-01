@@ -1,3 +1,4 @@
+#include "economy.hpp"
 #include "system_state.hpp"
 #include "demographics.hpp"
 #include "economy_stats.hpp"
@@ -1120,11 +1121,14 @@ float estimate_probability_to_sell_after_supply_increase(sys::state const& state
 }
 
 
-float estimate_next_budget(sys::state const& state, dcon::nation_id n) {
-	// treasury is remainder after spending + income
-	// so there is no need to account for income as it's already there
+// treasury is remainder after spending + income, so there is no need to account for income as it's already there
+// The computer spends what it has. A player may want to save for something, so his sliders share out no more than three days of income,
+// whatever lies in the treasury: with the same sliders a poor treasury lives as before, and a full one is not emptied in a month.
+float estimate_next_budget(sys::state& state, dcon::nation_id n) {
 	auto treasury = state.world.nation_get_treasury(n);
-	return treasury;
+	if(!state.world.nation_get_is_player_controlled(n) || treasury <= 0.f)
+		return treasury;
+	return std::min(treasury, std::max(estimate_daily_income(state, n) * 3.f, treasury * 0.001f));
 }
 
 
