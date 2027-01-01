@@ -77,3 +77,4 @@ alice_focus_road_begin_by;must begin by $x$
 alice_focus_road_on_the_day;On the day it begins:
 alice_focus_road_over;This road is closed in this game.
 alice_focus_road_begun;It is under way.
+alice_focus_road_start;All of this has to be ready by $x$

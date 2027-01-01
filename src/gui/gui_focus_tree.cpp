@@ -940,7 +940,7 @@ void describe_road(sys::state& state, text::layout_base& contents, focus_tree::t
 		write_line(state, contents, words(state, "alice_focus_road_on_the_day"), text::text_color::gold);
 		trigger_description(state, contents, k, trigger::to_generic(n), trigger::to_generic(n), -1);
 	}
-	write_line(state, contents, on_day(state, "alice_focus_road_begin_by", g.closes), text::text_color::yellow);
+	write_line(state, contents, on_day(state, "alice_focus_road_start", g.closes), text::text_color::yellow);
 }
 
 // The question of the tree, below the boxes: how angry each side is, and what we can do about it. Under it those who sit in the council

@@ -1185,6 +1185,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		state.current_date = in_time;
 		check(!trigger::evaluate(state, k, trigger::to_generic(us), trigger::to_generic(us), 0), "nobody offers to finish a line that is open");
 		state.world.nation_set_flag_variables(us, t->boxes[rails].done_flag, false);
+		state.world.nation_set_flag_variables(us, named("build_the_smr"), false);
 		check(trigger::evaluate(state, k, trigger::to_generic(us), trigger::to_generic(us), 0), "but a line that is not open can be finished");
 		state.current_date = today;
 		(void)d0;
