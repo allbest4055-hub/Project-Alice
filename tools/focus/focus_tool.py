@@ -409,7 +409,8 @@ def main():
             st_ev.append([('id', str(e.id)), ('title', f'"foc_{tid}_st_{e.name}"'), ('trigger', owner + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')]), ('immediate', [('set_country_flag', once)] + expand(e.do))])
             if e.title:
                 done = [texts.get('foc_fulfils_word', '') + f' \u00a7Y{texts.get(F[v].name + "_title", v)}\u00a7!' for k, v in e.do if k == 'complete' and v in F]
-                st_text[once + '_tt'] = '\\n'.join([f'\u00a7Y{e.title}\u00a7!'] + [x for x in [e.say, spoken(e.do)] if x] + done); ties.append((once, e.of))
+                short = [x for x in [e.say, spoken(e.do)] if x] + done
+                st_text[once + '_line'] = '\\n'.join(short); st_text[once + '_tt'] = '\\n'.join([f'\u00a7Y{e.title}\u00a7!'] + short); ties.append((once, e.of))
             continue
         if e.silent:
             y, step = int(e.when[1]), float(e.when[2]); i2 = free; free += 1

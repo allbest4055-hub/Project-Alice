@@ -251,6 +251,7 @@ void load(sys::state& state) {
 		for(auto& i : t.ties) {
 			i.flag = flag(i.key);
 			i.line = state.lookup_key(i.key + "_tt");
+			i.in_short = state.lookup_key(i.key + "_line");
 		}
 		for(auto& a : t.actions) {
 			a.decision = decision(a.key);

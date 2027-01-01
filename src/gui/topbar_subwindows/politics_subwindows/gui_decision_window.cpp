@@ -128,10 +128,10 @@ public:
 // which factions gain and lose, and which project of ours it is
 static void describe_tie(sys::state& state, text::layout_base& contents, dcon::decision_id id) {
 	auto tie = focus_tree::tie_of(state, state.local_player_nation, id);
-	if(!tie || !state.key_is_localized(tie->line))
+	if(!tie || !state.key_is_localized(tie->in_short))
 		return;
 	auto box = text::open_layout_box(contents);
-	text::add_to_layout_box(state, contents, box, tie->line);
+	text::add_to_layout_box(state, contents, box, tie->in_short);
 	text::close_layout_box(contents, box);
 }
 
@@ -240,12 +240,12 @@ private:
 	dcon::text_key description;
 	dcon::decision_id decision;
 	void populate_layout(sys::state& state, text::endless_layout& contents) noexcept {
+		describe_tie(state, contents, decision);
 		auto box = text::open_layout_box(contents);
 		text::substitution_map m;
 		produce_decision_substitutions(state, m, state.local_player_nation);
 		text::add_to_layout_box(state, contents, box, description, m);
 		text::close_layout_box(contents, box);
-		describe_tie(state, contents, decision);
 	}
 
 public:

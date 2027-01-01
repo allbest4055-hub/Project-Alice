@@ -84,7 +84,7 @@ struct tie {
 	std::string key;
 	dcon::national_flag_id flag; // set when it has happened
 	std::vector<dcon::decision_id> decisions; // these show its line
-	dcon::text_key line;
+	dcon::text_key line, in_short; // for the news; without its name
 };
 struct tree {
 	std::string id;
