@@ -214,8 +214,6 @@ void tag_type_from_province_effect(int32_t this_slot, sys::state& ws, text::layo
 }
 
 uint32_t es_generic_scope(EFFECT_DISPLAY_PARAMS) {
-	if((tval[0] & effect::scope_has_limit) != 0 && !trigger::payload(tval[2]).tr_id) // hidden_tooltip: done, but not told
-		return 0;
 	return display_subeffects(ws, tval, layout, primary_slot, this_slot, from_slot, r_lo, r_hi, indentation);
 }
 
@@ -3995,6 +3993,8 @@ uint32_t ef_add_province_modifier_no_duration(EFFECT_DISPLAY_PARAMS) {
 	return 0;
 }
 uint32_t ef_add_country_modifier(EFFECT_DISPLAY_PARAMS) {
+	if(auto name = ws.to_string_view(ws.world.modifier_get_name(trigger::payload(tval[1]).mod_id)); name.starts_with("foc_") && name.ends_with("_asked")) // bookkeeping of a tree
+		return 0;
 	auto box = text::open_layout_box(layout, indentation);
 	text::substitution_map m;
 	text::add_to_substitution_map(m, text::variable_type::text, ws.world.modifier_get_name(trigger::payload(tval[1]).mod_id));
