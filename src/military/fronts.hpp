@@ -189,6 +189,7 @@ front_summary summarize(sys::state& state, dcon::battle_front_id f);
 //   The shared world is changed by commands only, and every command is checked again when it is carried out.
 //   An order that the player gives meanwhile waits in the queue of the interface and is carried out after those of the staff, so it wins.
 void update_all(sys::state& state);
+sys::date planned_day(); // the last day for which the staff has looked at everything, also if there was nothing to order
 std::recursive_mutex& plan_lock();
 bool can_see(sys::state const& state, dcon::province_id p); // what the staff knows today: the same rules as the map, but not taken from the map
 void update_front(sys::state& state, dcon::battle_front_id f);

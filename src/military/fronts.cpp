@@ -2414,7 +2414,16 @@ std::recursive_mutex& plan_lock() {
 	return m;
 }
 
+static std::atomic<uint16_t> day_done{ 0 };
+sys::date planned_day() {
+	return sys::date{ day_done.load(std::memory_order::acquire) };
+}
+
 void update_all(sys::state& state) {
+	struct at_the_end { // whatever way this is left
+		uint16_t day;
+		~at_the_end() { day_done.store(day, std::memory_order::release); }
+	} done{ state.current_date.value };
 	static sys::date last_update;
 	static uint32_t last_seed = 0;
 	static uint32_t last_load = 0;

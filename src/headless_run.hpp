@@ -575,9 +575,8 @@ inline int run_plan_test(sys::state& state, std::string const& attacker, std::st
 			}
 		} else {
 			state.pause_on.store(uint16_t(first + d + 10), std::memory_order::release);
-			while(state.current_date.value < first + d + 10)
+			while(military::fronts::planned_day().value < first + d + 10) // the date changes early in a day, the staff comes last
 				std::this_thread::sleep_for(std::chrono::milliseconds(2));
-			std::this_thread::sleep_for(std::chrono::milliseconds(100)); // the staff follows the day
 		}
 		std::lock_guard plans{ military::fronts::plan_lock() };
 		describe(d + 10);
