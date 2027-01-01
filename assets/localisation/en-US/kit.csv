@@ -1,0 +1,93 @@
+alice_kit_text_size_tt;Size of the text in these windows: normal, larger, largest
+alice_kit_back;Back
+alice_kit_back_tt;Back to where this was opened. Backspace or Escape does the same
+alice_kit_close_tt;Close (Escape)
+alice_kit_reset_layout;Reset layout and text size
+alice_need_met;Met
+alice_need_open;Not met
+alice_need_done;Done
+alice_need_not_done;Not done
+alice_need_project;must be done first
+alice_need_project_sentence;This project must be done first: $x$.
+alice_need_below;below $x$
+alice_need_at_most;at most $x$
+alice_need_above;more than $x$
+alice_need_at_least;$x$ needed
+alice_need_not;not $x$
+alice_need_exactly;exactly $x$
+alice_need_short;$x$ short
+alice_need_council_sentence;$x$ hold $y$ of the council. What is asked for: $val$.
+alice_need_money_sentence;The treasury holds $x$. What is asked for: $y$.
+alice_need_plain_sentence;This condition has to hold on the day the project begins.
+alice_need_for;Asked for by $x$. Judged on $y$.
+alice_explain_share_of;$x$: share of the council
+alice_explain_as_of;Measured today, $x$
+alice_explain_seats_as_of;Of a hundred seats, today, $x$
+alice_explain_last_change;Last recorded change: on $x$, from $y$ to $val$. Only the change was recorded, and not its cause.
+alice_explain_no_change;No change has been recorded yet.
+alice_explain_history;History
+alice_explain_a_day;A day, as estimated now
+alice_explain_income;Income
+alice_explain_spending;Spending
+alice_explain_left_over;Left over
+alice_explain_largest;largest item
+alice_explain_lasts;At this pace the treasury lasts $x$ days.
+alice_explain_estimate;An estimate for the next day. The history shows what really happened.
+alice_explain_budget;Open the budget
+alice_explain_governs;governs
+alice_explain_favor;Win their favour
+alice_explain_favor_not_now;This is not possible now: too little prestige, or a favour has been granted this year already.
+alice_explain_to_project;Show in the tree
+alice_explain_keep;P or a click keeps this open
+alice_explain_kept;Kept open. Escape closes it
+alice_explain_click;Click for details and history
+alice_history_treasury;Treasury
+alice_history_treasury_about;The money the state holds: a balance, and not what it earns in a day.
+alice_history_population;Population
+alice_history_population_about;Everybody who lives in our provinces.
+alice_history_literacy;Literacy
+alice_history_literacy_about;How many of a hundred people can read and write.
+alice_history_council;The council
+alice_history_council_about;How many of a hundred seats they hold in the council.
+alice_history_nothing;Nothing has been recorded yet. The history begins with the next day of the game.
+alice_history_month;One month
+alice_history_year;One year
+alice_history_five_years;Five years
+alice_history_campaign;Whole campaign
+alice_history_as_table;As a table
+alice_history_as_chart;As a chart
+alice_history_change_since;$x$ from $y$ to $val$
+alice_history_points_since;$x$ points from $y$ to $val$
+alice_history_live_differs;The value above is the one of this moment. The last complete day was $x$: $y$.
+alice_history_chart_hint;Move over the chart for exact values, or use Tab and the arrow keys.
+alice_history_daily;One point for every day.
+alice_history_monthly;One point for every month, taken on its last day. The last point is the last complete day.
+alice_history_begins;Nothing was recorded before $x$.
+alice_history_events;What happened in this time
+alice_history_mark_government;government
+alice_history_mark_party;ruling party
+alice_history_mark_reform;reform
+alice_history_mark_project;project
+alice_history_not_a_cause;Marked because of its date. That alone does not show why a number moved.
+alice_history_newer;Newer
+alice_history_older;Older
+alice_history_no_newer;These are the newest days.
+alice_history_no_older;There are no older ones in this range.
+alice_project_days_left;Days left
+alice_project_finishes;Finishes on
+alice_project_opens;Possible from
+alice_project_last_day;Last day to begin
+alice_project_passed;passed, it will be late
+alice_project_for;In time for
+alice_project_due;Must be done by
+alice_project_due_void;The deadline no longer applies
+alice_project_takes;Time to complete
+alice_project_days;days
+alice_project_if_today;Begun today, done on
+alice_project_about;The matter itself
+alice_project_unavailable;Cannot begin yet
+alice_project_why_busy;Under way now:
+alice_project_why_other;One of the other conditions is not met
+alice_project_why_not_now;The rules do not allow it at this moment
+alice_project_council;View the council
+alice_project_treasury;Treasury history

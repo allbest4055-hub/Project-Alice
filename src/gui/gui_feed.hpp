@@ -40,6 +40,7 @@ public:
 	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override { return message_result::unseen; }
 };
 
+void open_budget_screen(sys::state& state);
 void describe_balance(sys::state& state, text::layout_base& contents); // income, spending and how long the treasury lasts
 
 namespace feed {

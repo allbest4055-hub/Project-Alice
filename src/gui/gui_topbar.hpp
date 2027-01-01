@@ -1,5 +1,6 @@
 #pragma once
 
+#include "explain.hpp"
 #include "gui_feed.hpp"
 #include "focus_tree.hpp"
 #include "demographics.hpp"
@@ -481,10 +482,20 @@ public:
 
 	}
 
+	// the number itself leads to its breakdown and its history, the rest of the field still to the budget
+	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
+		return type == mouse_probe_type::tooltip || type == mouse_probe_type::click ? message_result::consumed : message_result::unseen;
+	}
+	message_result on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override {
+		explain::open(state, *this, -1, "metric:treasury", true);
+		return message_result::consumed;
+	}
+
 	tooltip_behavior has_tooltip(sys::state& state) noexcept override {
 		return tooltip_behavior::variable_tooltip;
 	}
 	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override {
+		text::add_line(state, contents, "alice_explain_click");
 		/*
 		// SCHOMBERT: A good portion of this is wrong because it is showing maximum values for some of these expense categories
 		// rather than my scaling them to what the actual spending settings are

@@ -1,4 +1,5 @@
 #include "gui_focus_tree.hpp"
+#include "explain.hpp"
 #include "focus_tree.hpp"
 #include "gui_effect_tooltips.hpp"
 #include "gui_feed.hpp"
@@ -640,11 +641,6 @@ public:
 	void update_tooltip(sys::state& state, int32_t x, int32_t y, text::columnar_layout& contents) noexcept override;
 };
 
-class focus_start_button : public button_element_base {
-public:
-	void button_action(sys::state& state) noexcept override;
-	void on_update(sys::state& state) noexcept override { }
-};
 class focus_close_button : public button_element_base {
 public:
 	void button_action(sys::state& state) noexcept override {
@@ -788,17 +784,6 @@ std::string_view state_key(focus_tree::status s, std::vector<focus_tree::status>
 	default: return "";
 	}
 }
-
-// the emblem of the chosen project, large
-class page_emblem : public element_base {
-public:
-	int32_t icon = 0;
-	bool over = false;
-	void render(sys::state& state, int32_t x, int32_t y) noexcept override {
-		if(auto t = picture_of(state, "GFX_alice_focus_large_" + std::to_string(icon / large_in_a_row)); t)
-			ogl::render_subsprite(state, over ? ogl::color_modification::disabled : ogl::color_modification::none, icon % large_in_a_row, large_in_a_row, float(x), float(y), float(base_data.size.x), float(base_data.size.y), t, ui::rotation::upright, false, false);
-	}
-};
 
 constexpr ogl::color3f anger_colors[] = { { 0.45f, 0.58f, 0.33f }, { 0.66f, 0.64f, 0.32f }, { 0.83f, 0.66f, 0.27f }, { 0.86f, 0.49f, 0.20f }, { 0.82f, 0.27f, 0.17f }, { 0.82f, 0.14f, 0.11f } };
 text::text_color anger_text(int32_t level) {
@@ -1065,9 +1050,7 @@ public:
 			if(float(x) >= a.x && float(x) < a.x + a.w && y >= 5 + 24 * int32_t(i) && y < 5 + 24 * int32_t(i) + 22)
 				return buttons_of[i];
 		}
-		if(auto f = faction_under(x, y); f >= 0)
-			return favor_of[f];
-		return -1;
+		return -1; // a faction is there to be looked at: its card says what its favour costs, and has a button for it
 	}
 	int32_t meter_under(int32_t x, int32_t y) const {
 		if(y >= council_y)
@@ -1136,6 +1119,14 @@ public:
 		return message_result::consumed;
 	}
 	message_result on_lbutton_down(sys::state& state, int32_t x, int32_t y, sys::key_modifiers mods) noexcept override {
+		if(tree && y >= council_y) {
+			auto f = faction_under(x, y);
+			if(f >= 0 && !tree->factions[f].outside)
+				explain::open(state, *this, -1, "faction:" + std::string(state.to_string_view(state.world.ideology_get_name(tree->factions[f].ideology))), true);
+			else
+				explain::open(state, *this, -1, "council", true);
+			return message_result::consumed;
+		}
 		if(auto a = action_under(x, y); tree && a >= 0 && command::can_take_decision(state, state.local_player_nation, tree->actions[a].decision)) {
 			sound::play_interface_sound(state, sound::get_click_sound(state), state.user_settings.interface_volume * state.user_settings.master_volume);
 			command::take_decision(state, state.local_player_nation, tree->actions[a].decision);
@@ -1163,8 +1154,7 @@ public:
 		auto who = faction_under(x, y);
 		if(who >= 0) {
 			describe_faction(state, contents, tree->factions[who]);
-			if(favor_of[who] >= 0)
-				text::add_line_break_to_layout(state, contents);
+			write_line(state, contents, words(state, "alice_explain_click"), text::text_color::light_grey);
 		}
 		if(auto i = action_under(x, y); i >= 0) {
 			auto& a = tree->actions[i];
@@ -1228,26 +1218,125 @@ public:
 	}
 };
 
+// The chosen project beside the tree. What it needs comes from requirements_of, and so from the rule that decides whether it may begin
+class focus_tree_window;
+class project_page : public kit::surface {
+	focus_tree::tree const* tree = nullptr;
+	std::vector<focus_tree::status> states;
+	std::vector<focus_tree::timing> times;
+	int32_t box = -1, days_left = 0, running = -1;
+	std::string shown;
+
+public:
+	void tell(sys::state& state, focus_tree_window& w);
+
+protected:
+	void build(sys::state& state, kit::sheet& s) override {
+		if(!tree || box < 0 || box >= int32_t(tree->boxes.size()))
+			return;
+		auto n = state.local_player_nation;
+		auto& b = tree->boxes[box];
+		auto st = states[box];
+		bool hinted = st == focus_tree::status::hinted;
+		s.words(hinted ? std::string("?") : text::produce_simple_string(state, b.name), kit::face::title, kit::tone::gold, true);
+		s.words(words(state, state_key(st, states)), kit::face::small, kit::tone::dim, true);
+		auto side = base_data.size.y > 760 ? 180.0f : base_data.size.y > 560 ? 120.0f : 72.0f;
+		s.emblem(hinted ? unknown_icon : b.icon, std::min(side, s.width), st == focus_tree::status::closed || st == focus_tree::status::missed || st == focus_tree::status::expired);
+		if(hinted) {
+			if(state.key_is_localized(b.hint_text))
+				s.words(text::produce_simple_string(state, b.hint_text));
+			return;
+		}
+		bool open = to_be_done(st);
+		auto& time = times[box];
+		bool deadline = b.kind != focus_tree::penalty::none;
+		if(st == focus_tree::status::running) {
+			s.progress(1.0f - float(days_left) / float(std::max(1, b.days)), kit::tone::gold);
+			s.row("left", words(state, "alice_project_days_left"), std::to_string(days_left), {}, {}, kit::tone::gold);
+			if(auto d = focus_tree::finish_date(state, n, b); d)
+				s.row("finish", words(state, "alice_project_finishes"), kit::day(state, d.value), {}, {}, kit::tone::gold);
+		}
+		if(open) {
+			auto all = requirements_of(state, *tree, box);
+			if(!all.empty()) {
+				s.section(words(state, "alice_focus_needs"));
+				for(auto& q : all) {
+					if(q.plain)
+						s.rich(q.words, kit::face::body);
+					else
+						s.row(q.subject, q.name, q.now, q.rule, q.verdict, q.met ? kit::tone::good : kit::tone::bad, q.subject);
+				}
+			}
+			s.section(words(state, "alice_focus_time"));
+			if(b.opens && b.opens > state.current_date)
+				s.row("opens", words(state, "alice_project_opens"), kit::day(state, b.opens.value), {}, {}, kit::tone::warn);
+			if(b.closes && (b.era >= 0 || deadline)) {
+				auto h = time.days == focus_tree::no_hurry ? 0 : haste(time.days);
+				auto tone = h == 2 ? kit::tone::bad : h == 1 ? kit::tone::warn : kit::tone::dim;
+				if(time.days != focus_tree::no_hurry) { // counted back from the deadline, its own or that of one that waits for it
+					s.row("begin", words(state, "alice_project_last_day"), time.days < 0 ? words(state, "alice_project_passed") : kit::day(state, uint16_t(state.current_date.value + time.days)), {}, {}, tone);
+					if(time.because_of != box && time.because_of >= 0)
+						s.row("because", words(state, "alice_project_for"), {}, {}, text::produce_simple_string(state, tree->boxes[time.because_of].name), tone, "box:" + tree->boxes[time.because_of].key);
+				}
+				if(deadline)
+					s.row("due", words(state, time.days == focus_tree::no_hurry ? "alice_project_due_void" : "alice_project_due"), time.days == focus_tree::no_hurry ? std::string() : kit::day(state, b.closes.value), {}, {}, tone);
+				else
+					s.row("closes", words(state, "alice_project_last_day"), kit::day(state, b.closes.value), {}, {}, tone);
+			}
+			s.row("days", words(state, "alice_project_takes"), std::to_string(b.days) + " " + words(state, "alice_project_days"), {}, {}, kit::tone::dim);
+			if(st == focus_tree::status::available)
+				s.row("expected", words(state, "alice_project_if_today"), kit::day(state, uint16_t(state.current_date.value + b.days)), {}, {}, kit::tone::dim);
+			if(b.review_times > 0) {
+				text::substitution_map sub;
+				text::add_to_substitution_map(sub, text::variable_type::x, int64_t(b.review_times));
+				text::add_to_substitution_map(sub, text::variable_type::y, int64_t(b.review_needed));
+				text::add_to_substitution_map(sub, text::variable_type::val, int64_t(b.review_every));
+				s.words(text::resolve_string_substitution(state, "alice_focus_reviews", sub), kit::face::small);
+			}
+			if(auto e = state.world.decision_get_effect(b.start); e) {
+				s.section(words(state, "alice_focus_costs"));
+				s.rich([&](text::endless_layout& c) { effect_description(state, c, e, trigger::to_generic(n), trigger::to_generic(n), -1, uint32_t(state.current_date.value), uint32_t(n.index() << 4 ^ b.start.index())); });
+			}
+		}
+		if(state.key_is_localized(b.result)) {
+			s.section(words(state, "alice_focus_result"));
+			s.rich([&](text::endless_layout& c) { write_text(state, c, b.result); });
+			if(b.starts_event && (open || st == focus_tree::status::running))
+				s.words(words(state, "alice_focus_event"), kit::face::small, kit::tone::dim);
+		}
+		if(deadline && (st == focus_tree::status::missed || (open && time.days != focus_tree::no_hurry)) && state.key_is_localized(b.penalty_text)) {
+			s.section(words(state, st == focus_tree::status::missed ? "alice_focus_was_missed" : "alice_focus_if_missed"));
+			s.rich([&](text::endless_layout& c) { write_text(state, c, b.penalty_text); });
+			if(open && time.days < 0 && b.late_text != b.penalty_text) {
+				s.section(words(state, "alice_focus_if_late"));
+				s.rich([&](text::endless_layout& c) { write_text(state, c, b.late_text); });
+			}
+			s.words(words(state, b.kind == focus_tree::penalty::lasting ? "alice_focus_lasting" : b.kind == focus_tree::penalty::setback ? "alice_focus_setback" : "alice_focus_trouble"), kit::face::small,
+				b.kind == focus_tree::penalty::lasting ? kit::tone::bad : b.kind == focus_tree::penalty::setback ? kit::tone::warn : kit::tone::dim);
+		}
+		if(!b.excludes.empty()) {
+			s.section(words(state, st == focus_tree::status::closed ? "alice_focus_closed_by" : "alice_focus_closes"));
+			for(auto e : b.excludes)
+				s.row("excludes:" + tree->boxes[e].key, text::produce_simple_string(state, tree->boxes[e].name), {}, {}, {}, kit::tone::bad, "box:" + tree->boxes[e].key);
+		}
+		s.section(words(state, "alice_project_about"));
+		s.rich([&](text::endless_layout& c) { write_text(state, c, focus_tree::description_of(state, n, *tree, box)); });
+	}
+	void build_foot(sys::state& state, kit::sheet& s) override;
+};
+
 class focus_tree_window : public window_element_base {
 	element_base* background = nullptr;
-	element_base* page = nullptr;
-	element_base* rule = nullptr;
 	element_base* close = nullptr;
 	simple_text_element_base* title = nullptr;
-	simple_text_element_base* state_line = nullptr;
-	multiline_text_element_base* name = nullptr;
-	story_text* description = nullptr;
-	story_text* facts = nullptr;
-	focus_start_button* start = nullptr;
 	opening_again_button* again = nullptr;
 	xy_pair arranged_for{ 0, 0 };
-	int32_t page_shows = -2;
-	focus_tree::status page_state = focus_tree::status::hidden;
+	float arranged_with = 0.0f;
 
 public:
 	focus_canvas* canvas = nullptr;
 	era_clock* clock = nullptr;
-	page_emblem* emblem = nullptr;
+	project_page* details = nullptr;
 	question_bar* question = nullptr;
 
 	void on_create(sys::state& state) noexcept override {
@@ -1263,9 +1352,9 @@ public:
 		c->base_data.size = xy_pair{ 330, 26 };
 		clock = c.get();
 		add_child_to_front(std::move(c));
-		auto pic = std::make_unique<page_emblem>();
-		emblem = pic.get();
-		add_child_to_front(std::move(pic));
+		auto d = std::make_unique<project_page>();
+		details = d.get();
+		add_child_to_front(std::move(d));
 		auto q = std::make_unique<question_bar>();
 		question = q.get();
 		add_child_to_front(std::move(q));
@@ -1279,24 +1368,10 @@ public:
 		};
 		if(n == "background")
 			return keep(make_element_by_type<opaque_element_base>(state, id), background);
-		if(n == "page")
-			return keep(make_element_by_type<image_element_base>(state, id), page);
-		if(n == "rule")
-			return keep(make_element_by_type<image_element_base>(state, id), rule);
 		if(n == "close")
 			return keep(make_element_by_type<focus_close_button>(state, id), close);
 		if(n == "title")
 			return keep(make_element_by_type<simple_text_element_base>(state, id), title);
-		if(n == "state")
-			return keep(make_element_by_type<simple_text_element_base>(state, id), state_line);
-		if(n == "name")
-			return keep(make_element_by_type<multiline_text_element_base>(state, id), name);
-		if(n == "description")
-			return keep(make_element_by_type<story_text>(state, id), description);
-		if(n == "facts")
-			return keep(make_element_by_type<story_text>(state, id), facts);
-		if(n == "start")
-			return keep(make_element_by_type<focus_start_button>(state, id), start);
 		if(n == "again")
 			return keep(make_element_by_type<opening_again_button>(state, id), again);
 		return nullptr;
@@ -1308,7 +1383,9 @@ public:
 		base_data.position = xy_pair{ 16, 84 };
 		base_data.size = xy_pair{ int16_t(screen.x - 32), int16_t(screen.y - 100) };
 		background->base_data.size = base_data.size;
-		constexpr int32_t page_w = 348;
+		// wider for larger words, and never more than two fifths of a narrow window
+		arranged_with = kit::prefs().text;
+		int32_t page_w = std::min(int32_t(348.0f * (0.35f + 0.65f * arranged_with)) + (screen.x > 2200 ? 60 : 0), base_data.size.x * 2 / 5);
 		int32_t inner_h = base_data.size.y - 44 - 14;
 		int32_t page_x = base_data.size.x - page_w - 12;
 		canvas->base_data.position = canvas_place;
@@ -1320,104 +1397,17 @@ public:
 		question->base_data.position = xy_pair{ canvas_place.x, int16_t(canvas_place.y + inner_h - bar_h) };
 		question->base_data.size = xy_pair{ int16_t(page_x - 12 - 10), int16_t(bar_h) };
 		canvas->keep_in_sight();
-		page->base_data.position = xy_pair{ int16_t(page_x), 44 };
-		page->base_data.size = xy_pair{ int16_t(page_w), int16_t(inner_h) };
+		details->base_data.position = xy_pair{ int16_t(page_x), 44 };
+		details->base_data.size = xy_pair{ int16_t(page_w), int16_t(inner_h) };
 		close->base_data.position = xy_pair{ int16_t(base_data.size.x - 34), 14 };
 		clock->base_data.position = xy_pair{ int16_t(base_data.size.x - 34 - 20 - 330), 12 };
-		rule->base_data.size = xy_pair{ int16_t(page_w - 40), 7 };
-		page_shows = -2;
 	}
 
 	void fill_page(sys::state& state) {
 		auto t = canvas->tree;
-		auto i = canvas->selected;
-		if(!t || i < 0 || i >= int32_t(t->boxes.size()))
+		if(!t || canvas->selected < 0 || canvas->selected >= int32_t(t->boxes.size()))
 			return;
-		auto& b = t->boxes[i];
-		auto st = canvas->states[i];
-		bool fresh = page_shows != i || page_state != st;
-		page_shows = i;
-		page_state = st;
-		constexpr int32_t page_w = 348;
-		int32_t x = page->base_data.position.x;
-		int32_t y = page->base_data.position.y + 12;
-		int32_t bottom = page->base_data.position.y + page->base_data.size.y;
-		bool hinted = st == focus_tree::status::hinted;
-		{
-			name->black_text = false;
-			auto contents = text::create_endless_layout(state, name->internal_layout, text::layout_parameters{ 0, 0, int16_t(page_w - 28), 200, name->base_data.data.text.font_handle, 0, text::alignment::center, text::text_color::white, false });
-			if(hinted) {
-				write_line(state, contents, "?");
-			} else {
-				auto box = text::open_layout_box(contents);
-				text::add_to_layout_box(state, contents, box, b.name);
-				text::close_layout_box(contents, box);
-			}
-			auto h = int32_t(std::ceil(float(name->internal_layout.number_of_lines) * name->line_height));
-			name->base_data.position = xy_pair{ int16_t(x + 14), int16_t(y) };
-			name->base_data.size = xy_pair{ int16_t(page_w - 28), int16_t(h) };
-			name->visible_lines = name->internal_layout.number_of_lines;
-			y += h + 2;
-		}
-		state_line->base_data.position = xy_pair{ int16_t(x + 12), int16_t(y) };
-		state_line->set_text(state, words(state, state_key(st, canvas->states)));
-		y += 22;
-		rule->base_data.position = xy_pair{ int16_t(x + 20), int16_t(y) };
-		y += 14;
-
-		bool can_start = false;
-		bool can_cancel = false;
-		start->base_data.size = xy_pair{ int16_t(page_w - 24), 36 };
-		start->base_data.position = xy_pair{ int16_t(x + 12), int16_t(bottom - 48) };
-		if(st == focus_tree::status::running) {
-			start->set_button_text(state, words(state, "alice_focus_cancel"));
-			can_cancel = true;
-		} else if(st == focus_tree::status::available) {
-			bool settle = b.settle && command::can_take_decision(state, state.local_player_nation, b.settle);
-			start->set_button_text(state, words(state, settle ? "alice_focus_settle" : "alice_focus_start"));
-			can_start = true;
-		} else {
-			start->set_button_text(state, words(state, waiting_line.place(b.key) > 0 ? "alice_focus_line_out" : "alice_focus_line_in"));
-			can_start = true;
-		}
-		start->disabled = !can_start && !can_cancel;
-		bool with_button = st == focus_tree::status::running || to_be_done(st);
-		start->set_visible(state, with_button);
-
-		constexpr int32_t text_w = page_w - 28 - 18;
-		int32_t room = bottom - (with_button ? 58 : 14) - y;
-		auto want_facts = facts->write(state, text_w, [&](text::endless_layout& contents) { describe_box(state, contents, *t, canvas->states, canvas->times, i, canvas->days_left); });
-		int32_t want_story = 0;
-		description->set_visible(state, !hinted);
-		if(!hinted) {
-			want_story = description->write(state, text_w, [&](text::endless_layout& contents) {
-				auto box = text::open_layout_box(contents);
-				text::add_to_layout_box(state, contents, box, focus_tree::description_of(state, state.local_player_nation, *t, i));
-				text::close_layout_box(contents, box);
-			});
-		}
-		// the emblem is as large as the texts allow
-		auto spare = room - want_facts - want_story - 14;
-		int32_t side = spare >= 212 ? 200 : spare >= 172 ? 160 : room > 480 ? 120 : 84;
-		emblem->icon = hinted ? unknown_icon : b.icon;
-		emblem->over = st == focus_tree::status::closed || st == focus_tree::status::missed || st == focus_tree::status::expired;
-		emblem->base_data.position = xy_pair{ int16_t(x + (page_w - side) / 2), int16_t(y - 6) };
-		emblem->base_data.size = xy_pair{ int16_t(side), int16_t(side) };
-		y += side + 2;
-		room -= side + 2;
-		// the story may take what the facts leave, but both always get something
-		auto facts_h = std::min(want_facts, std::max(room / 2, room - want_story - 14));
-		auto story_h = std::min(want_story, room - facts_h - 14);
-		auto keep_scroll = [&](story_text* e, int32_t h) {
-			if(fresh || e->base_data.size.y != h)
-				e->resize(state, text_w, std::max(h, 20));
-			else
-				e->calibrate_scrollbar(state);
-		};
-		description->base_data.position = xy_pair{ int16_t(x + 14), int16_t(y) };
-		keep_scroll(description, story_h);
-		facts->base_data.position = xy_pair{ int16_t(x + 14), int16_t(hinted ? y : y + story_h + 14) };
-		keep_scroll(facts, facts_h);
+		details->tell(state, *this);
 	}
 
 	void refresh(sys::state& state) {
@@ -1460,7 +1450,7 @@ public:
 	void on_update(sys::state& state) noexcept override {
 		if(!is_visible())
 			return;
-		if(arranged_for.x != state.ui_state.root->base_data.size.x || arranged_for.y != state.ui_state.root->base_data.size.y)
+		if(arranged_for.x != state.ui_state.root->base_data.size.x || arranged_for.y != state.ui_state.root->base_data.size.y || arranged_with != kit::prefs().text)
 			arrange(state);
 		refresh(state);
 		if(!canvas->tree) {
@@ -1513,23 +1503,79 @@ void focus_canvas::update_tooltip(sys::state& state, int32_t x, int32_t y, text:
 	describe_box(state, contents, *tree, states, times, i, days_left);
 }
 
-void focus_start_button::button_action(sys::state& state) noexcept {
-	auto c = the_window->canvas;
-	if(!c->tree || c->selected < 0)
-		return;
-	auto& b = c->tree->boxes[c->selected];
-	auto n = state.local_player_nation;
-	if(c->states[c->selected] == focus_tree::status::running) {
-		command::take_decision(state, n, c->tree->cancel);
-	} else if(b.settle && command::can_take_decision(state, n, b.settle)) {
-		command::take_decision(state, n, b.settle);
-	} else if(command::can_take_decision(state, n, b.start)) {
-		command::take_decision(state, n, b.start);
-	} else if(to_be_done(c->states[c->selected])) {
-		waiting_line.load(state);
-		waiting_line.toggle(b.key);
-		the_window->fill_page(state);
+void project_page::tell(sys::state& state, focus_tree_window& w) {
+	auto c = w.canvas;
+	tree = c->tree;
+	states = c->states;
+	times = c->times;
+	box = c->selected;
+	days_left = c->days_left;
+	running = focus_tree::running(state, state.local_player_nation, *tree);
+	if(shown != tree->boxes[box].key) { // another one begins at its top, and the same one stays where it was read
+		shown = tree->boxes[box].key;
+		scroll = 0.0f;
 	}
+	rebuild(state);
+}
+void project_page::build_foot(sys::state& state, kit::sheet& s) {
+	if(!tree || box < 0 || box >= int32_t(tree->boxes.size()))
+		return;
+	auto n = state.local_player_nation;
+	auto& b = tree->boxes[box];
+	auto st = states[box];
+	auto key = b.key;
+	// whatever is pressed is judged again by the rules when it is pressed, and once more when the order is carried out
+	auto at = [key](sys::state& q) -> focus_tree::box const* {
+		auto t = focus_tree::tree_of(q, q.local_player_nation);
+		if(!t)
+			return nullptr;
+		auto it = std::find_if(t->boxes.begin(), t->boxes.end(), [&](focus_tree::box const& o) { return o.key == key; });
+		return it == t->boxes.end() ? nullptr : &*it;
+	};
+	if(st == focus_tree::status::running) {
+		s.wide_button(kit::button{ "cancel", words(state, "alice_focus_cancel"), [](sys::state& q) {
+			if(auto t = focus_tree::tree_of(q, q.local_player_nation); t)
+				command::take_decision(q, q.local_player_nation, t->cancel);
+		} });
+	} else if(to_be_done(st)) {
+		bool settle = b.settle && command::can_take_decision(state, n, b.settle);
+		bool can = settle || (st == focus_tree::status::available && command::can_take_decision(state, n, b.start));
+		std::string why;
+		if(!can) {
+			if(running >= 0)
+				why = words(state, "alice_project_why_busy") + " " + box_name(state, tree->boxes[running]);
+			for(auto& q : requirements_of(state, *tree, box)) {
+				if(!q.met && !q.plain)
+					why += (why.empty() ? "" : "\n") + q.name + ": " + q.verdict;
+				else if(!q.met)
+					why += (why.empty() ? std::string() : "\n") + words(state, "alice_project_why_other");
+			}
+			if(b.opens && b.opens > state.current_date)
+				why += (why.empty() ? "" : "\n") + on_day(state, "alice_focus_opens", b.opens);
+			if(why.empty())
+				why = words(state, "alice_project_why_not_now");
+		}
+		s.wide_button(kit::button{ "start", words(state, can ? (settle ? "alice_focus_settle" : "alice_focus_start") : "alice_project_unavailable"), [at](sys::state& q) {
+			auto o = at(q);
+			if(!o)
+				return;
+			if(o->settle && command::can_take_decision(q, q.local_player_nation, o->settle))
+				command::take_decision(q, q.local_player_nation, o->settle);
+			else if(command::can_take_decision(q, q.local_player_nation, o->start))
+				command::take_decision(q, q.local_player_nation, o->start);
+		}, can, why, true });
+	}
+	std::vector<kit::button> more;
+	if(to_be_done(st) && st != focus_tree::status::available)
+		more.push_back(kit::button{ "queue", words(state, waiting_line.place(b.key) > 0 ? "alice_focus_line_out" : "alice_focus_line_in"), [key](sys::state& q) {
+			waiting_line.load(q);
+			waiting_line.toggle(key);
+			the_window->fill_page(q);
+		} });
+	if(!tree->factions.empty())
+		more.push_back(kit::button{ "council", words(state, "alice_project_council"), [this](sys::state& q) { explain::open(q, *this, -1, "council", true); } });
+	more.push_back(kit::button{ "treasury", words(state, "alice_project_treasury"), [](sys::state& q) { show_history(q, "treasury"); } });
+	s.buttons(more);
 }
 
 void list_deadlines(sys::state& state, text::layout_base& contents, snapshot const& s, size_t most, int32_t within);
@@ -2076,6 +2122,26 @@ void toggle_focus_tree(sys::state& state) {
 	the_window->set_visible(state, true);
 	state.ui_state.root->move_child_to_front(the_window);
 	the_window->impl_on_update(state);
+}
+
+void show_project(sys::state& state, std::string const& key) {
+	auto t = focus_tree::tree_of(state, state.local_player_nation);
+	if(!the_window || !t)
+		return;
+	if(!the_window->is_visible())
+		toggle_focus_tree(state);
+	auto it = std::find_if(t->boxes.begin(), t->boxes.end(), [&](focus_tree::box const& b) { return b.key == key; });
+	if(it == t->boxes.end() || !the_window->is_visible())
+		return;
+	auto i = int32_t(it - t->boxes.begin());
+	if(the_window->canvas->selected != i) { // the same one: nothing moves
+		the_window->canvas->selected = i;
+		the_window->canvas->show(i);
+	}
+	the_window->fill_page(state);
+}
+kit::surface* project_surface() {
+	return the_window && the_window->is_visible() ? the_window->details : nullptr;
 }
 
 } // namespace ui

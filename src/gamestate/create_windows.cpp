@@ -1,3 +1,4 @@
+#include "explain.hpp"
 #include "gui_fronts.hpp"
 #include "gui_focus_tree.hpp"
 #include "focus_tree.hpp"
@@ -341,6 +342,9 @@ void create_in_game_windows(sys::state& state) {
 		state.ui_state.root->add_child_to_front(ui::make_focus_panel(state));
 		state.ui_state.root->add_child_to_front(ui::make_focus_tree_window(state));
 		state.ui_state.root->add_child_to_front(ui::make_focus_opening(state));
+		state.ui_state.root->add_child_to_front(ui::make_history_window(state));
+		for(int32_t i = 0; i < ui::explain::deepest; ++i)
+			state.ui_state.root->add_child_to_front(ui::explain::make_card(state, i));
 	}
 	{
 		auto alerts = ui::make_element_by_type<ui::alert_window>(state, "alice_alerts");

@@ -143,6 +143,8 @@ list(APPEND ALICE_INCREMENTAL_SOURCES_LIST_GUI_OTHER
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_feed.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_fleets.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_focus_tree.cpp"
+	"${PROJECT_SOURCE_DIR}/src/gui/gui_kit.cpp"
+	"${PROJECT_SOURCE_DIR}/src/gui/explain.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_battle_bubbles.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_war_overview.cpp"
 	"${PROJECT_SOURCE_DIR}/src/gui/gui_unit_panel_subwindow.cpp"

@@ -1,3 +1,4 @@
+#include "explain.hpp"
 #include "gui_focus_tree.hpp"
 #include "fronts.hpp"
 #include "fleets.hpp"
@@ -1205,6 +1206,8 @@ void center_on_capital(sys::state& state, dcon::nation_id nation) {
 }
 
 void in_game_hotkeys(sys::state& state, sys::virtual_key keycode, sys::key_modifiers mod) {
+	if(ui::kit_key(state, keycode, mod))
+		return;
 	if(keycode == sys::virtual_key::ESCAPE && ui::war_overview::close(state))
 		return;
 	if(keycode == sys::virtual_key::ESCAPE && state.ui_state.topbar_subwindow && state.ui_state.topbar_subwindow->is_visible()) {

@@ -8593,6 +8593,10 @@ void trigger_description(sys::state& state, text::layout_base& layout, dcon::tri
 			primary_slot, this_slot, from_slot, 0, true, false);
 }
 
+void trigger_description_part(sys::state& state, text::layout_base& layout, uint16_t const* data, int32_t primary_slot, int32_t this_slot, int32_t from_slot) {
+	trigger_tooltip::make_trigger_description(state, layout, data, primary_slot, this_slot, from_slot, 0, true, false);
+}
+
 void multiplicative_value_modifier_description(sys::state& state, text::layout_base& layout, dcon::value_modifier_key modifier,
 		int32_t primary_slot, int32_t this_slot, int32_t from_slot) {
 	auto base = state.value_modifiers[modifier];

@@ -649,6 +649,9 @@ message_result alert_window::get(sys::state& state, Cyto::Any& payload) noexcept
 	return window_element_base::get(state, payload);
 }
 
+void open_budget_screen(sys::state& state) {
+	open_screen(state, state.ui_state.budget_subwindow);
+}
 void describe_balance(sys::state& state, text::layout_base& contents) {
 	auto b = economy::national_budget::balance_of_today(state, state.local_player_nation);
 	text::add_line(state, contents, "alice_balance_line", text::variable_type::x, text::fp_currency{ b.income }, text::variable_type::y, text::fp_currency{ b.spending }, text::variable_type::val, text::fp_currency{ b.left_over() });
