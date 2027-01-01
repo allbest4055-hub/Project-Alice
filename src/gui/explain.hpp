@@ -33,7 +33,8 @@ constexpr int32_t deepest = 4; // cards at once
 
 std::unique_ptr<element_base> make_card(sys::state& state, int32_t level);
 bool exists(sys::state& state, std::string const& subject);
-void open(sys::state& state, element_base& from, int32_t level, std::string const& subject, bool pinned); // level of the card it is opened from, -1: none
+void open(sys::state& state, kit::surface& from, int32_t level, std::string const& subject, bool pinned); // beside it. Level of the card it is opened from, -1: none
+void open(sys::state& state, element_base& from, int32_t level, std::string const& subject, bool pinned); // above or below it: for bars and numbers
 void watch(sys::state& state, kit::surface& s, std::chrono::steady_clock::time_point since); // every surface, in every picture: cards that open and close by themselves
 bool key(sys::state& state, sys::virtual_key k, sys::key_modifiers mods); // true: used
 void close_all(sys::state& state);

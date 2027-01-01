@@ -259,10 +259,12 @@ resolved look_up(sys::state& state, std::string const& subject) {
 					if(a.ideology != i)
 						continue;
 					s.section(text::produce_simple_string(st, a.name));
-					s.words(text::produce_simple_string(st, a.about), kit::face::small, kit::tone::dim);
+					s.rich([&](text::endless_layout& c) { // tells the cost and every seat it moves
+						auto box = text::open_layout_box(c);
+						text::add_to_layout_box(st, c, box, a.about);
+						text::close_layout_box(c, box);
+					}, kit::face::small);
 					bool can = command::can_take_decision(st, us, a.decision);
-					if(auto e = st.world.decision_get_effect(a.decision); e)
-						s.rich([&](text::endless_layout& c) { effect_description(st, c, e, trigger::to_generic(us), trigger::to_generic(us), -1, uint32_t(st.current_date.value), uint32_t(us.index() << 4 ^ a.decision.index())); }, kit::face::small);
 					s.buttons({ kit::button{ "favor", words(st, "alice_explain_favor"), [d = a.decision](sys::state& q) {
 						if(command::can_take_decision(q, q.local_player_nation, d)) // things may have changed since it was drawn
 							command::take_decision(q, q.local_player_nation, d);
@@ -374,10 +376,12 @@ public:
 	bool pinned = false;
 	std::string from; // what it was opened for, and from which surface
 	element_base* parent_surface = nullptr;
+	bool beside = true;
 	std::chrono::steady_clock::time_point last_wanted{}, last_drawn{};
 	int32_t unwanted = 0; // pictures in which neither it nor what opened it was under the mouse: time alone would close it at once where pictures come slowly
 
-	void show(sys::state& state, element_base& source, std::string const& s, bool pin) {
+	void show(sys::state& state, element_base& source, std::string const& s, bool pin, bool at_its_side) {
+		beside = at_its_side;
 		bool same = is_visible() && subject == s;
 		subject = s;
 		pinned = pin || (same && pinned);
@@ -406,6 +410,13 @@ public:
 		auto at = get_absolute_location(state, *parent_surface);
 		auto mouse_y = int32_t(state.mouse_y_position / state.user_settings.ui_scale);
 		auto w = base_data.size.x;
+		if(!beside) { // a bar or a number: above it or below it, so that it stays in sight and covers no page
+			auto mouse_x = int32_t(state.mouse_x_position / state.user_settings.ui_scale);
+			auto above = at.y - base_data.size.y - 6;
+			base_data.position = xy_pair{ int16_t(mouse_x - 40), int16_t(above >= 0 ? above : at.y + parent_surface->base_data.size.y + 6) };
+			keep_on_screen(state);
+			return;
+		}
 		int32_t x = at.x + parent_surface->base_data.size.x + 6;
 		if(x + w > screen.x)
 			x = at.x - w - 6;
@@ -470,7 +481,7 @@ void close_all(sys::state& state) {
 	close_from(state, 0);
 }
 
-void open(sys::state& state, element_base& from, int32_t from_level, std::string const& subject, bool pinned) {
+static void open_card(sys::state& state, element_base& from, int32_t from_level, std::string const& subject, bool pinned, bool beside) {
 	auto r = look_up(state, subject);
 	if(!r.found)
 		return;
@@ -489,7 +500,13 @@ void open(sys::state& state, element_base& from, int32_t from_level, std::string
 	if(pinned) // and those it lies upon stay with it
 		for(int32_t i = 0; i < level; ++i)
 			cards[i]->pinned = cards[i]->is_visible();
-	cards[level]->show(state, from, subject, pinned);
+	cards[level]->show(state, from, subject, pinned, beside);
+}
+void open(sys::state& state, kit::surface& from, int32_t level, std::string const& subject, bool pinned) {
+	open_card(state, from, level, subject, pinned, true);
+}
+void open(sys::state& state, element_base& from, int32_t level, std::string const& subject, bool pinned) {
+	open_card(state, from, level, subject, pinned, false);
 }
 
 void watch(sys::state& state, kit::surface& s, std::chrono::steady_clock::time_point since) {
