@@ -9,7 +9,8 @@ namespace national_budget {
 
 float estimate_education_spending_before_refund(sys::state const& state, dcon::nation_id n);
 float estimate_education_spending_after_refund(sys::state const& state, dcon::nation_id n);
-float estimate_pop_payouts_by_income_type(sys::state& state, dcon::nation_id n, culture::income_type in);
+float estimate_pop_payouts_by_income_type(sys::state const& state, dcon::nation_id n, culture::income_type in);
+float soldiers_pay_scale(sys::state const& state, dcon::nation_id n, float base_budget); // the part of their needs that soldiers and officers are paid
 
 struct budget_spending_category {
 	float dedicated_budget = 0.f;

@@ -6,7 +6,7 @@ alice_balance_largest;Most of it goes to: $x$, $y$ a day.
 alice_balance_loan;We have a loan. Everything left over repays it first.
 alice_about_admin;Pay for officials. More officials, better control and more taxes.\nEach percent is three percent of a day's income.
 alice_about_social;Pensions and help for the unemployed. It needs a law for it.\nEach percent is three percent of a day's income.
-alice_about_military;Wages of soldiers and officers.
+alice_about_military;Wages of soldiers and officers. They follow the prices of what they need, but never cost more than two fifths of our income.
 alice_about_education;Wages of teachers. The slider limits how many we can have.
 alice_about_investment;Money given to capitalists and landowners. They may invest some of it. It builds nothing by itself.\nEach percent is three percent of a day's income.
 alice_about_overseas;Goods for our provinces overseas. They keep people there calm. It never costs more than a tenth of our income.

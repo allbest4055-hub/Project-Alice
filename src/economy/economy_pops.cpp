@@ -1,3 +1,4 @@
+#include "national_budget.hpp"
 #include "economy_pops.hpp"
 #include "economy_production.hpp"
 #include "price.hpp"
@@ -1406,7 +1407,7 @@ money_from_nation estimate_income_from_nation(sys::state const& state, dcon::pop
 		investment_budget
 		/ (investors + 1.f);
 
-	auto const m_spending = owner_spending * float(state.world.nation_get_military_spending(owner)) / 100.0f;
+	auto const m_spending = owner_spending * economy::national_budget::soldiers_pay_scale(state, owner, budget);
 
 	auto types = state.world.pop_get_poptype(pop);
 
@@ -1444,6 +1445,11 @@ inline constexpr float investment_divident_rate = 0.001f;
 void update_income_national_subsidy(sys::state& state){
 	auto capitalists_key = demographics::to_key(state, state.culture_definitions.capitalists);
 	auto aristocracy_key = demographics::to_key(state, state.culture_definitions.aristocrat);
+
+	std::vector<float> soldiers_pay(state.world.nation_size(), 0.0f); // once for every nation, not for every pop
+	state.world.for_each_nation([&](dcon::nation_id n) {
+		soldiers_pay[n.index()] = economy::national_budget::soldiers_pay_scale(state, n, state.world.nation_get_last_base_budget(n));
+	});
 
 	state.world.execute_parallel_over_pop([&](auto ids) {
 		auto provs = state.world.pop_get_province_from_pop_location(ids);
@@ -1507,7 +1513,7 @@ void update_income_national_subsidy(sys::state& state){
 				0.f
 			);
 
-		auto const m_spending = owner_spending * ve::to_float(state.world.nation_get_military_spending(owners)) / 100.0f;
+		auto const m_spending = owner_spending * ve::apply([&](dcon::nation_id n) { return n ? soldiers_pay[n.index()] : 0.0f; }, owners);
 
 		auto types = state.world.pop_get_poptype(ids);
 

@@ -40,7 +40,7 @@ float estimate_education_spending_after_refund(sys::state const& state, dcon::na
 	return total;
 }
 
-float estimate_pop_payouts_by_income_type(sys::state& state, dcon::nation_id n, culture::income_type in) {
+float estimate_pop_payouts_by_income_type(sys::state const& state, dcon::nation_id n, culture::income_type in) {
 	auto total = 0.f;
 	state.world.nation_for_each_state_ownership(n, [&](auto soid) {
 		auto local_state = state.world.state_ownership_get_state(soid);
@@ -69,6 +69,17 @@ float estimate_pop_payouts_by_income_type(sys::state& state, dcon::nation_id n, 
 		});
 	});
 	return total * payouts_spending_multiplier;
+}
+
+// Soldiers are paid what they need to live, and that follows the prices: after some years it can be three times what the country earns. The
+// computer lowers its slider every month for that reason. A player's soldiers never get more than two fifths of a day's income: his base budget is
+// three days of it.
+float soldiers_pay_scale(sys::state const& state, dcon::nation_id n, float base_budget) {
+	auto slider = float(state.world.nation_get_military_spending(n)) / 100.f;
+	if(!state.world.nation_get_is_player_controlled(n))
+		return slider;
+	auto full = estimate_pop_payouts_by_income_type(state, n, culture::income_type::military);
+	return full <= 0.f ? slider : std::min(slider, std::max(0.f, base_budget) * (0.4f / 3.f) / full);
 }
 
 float estimate_subsidy_spending(sys::state& state, dcon::nation_id n) {
@@ -123,7 +134,7 @@ budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation
 	if(p_level + unemp_level == 0.f) {
 		social_budget = 0.f;
 	}
-	auto military_budget = estimate_pop_payouts_by_income_type(state, n, culture::income_type::military) * priority.military_wages;
+	auto military_budget = estimate_pop_payouts_by_income_type(state, n, culture::income_type::military) * soldiers_pay_scale(state, n, available_funds);
 	auto domestic_investment = budget_ratio(available_funds, priority.domestic_investments);
 
 	auto education_budget_before_refund = estimate_education_spending_before_refund(state, n); // what is charged: the wages of the schools that exist

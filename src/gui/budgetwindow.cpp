@@ -1079,7 +1079,7 @@ void  budgetwindow_main_espenses_table_t::update(sys::state& state, layout_windo
 	add_section_header(budget_categories::military);
 	if(budget_categories::expanded[budget_categories::military]) {
 		add_bottom_spacer();
-		auto fraction = float(state.world.nation_get_military_spending(state.local_player_nation)) / 100.0f;
+		auto fraction = economy::national_budget::soldiers_pay_scale(state, state.local_player_nation, economy::estimate_next_budget(state, state.local_player_nation));
 		auto in = culture::income_type::military;
 		state.world.nation_for_each_state_ownership(state.local_player_nation, [&](auto soid) {
 			auto local_state = state.world.state_ownership_get_state(soid);

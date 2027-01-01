@@ -2,7 +2,7 @@ alice_feed_tt;Click: open. Right click: throw away.
 alice_feed_more;and $x$ more
 alice_feed_battle_won;Victory at $x$
 alice_feed_battle_lost;Defeat at $x$
-alice_alert_money;The budget asks for more than we can pay, so soldiers, schools and the army only get $x$ of it. In peace we pay running costs from our income and keep our savings. Lower something or raise taxes. Click to open the budget.
+alice_alert_money;The budget asks for more than we can pay, so soldiers, schools and the army only get $x$ of it. We pay running costs from our income and touch our savings only a little. With the army mobilized we spend all we have. Lower something or raise taxes. Click to open the budget.
 alice_alert_research;Nothing is being researched. Click to choose a technology.
 alice_alert_focus;Unused national focuses: $x$. Click for the capital; a focus is set in the province window of a state.
 alice_alert_occupied;Provinces of ours that are occupied or under siege. Click to go there, one after the other.
