@@ -871,6 +871,16 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			if(auto u = state.world.nation_get_upper_house(us, i); u > 0.5f)
 				printf("  %s %.0f/%.0f", text::produce_simple_string(state, i.get_name()).c_str(), u, 100.0f * state.world.nation_get_demographics(us, demographics::to_key(state, i.id)) / std::max(1.0f, state.world.nation_get_demographics(us, demographics::total)));
 		}
+		for(auto& f : t->factions) { // what the story has brought them
+			if(f.lasting)
+				printf("  %c%+.1f", f.color, state.world.nation_get_variables(us, f.lasting));
+		}
+		if(auto p = state.world.nation_get_ruling_party(us); p)
+			printf("  rule %s", text::produce_simple_string(state, state.world.ideology_get_name(state.world.political_party_get_ideology(p))).c_str());
+		for(auto& i : t->ties) {
+			if(flag(i.flag))
+				printf("  %s", i.key.c_str());
+		}
 		printf("\n");
 	};
 	// the careful player's road: r frees the serfs, n stands by the nobility, without either he takes what is most urgent
