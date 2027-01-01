@@ -267,13 +267,7 @@ budget_spending_details estimate_budget_detailed(sys::state& state, dcon::nation
 
 
 balance balance_of_today(sys::state& state, dcon::nation_id n) {
-	static balance last;
-	static dcon::nation_id last_nation;
-	static sys::date last_date;
-	static float last_treasury = -1.f;
 	auto treasury = state.world.nation_get_treasury(n);
-	if(last_nation == n && last_date == state.current_date && last_treasury == treasury)
-		return last;
 	balance r;
 	r.income = economy::estimate_daily_income(state, n);
 	auto d = estimate_budget_detailed(state, n, economy::estimate_next_budget(state, n));
@@ -298,10 +292,6 @@ balance balance_of_today(sys::state& state, dcon::nation_id n) {
 	look(d.interest, "alice_budget_debt_service");
 	if(r.spending > r.income)
 		r.days_left = std::max(0.f, treasury) / (r.spending - r.income);
-	last = r;
-	last_nation = n;
-	last_date = state.current_date;
-	last_treasury = treasury;
 	return r;
 }
 

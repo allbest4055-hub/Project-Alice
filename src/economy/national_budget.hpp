@@ -64,7 +64,7 @@ struct balance {
 	char const* largest_name = ""; // the key of its name
 	float left_over() const { return income - spending; }
 };
-balance balance_of_today(sys::state& state, dcon::nation_id n); // keeps its answer for the day
+balance balance_of_today(sys::state& state, dcon::nation_id n);
 	
 }
 
