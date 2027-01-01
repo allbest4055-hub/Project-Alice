@@ -6636,6 +6636,7 @@ void set_starting_budget(sys::state& state, dcon::nation_id n) {
 	state.world.nation_set_domestic_investment_spending(n, int8_t(0));
 	state.world.nation_set_subsidies_spending(n, int8_t(0));
 	state.world.nation_set_stockpile_spending(n, int8_t(0));
+	state.world.nation_set_construction_spending(n, std::min(state.world.nation_get_construction_spending(n), int8_t(25)));
 	state.world.nation_set_land_spending(n, std::min(state.world.nation_get_land_spending(n), int8_t(15)));
 	state.world.nation_set_naval_spending(n, std::min(state.world.nation_get_naval_spending(n), int8_t(10)));
 	bound_budget_settings(state, n);
