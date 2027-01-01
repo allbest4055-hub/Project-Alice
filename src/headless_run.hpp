@@ -1354,7 +1354,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	bool own_money = parts.find('m') != std::string::npos; // the real treasury of a country that nobody looks after
 	if(own_money)
 		economy::set_starting_budget(state, us); // as a campaign does for a player
-	int32_t ready_days = 0, too_strong = 0, too_poor = 0;
+	int32_t ready_days = 0, too_strong = 0, too_poor = 0, short_of_money = 0;
 	dcon::ideology_id tsarists;
 	for(auto i : state.world.in_ideology) {
 		if(state.to_string_view(i.get_name()) == "reactionary")
@@ -1376,6 +1376,13 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	}
 	while(second && state.current_date < (quick ? sys::date(sys::year_month_day{ 1838, 1, 2 }, state.start_date) : end())) {
 		report();
+		if(auto d = state.current_date.to_ymd(state.start_date); own_money && d.day == 1 && (d.month == 1 || d.month == 7)) {
+			int32_t finished = 0;
+			for(auto& b : t->boxes)
+				finished += focus_tree::is_done(state, us, b) ? 1 : 0;
+			printf("  MONEY %d-%02d treasury %.0f, projects done %d\n", d.year, d.month, state.world.nation_get_treasury(us), finished);
+			fflush(stdout);
+		}
 		for(auto e : std::vector<event::pending_human_f_n_event>(state.pending_f_n_event)) {
 			auto key = std::string(state.to_string_view(state.world.free_national_event_get_name(e.e)));
 			if(e.n != us || (key != "FOC952_T" && key != "FOC953_T" && key != "FOC954_T"))
@@ -1389,7 +1396,8 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		if(goal_ready()) { // why the last step cannot be taken on this day
 			++ready_days;
 			too_strong += state.world.nation_get_upper_house(us, tsarists) >= 40.0f ? 1 : 0;
-			too_poor += state.world.nation_get_treasury(us) < 75000.0f ? 1 : 0;
+			for(auto& q : ui::requirements_of(state, *t, t->goal)) // whatever it costs by now
+				too_poor += q.metric == "treasury" && !q.met ? 1 : 0;
 		}
 		if(focus_tree::running(state, us, *t) < 0) {
 			if(!own_money)
@@ -1401,6 +1409,21 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 			for(size_t i = 0; i < s.size(); ++i) {
 				if(s[i] == status::available && (t->boxes[i].reveal.empty() || parts.find('r') != std::string::npos) && !avoided(t->boxes[i].key) && (best < 0 || rank(int32_t(i)) < rank(best)))
 					best = int32_t(i);
+			}
+			if(best < 0 && own_money) { // would anything begin if only there were money?
+				for(size_t i = 0; i < s.size(); ++i) {
+					if(s[i] != status::waiting && s[i] != status::available)
+						continue;
+					bool only_money = false, other = false;
+					for(auto& q : ui::requirements_of(state, *t, int32_t(i))) {
+						if(!q.met)
+							(q.metric == "treasury" ? only_money : other) = true;
+					}
+					if(only_money && !other && state.current_date >= t->boxes[i].opens && state.current_date <= t->boxes[i].closes) {
+						++short_of_money;
+						break;
+					}
+				}
 			}
 			if(best >= 0) {
 				command::take_decision(state, us, t->boxes[best].start);
@@ -1430,7 +1453,7 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	}
 	if(second && t->goal >= 0) {
 		bool reached = focus_tree::is_done(state, us, t->boxes[t->goal]);
-		printf("  the end of the question: %s. %d days it could have begun but for the council or the treasury: Tsarists too strong on %d, too poor on %d\n", reached ? "reached" : "NOT reached", ready_days, too_strong, too_poor);
+		printf("  the end of the question: %s. %d days it could have begun but for the council or the treasury: Tsarists too strong on %d, too poor on %d. Days without any project for want of money: %d\n", reached ? "reached" : "NOT reached", ready_days, too_strong, too_poor, short_of_money);
 		if(parts.find('e') != std::string::npos)
 			check(reached, t->boxes[t->goal].key + " is done");
 	}
