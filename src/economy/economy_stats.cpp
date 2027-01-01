@@ -1133,13 +1133,13 @@ float estimate_next_budget(sys::state& state, dcon::nation_id n) {
 
 // Soldiers and the goods of the army follow the prices, and prices rise. In peace the running costs of a player are paid out of his income and a
 // small share of his savings, so that they shrink a little instead of eating everything he has put aside. What he builds is paid on top of it.
-// At war the share is six times as large, so that savings carry an army through a year of it, and with the reserves called up everything may be
+// At war the share is twice as large, and with the reserves called up everything may be
 // spent: some countries are at war with their mountains for half a century. The computer has no such rule.
 float running_costs_limit(sys::state& state, dcon::nation_id n, float admin, float construction) {
 	if(!state.world.nation_get_is_player_controlled(n) || state.world.nation_get_is_mobilized(n))
 		return std::numeric_limits<float>::max();
 	auto income = estimate_daily_income_ai(state, n);
-	auto savings = std::max(0.f, state.world.nation_get_treasury(n)) / (state.world.nation_get_is_at_war(n) ? 60.f : 360.f);
+	auto savings = std::max(0.f, state.world.nation_get_treasury(n)) / (state.world.nation_get_is_at_war(n) ? 180.f : 360.f);
 	return std::max(income + savings - admin, income * 0.5f) + construction; // many officials must not leave the soldiers without bread
 }
 

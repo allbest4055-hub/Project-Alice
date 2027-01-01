@@ -985,6 +985,8 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 		}
 	};
 	bool own_money = parts.find('m') != std::string::npos; // the real treasury of a country that nobody looks after
+	if(own_money)
+		economy::set_starting_budget(state, us); // as a campaign does for a player
 	int32_t ready_days = 0, too_strong = 0, too_poor = 0;
 	dcon::ideology_id tsarists;
 	for(auto i : state.world.in_ideology) {
