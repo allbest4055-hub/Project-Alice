@@ -523,6 +523,40 @@ float pop_vote_weight(sys::state& state, dcon::pop_id p, dcon::nation_id n) {
 	}
 }
 
+// What a story has won or lost for an ideology stands in the variable foc_seats_<ideology>, in hundredths of the house. The yearly
+// count begins with the people behind the seats, so this is added again, and a fifth of it is forgotten every year.
+static void apply_lasting_seats(sys::state& state, dcon::nation_id n) {
+	bool any = false;
+	for(size_t v = 0; v < state.national_definitions.variable_names.size(); ++v) {
+		dcon::national_variable_id var{ dcon::national_variable_id::value_base_t(v) };
+		auto shift = state.world.nation_get_variables(n, var);
+		if(shift == 0.0f)
+			continue;
+		auto name = state.to_string_view(state.national_definitions.variable_names[var]);
+		if(!name.starts_with("foc_seats_"))
+			continue;
+		for(auto i : state.world.in_ideology) {
+			if(state.to_string_view(i.get_name()) != name.substr(10))
+				continue;
+			shift *= 0.8f;
+			if(std::abs(shift) < 0.5f)
+				shift = 0.0f;
+			state.world.nation_set_variables(n, var, shift);
+			state.world.nation_set_upper_house(n, i, std::max(0.0f, state.world.nation_get_upper_house(n, i) + shift));
+			any = true;
+		}
+	}
+	if(!any)
+		return;
+	float total = 0.0f;
+	for(auto i : state.world.in_ideology)
+		total += state.world.nation_get_upper_house(n, i);
+	if(total > 0.0f) {
+		for(auto i : state.world.in_ideology)
+			state.world.nation_set_upper_house(n, i, state.world.nation_get_upper_house(n, i) * 100.0f / total);
+	}
+}
+
 void recalculate_upper_house(sys::state& state, dcon::nation_id n) {
 	/*
 	Every year, the upper house of each nation is updated. If the "same as ruling party" rule is set, the upper house becomes 100%
@@ -681,6 +715,9 @@ void recalculate_upper_house(sys::state& state, dcon::nation_id n) {
 				state.world.nation_set_upper_house(n, rp_ideology, 100.0f);
 		}
 	}
+
+	if((rules & issue_rule::same_as_ruling_party) == 0)
+		apply_lasting_seats(state, n);
 
 	if(n == state.local_player_nation) {
 		notification::post(state, notification::message{

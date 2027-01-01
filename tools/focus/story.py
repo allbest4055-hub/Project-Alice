@@ -8,7 +8,10 @@ if CONDITIONS        script; for "when date" a condition, for versions the choic
 now EFFECTS          happens at once, before the player answers
 text                 the paragraphs up to the first option
 option WORDS / " do EFFECTS" / " say WORDS"      the first option is taken after 30 days without an answer
-silent ID NAME / when tick YEAR STEP / if / do   something that happens every STEP years"""
+when council FACTION PERCENT                      a faction that holds so many seats and does not govern; not more often than every five years
+silent ID NAME / when tick YEAR STEP / if / do   something that happens every STEP years
+silent ID NAME / when once / if / do             once, as soon as the condition holds. With a title it is told in the news, with the
+of DECISION ...                                  factions it moves; these decisions show the same line before they are taken"""
 import re
 
 class Event: pass
@@ -32,7 +35,7 @@ def load(path, parse, tokens, errors):
             if word == 'slot' and not in_text: slot = (e.slots if e else common).setdefault(rest, []); continue
             if word in ('event', 'silent') and re.match(r'\d+ [a-z_0-9]+$', rest):
                 e = Event(); e.id, e.name = int(rest.split()[0]), rest.split()[1]; e.silent = word == 'silent'; e.where = where
-                e.title = e.picture = ''; e.when = None; e.cond = []; e.now = []; e.text = []; e.options = []; e.slots = {}; e.do = []
+                e.title = e.picture = ''; e.when = None; e.cond = []; e.now = []; e.text = []; e.options = []; e.slots = {}; e.do = []; e.of = []
                 events.append(e); o = None; in_text = False; continue
             if word == 'option' and e: o = Event(); o.words = rest; o.do = []; o.say = ''; e.options.append(o); in_text = False; continue
             if in_text: e.text.append(l); continue
@@ -42,6 +45,7 @@ def load(path, parse, tokens, errors):
             elif word == 'title': e.title = rest
             elif word == 'picture': e.picture = rest
             elif word == 'when': e.when = rest.split()
+            elif word == 'of': e.of = rest.split()
             elif word == 'if': e.cond += code(rest, where)
             elif word == 'now': e.now += code(rest, where)
             else: errors.append(f'{where}: what is "{word}"?')
@@ -58,7 +62,7 @@ def load(path, parse, tokens, errors):
         if not (e.title and e.picture and e.text and e.options): errors.append(f'{e.name}: title, picture, text and an option are needed')
         for s in re.findall(r'\{(\w+)\}', e.text):
             if s not in e.slots: errors.append(f'{e.name}: no slot "{s}"')
-        if e.when and e.when[0] not in ('date', 'meter'): errors.append(f'{e.name}: when {e.when[0]}?')
+        if e.when and e.when[0] not in ('date', 'meter', 'council'): errors.append(f'{e.name}: when {e.when[0]}?')
     ids = [e.id for e in events]
     for i in set(ids):
         if ids.count(i) > 1: errors.append(f'event {i} is there twice')

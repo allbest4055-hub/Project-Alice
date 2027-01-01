@@ -125,6 +125,16 @@ public:
 	}
 };
 
+// which factions gain and lose, and which project of ours it is
+static void describe_tie(sys::state& state, text::layout_base& contents, dcon::decision_id id) {
+	auto tie = focus_tree::tie_of(state, state.local_player_nation, id);
+	if(!tie || !state.key_is_localized(tie->line))
+		return;
+	auto box = text::open_layout_box(contents);
+	text::add_to_layout_box(state, contents, box, tie->line);
+	text::close_layout_box(contents, box);
+}
+
 class make_decision : public button_element_base {
 public:
 	sound::audio_instance& get_click_sound(sys::state& state) noexcept override {
@@ -160,6 +170,7 @@ public:
 			effect_description(state, contents, ef, trigger::to_generic(state.local_player_nation),
 				trigger::to_generic(state.local_player_nation), -1, uint32_t(state.current_date.value),
 				uint32_t(state.local_player_nation.index() << 4 ^ id.index()));
+		describe_tie(state, contents, id);
 	}
 
 };
@@ -227,12 +238,14 @@ public:
 class decision_desc : public scrollable_text {
 private:
 	dcon::text_key description;
+	dcon::decision_id decision;
 	void populate_layout(sys::state& state, text::endless_layout& contents) noexcept {
 		auto box = text::open_layout_box(contents);
 		text::substitution_map m;
 		produce_decision_substitutions(state, m, state.local_player_nation);
 		text::add_to_layout_box(state, contents, box, description, m);
 		text::close_layout_box(contents, box);
+		describe_tie(state, contents, decision);
 	}
 
 public:
@@ -245,6 +258,7 @@ public:
 		auto id = retrieve<dcon::decision_id>(state, parent);
 		auto fat_id = dcon::fatten(state.world, id);
 		description = fat_id.get_description();
+		decision = id;
 		auto container = text::create_endless_layout(state, delegate->internal_layout,
 			text::layout_parameters{0, 0, static_cast<int16_t>(base_data.size.x), static_cast<int16_t>(base_data.size.y),
 				base_data.data.text.font_handle, 0, text::alignment::left,

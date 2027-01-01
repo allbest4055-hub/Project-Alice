@@ -62,3 +62,10 @@ alice_focus_msg_forced;Others have decided this for us
 alice_focus_of;of
 alice_focus_anger_up;Anger rises from $x$ to $y$
 alice_focus_anger_down;Anger falls from $x$ to $y$
+alice_focus_of_the_seats;$x$ of 100 seats
+alice_focus_of_the_people;No seats. $x$% of the people agree with them
+alice_focus_they_govern;They form the government
+alice_focus_govern;$x$ govern
+alice_focus_by_our_acts;$x$ seats through our decisions. A fifth of this is forgotten every January
+alice_focus_yearly_count;The seats are counted again every January
+alice_focus_in_council;of the Council of State

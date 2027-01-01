@@ -67,7 +67,24 @@ struct meter {
 struct action {
 	std::string key;
 	dcon::decision_id decision;
+	dcon::ideology_id ideology; // favours this faction
 	dcon::text_key name, about;
+};
+// Who sits in the council. The seats are the upper house of the game itself, so whatever moves it is seen here too
+struct faction {
+	std::string key;
+	dcon::ideology_id ideology;
+	dcon::national_variable_id lasting; // what our acts have brought it, in seats of a hundred
+	bool outside = false; // it has no seats: counted among the people
+	char color = 'W'; // the letter of the text color
+	dcon::text_key name, about;
+};
+// A decision or event of the mod below ours that touches the factions or the tree
+struct tie {
+	std::string key;
+	dcon::national_flag_id flag; // set when it has happened
+	std::vector<dcon::decision_id> decisions; // these show its line
+	dcon::text_key line;
 };
 struct tree {
 	std::string id;
@@ -78,6 +95,9 @@ struct tree {
 	dcon::text_key question_name, question_about;
 	std::vector<meter> meters;
 	std::vector<action> actions;
+	dcon::text_key council_name, council_about;
+	std::vector<faction> factions;
+	std::vector<tie> ties;
 	dcon::decision_id cancel;
 	dcon::text_key name;
 };
@@ -88,6 +108,9 @@ bool is_focus(sys::state& state, dcon::decision_id d); // these stay out of the 
 tree const* tree_of(sys::state& state, dcon::nation_id n); // the one this country can use now, or nothing
 status status_of(sys::state& state, dcon::nation_id n, tree const& t, int32_t index);
 int32_t value_of(sys::state& state, dcon::nation_id n, meter const& m);
+float share_of(sys::state& state, dcon::nation_id n, faction const& f); // of a hundred: of the seats, or of the people
+faction const* faction_of(sys::state& state, dcon::nation_id n, dcon::ideology_id i); // as its country calls it, or nothing
+tie const* tie_of(sys::state& state, dcon::nation_id n, dcon::decision_id d);
 int32_t level_of(meter const& m, int32_t value); // 0 to 5, for its words and its color
 bool is_done(sys::state& state, dcon::nation_id n, box const& b);
 int32_t running(sys::state& state, dcon::nation_id n, tree const& t); // -1: none

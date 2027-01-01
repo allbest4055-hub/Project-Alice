@@ -812,7 +812,59 @@ void describe_meter(sys::state& state, text::layout_base& contents, focus_tree::
 	write_line(state, contents, text::produce_simple_string(state, m.breaking), text::text_color::red);
 }
 
-// The question of the tree, below the boxes: how angry each side is, and what we can do about it
+text::text_color faction_text(focus_tree::faction const& f) {
+	return text::char_to_color(f.color);
+}
+dcon::ideology_id ruling_ideology(sys::state& state) {
+	auto p = state.world.nation_get_ruling_party(state.local_player_nation);
+	return p ? state.world.political_party_get_ideology(p) : dcon::ideology_id{};
+}
+std::vector<int32_t> shares(sys::state& state, focus_tree::tree const& t) {
+	std::vector<int32_t> r;
+	for(auto& f : t.factions)
+		r.push_back(int32_t(std::round(focus_tree::share_of(state, state.local_player_nation, f))));
+	return r;
+}
+std::string signed_number(int32_t v) {
+	return (v > 0 ? "+" : "") + std::to_string(v);
+}
+int32_t lasting_of(sys::state& state, focus_tree::faction const& f) { // what our own acts have brought it
+	return f.lasting ? int32_t(std::round(state.world.nation_get_variables(state.local_player_nation, f.lasting))) : 0;
+}
+void describe_faction(sys::state& state, text::layout_base& contents, focus_tree::faction const& f, int32_t share) {
+	write_line(state, contents, text::produce_simple_string(state, f.name), faction_text(f));
+	text::substitution_map sub;
+	text::add_to_substitution_map(sub, text::variable_type::x, int64_t(share));
+	write_line(state, contents, text::resolve_string_substitution(state, f.outside ? "alice_focus_of_the_people" : "alice_focus_of_the_seats", sub));
+	if(!f.outside && f.ideology == ruling_ideology(state))
+		write_line(state, contents, words(state, "alice_focus_they_govern"), text::text_color::gold);
+	if(auto l = lasting_of(state, f); l != 0) {
+		text::substitution_map sub2;
+		text::add_to_substitution_map(sub2, text::variable_type::x, std::string_view(signed_number(l)));
+		write_line(state, contents, text::resolve_string_substitution(state, "alice_focus_by_our_acts", sub2), l > 0 ? text::text_color::green : text::text_color::red);
+	}
+	auto box = text::open_layout_box(contents);
+	text::add_to_layout_box(state, contents, box, f.about);
+	text::close_layout_box(contents, box);
+}
+// the seats side by side, in the colors of the factions
+void draw_seats(sys::state& state, focus_tree::tree const& t, std::vector<int32_t> const& share, float x, float y, float w, float h) {
+	ogl::render_alpha_colored_rect(state, x, y, w, h, 0.06f, 0.07f, 0.05f, 1.0f);
+	float total = 0.0f;
+	for(size_t i = 0; i < share.size(); ++i)
+		total += t.factions[i].outside ? 0.0f : float(share[i]);
+	auto at = x + 1.0f;
+	for(size_t i = 0; i < share.size() && total > 0.0f; ++i) {
+		if(t.factions[i].outside || share[i] <= 0)
+			continue;
+		auto part = (w - 2.0f) * float(share[i]) / total;
+		auto c = get_text_color(state, faction_text(t.factions[i]));
+		ogl::render_alpha_colored_rect(state, at, y + 1.0f, std::max(1.0f, part - 1.0f), h - 2.0f, c.r * 0.85f, c.g * 0.85f, c.b * 0.85f, 1.0f);
+		at += part;
+	}
+}
+
+// The question of the tree, below the boxes: how angry each side is, and what we can do about it. Under it those who sit in the council
 class question_bar : public element_base {
 	struct place {
 		float x = 0.0f, w = 0.0f;
@@ -822,22 +874,47 @@ class question_bar : public element_base {
 	std::vector<int32_t> values;
 	std::vector<bool> possible;
 	std::vector<place> meter_at, action_at;
+	std::vector<int32_t> buttons_of, favor_of; // the actions beside the meters; the one that favors each faction
+	std::vector<short_text> faction_names, faction_shifts;
+	std::vector<int32_t> share, lasting;
+	std::vector<place> faction_at;
+	int32_t governs = -1;
 	focus_tree::tree const* tree = nullptr;
 	float title_w = 0.0f;
+	static constexpr int32_t council_y = 56;
 
 public:
-	static constexpr int32_t height = 56;
+	static int32_t height_of(focus_tree::tree const& t) { return council_y + (t.factions.empty() ? 0 : 46); }
 	void take(sys::state& state, focus_tree::tree const& t) {
 		auto n = state.local_player_nation;
 		tree = &t;
 		names.resize(t.meters.size());
 		levels.resize(t.meters.size());
 		buttons.resize(t.actions.size());
-		title.resize(1);
+		title.resize(3);
+		buttons_of.clear();
+		for(size_t i = 0; i < t.actions.size(); ++i) {
+			if(!t.actions[i].ideology)
+				buttons_of.push_back(int32_t(i));
+		}
 		values.clear();
 		possible.clear();
 		title[0].write(state, text::produce_simple_string(state, t.question_name), "Arial16");
 		title_w = title[0].width;
+		if(!t.factions.empty()) {
+			title[1].write(state, text::produce_simple_string(state, t.council_name), "Arial16");
+			title_w = std::max(title_w, title[1].width);
+			governs = -1;
+			for(size_t i = 0; i < t.factions.size(); ++i) {
+				if(!t.factions[i].outside && t.factions[i].ideology == ruling_ideology(state))
+					governs = int32_t(i);
+			}
+			text::substitution_map sub;
+			if(governs >= 0)
+				text::add_to_substitution_map(sub, text::variable_type::x, t.factions[governs].name);
+			title[2].write(state, governs >= 0 ? text::resolve_string_substitution(state, "alice_focus_govern", sub) : std::string(" "), "Arial12");
+			title_w = std::max(title_w, title[2].width);
+		}
 		for(size_t i = 0; i < t.meters.size(); ++i) {
 			auto& m = t.meters[i];
 			values.push_back(focus_tree::value_of(state, n, m));
@@ -846,6 +923,10 @@ public:
 		}
 		float buttons_w = 0.0f;
 		for(size_t i = 0; i < t.actions.size(); ++i) {
+			if(t.actions[i].ideology) {
+				possible.push_back(command::can_take_decision(state, n, t.actions[i].decision));
+				continue;
+			}
 			possible.push_back(command::can_take_decision(state, n, t.actions[i].decision));
 			buttons[i].write(state, text::produce_simple_string(state, t.actions[i].name), "Arial14");
 			buttons_w = std::max(buttons_w, buttons[i].width + 20.0f);
@@ -853,21 +934,52 @@ public:
 		action_at.assign(t.actions.size(), place{});
 		meter_at.assign(t.meters.size(), place{});
 		auto x = 14.0f + title_w + 24.0f; // the buttons stand one above the other at the right, the meters share what is between
-		auto right = float(base_data.size.x) - (t.actions.empty() ? 14.0f : buttons_w + 22.0f);
+		auto right = float(base_data.size.x) - (buttons_of.empty() ? 14.0f : buttons_w + 22.0f);
 		for(auto& a : action_at)
 			a = place{ right + 12.0f, buttons_w };
 		auto each = (right - x) / float(std::max(size_t(1), t.meters.size()));
 		for(size_t i = 0; i < meter_at.size(); ++i)
 			meter_at[i] = place{ x + each * float(i), std::min(each - 24.0f, 330.0f) };
+		auto c = t.factions.size();
+		share = shares(state, t);
+		lasting.clear();
+		faction_names.resize(c);
+		faction_shifts.resize(c);
+		faction_at.clear();
+		favor_of.assign(c, -1);
+		auto wide = (float(base_data.size.x) - 14.0f - x) / float(std::max(size_t(1), c));
+		for(size_t i = 0; i < c; ++i) {
+			auto& f = t.factions[i];
+			lasting.push_back(lasting_of(state, f));
+			faction_names[i].write(state, text::produce_simple_string(state, f.name) + "  " + std::to_string(share[i]) + "%", "Arial14");
+			faction_shifts[i].write(state, lasting[i] ? "(" + signed_number(lasting[i]) + ")" : std::string(" "), "Arial12");
+			faction_at.push_back(place{ x + wide * float(i), wide - 6.0f });
+			for(size_t k = 0; k < t.actions.size(); ++k) {
+				if(t.actions[k].ideology == f.ideology)
+					favor_of[i] = int32_t(k);
+			}
+		}
 	}
-	int32_t action_under(int32_t x, int32_t y) const {
-		for(size_t i = 0; i < action_at.size(); ++i) {
-			if(float(x) >= action_at[i].x && float(x) < action_at[i].x + action_at[i].w && y >= 5 + 24 * int32_t(i) && y < 5 + 24 * int32_t(i) + 22)
+	int32_t faction_under(int32_t x, int32_t y) const {
+		for(size_t i = 0; i < faction_at.size(); ++i) {
+			if(y >= council_y && float(x) >= faction_at[i].x && float(x) < faction_at[i].x + faction_at[i].w)
 				return int32_t(i);
 		}
 		return -1;
 	}
-	int32_t meter_under(int32_t x) const {
+	int32_t action_under(int32_t x, int32_t y) const {
+		for(size_t i = 0; i < buttons_of.size(); ++i) {
+			auto& a = action_at[buttons_of[i]];
+			if(float(x) >= a.x && float(x) < a.x + a.w && y >= 5 + 24 * int32_t(i) && y < 5 + 24 * int32_t(i) + 22)
+				return buttons_of[i];
+		}
+		if(auto f = faction_under(x, y); f >= 0)
+			return favor_of[f];
+		return -1;
+	}
+	int32_t meter_under(int32_t x, int32_t y) const {
+		if(y >= council_y)
+			return -1;
 		for(size_t i = 0; i < meter_at.size(); ++i) {
 			if(float(x) >= meter_at[i].x && float(x) < meter_at[i].x + meter_at[i].w)
 				return int32_t(i);
@@ -881,9 +993,10 @@ public:
 			ogl::render_alpha_colored_rect(state, float(x0) + x, float(y0) + y, w, h, c.r, c.g, c.b, 1.0f);
 		};
 		auto w = float(base_data.size.x);
-		bar(0.0f, 0.0f, w, float(height), ogl::color3f{ 0.45f, 0.38f, 0.21f });
-		bar(1.0f, 1.0f, w - 2.0f, float(height) - 2.0f, ogl::color3f{ 0.12f, 0.13f, 0.10f });
-		title[0].draw(state, float(x0) + 14.0f, float(y0) + (float(height) - title[0].height(state)) / 2.0f, ogl::color3f{ 0.97f, 0.89f, 0.66f });
+		auto h = float(height_of(*tree));
+		bar(0.0f, 0.0f, w, h, ogl::color3f{ 0.45f, 0.38f, 0.21f });
+		bar(1.0f, 1.0f, w - 2.0f, h - 2.0f, ogl::color3f{ 0.12f, 0.13f, 0.10f });
+		title[0].draw(state, float(x0) + 14.0f, float(y0) + (float(council_y) - title[0].height(state)) / 2.0f, ogl::color3f{ 0.97f, 0.89f, 0.66f });
 		for(size_t i = 0; i < meter_at.size() && i < tree->meters.size(); ++i) {
 			auto c = anger_colors[focus_tree::level_of(tree->meters[i], values[i])];
 			names[i].draw(state, float(x0) + meter_at[i].x, float(y0) + 8.0f, ogl::color3f{ 0.95f, 0.91f, 0.80f });
@@ -893,8 +1006,29 @@ public:
 		auto mx = int32_t(state.mouse_x_position / state.user_settings.ui_scale) - x0;
 		auto my = int32_t(state.mouse_y_position / state.user_settings.ui_scale) - y0;
 		auto over = state.ui_state.under_mouse == this ? action_under(mx, my) : -1;
-		for(size_t i = 0; i < action_at.size(); ++i) {
-			auto y = 5.0f + 24.0f * float(i);
+		if(!tree->factions.empty()) {
+			bar(10.0f, float(council_y) - 1.0f, w - 20.0f, 1.0f, ogl::color3f{ 0.30f, 0.27f, 0.17f });
+			title[1].draw(state, float(x0) + 14.0f, float(y0) + float(council_y) + 3.0f, ogl::color3f{ 0.97f, 0.89f, 0.66f });
+			if(governs >= 0)
+				title[2].draw(state, float(x0) + 14.0f, float(y0) + float(council_y) + 23.0f, get_text_color(state, faction_text(tree->factions[governs])));
+			for(size_t i = 0; i < faction_at.size() && i < tree->factions.size(); ++i) {
+				auto& p = faction_at[i];
+				auto c = get_text_color(state, faction_text(tree->factions[i]));
+				auto y = float(council_y) + 4.0f;
+				bool can = favor_of[i] >= 0 && possible[favor_of[i]];
+				bar(p.x, y, p.w, 21.0f, int32_t(i) == governs ? ogl::color3f{ 0.87f, 0.73f, 0.38f } : can ? ogl::color3f{ 0.50f, 0.44f, 0.26f } : ogl::color3f{ 0.28f, 0.28f, 0.22f });
+				bar(p.x + 1.0f, y + 1.0f, p.w - 2.0f, 19.0f, can && favor_of[i] == over ? ogl::color3f{ 0.32f, 0.33f, 0.23f } : ogl::color3f{ 0.17f, 0.18f, 0.14f });
+				bar(p.x + 5.0f, y + 6.0f, 9.0f, 9.0f, c);
+				faction_names[i].draw(state, float(x0) + p.x + 19.0f, float(y0) + y + (21.0f - faction_names[i].height(state)) / 2.0f, ogl::color3f{ 0.95f, 0.91f, 0.80f });
+				if(lasting[i])
+					faction_shifts[i].draw(state, float(x0) + p.x + p.w - 5.0f - faction_shifts[i].width, float(y0) + y + (21.0f - faction_shifts[i].height(state)) / 2.0f, get_text_color(state, lasting[i] > 0 ? text::text_color::green : text::text_color::red));
+			}
+			auto& a = faction_at.front();
+			draw_seats(state, *tree, share, float(x0) + a.x, float(y0) + float(council_y) + 29.0f, faction_at.back().x + faction_at.back().w - a.x, 10.0f);
+		}
+		for(size_t k = 0; k < buttons_of.size(); ++k) {
+			auto i = size_t(buttons_of[k]);
+			auto y = 5.0f + 24.0f * float(k);
 			auto edge = possible[i] ? ogl::color3f{ 0.76f, 0.64f, 0.33f } : ogl::color3f{ 0.30f, 0.30f, 0.24f };
 			bar(action_at[i].x, y, action_at[i].w, 22.0f, edge);
 			bar(action_at[i].x + 1.0f, y + 1.0f, action_at[i].w - 2.0f, 20.0f, possible[i] ? (int32_t(i) == over ? ogl::color3f{ 0.34f, 0.34f, 0.24f } : ogl::color3f{ 0.23f, 0.25f, 0.18f }) : ogl::color3f{ 0.14f, 0.15f, 0.12f });
@@ -919,11 +1053,12 @@ public:
 	}
 	void tooltip_position(sys::state& state, int32_t x, int32_t y, int32_t& ident, urect& subrect) noexcept override {
 		auto a = action_under(x, y);
-		auto m = meter_under(x);
-		ident = a >= 0 ? 100 + a : m;
+		auto m = meter_under(x, y);
+		auto f = faction_under(x, y);
+		ident = f >= 0 ? 200 + f : a >= 0 ? 100 + a : y >= council_y ? 300 : m;
 		subrect.top_left = get_absolute_location(state, *this);
 		subrect.size = base_data.size;
-		auto p = a >= 0 ? action_at[a] : m >= 0 ? meter_at[m] : place{ 0.0f, float(base_data.size.x) };
+		auto p = f >= 0 ? faction_at[f] : a >= 0 ? action_at[a] : m >= 0 ? meter_at[m] : place{ 0.0f, float(base_data.size.x) };
 		subrect.top_left.x += int16_t(p.x);
 		subrect.size.x = int16_t(p.w);
 	}
@@ -931,6 +1066,12 @@ public:
 		if(!tree)
 			return;
 		auto n = state.local_player_nation;
+		auto who = faction_under(x, y);
+		if(who >= 0) {
+			describe_faction(state, contents, tree->factions[who], share[who]);
+			if(favor_of[who] >= 0)
+				text::add_line_break_to_layout(state, contents);
+		}
 		if(auto i = action_under(x, y); i >= 0) {
 			auto& a = tree->actions[i];
 			write_line(state, contents, text::produce_simple_string(state, a.name), text::text_color::yellow);
@@ -939,8 +1080,11 @@ public:
 			text::close_layout_box(contents, box);
 			if(auto k = state.world.decision_get_allow(a.decision); k)
 				trigger_description(state, contents, k, trigger::to_generic(n), trigger::to_generic(n), -1);
-		} else if(auto m = meter_under(x); m >= 0) {
+		} else if(auto m = meter_under(x, y); m >= 0) {
 			describe_meter(state, contents, tree->meters[m], values[m]);
+		} else if(y >= council_y) {
+			if(who < 0)
+				write_line(state, contents, text::produce_simple_string(state, tree->council_about));
 		} else {
 			auto box = text::open_layout_box(contents);
 			text::add_to_layout_box(state, contents, box, tree->question_about);
@@ -1065,11 +1209,12 @@ public:
 		int32_t page_x = base_data.size.x - page_w - 12;
 		canvas->base_data.position = canvas_place;
 		bool asked = canvas->tree && !canvas->tree->meters.empty();
-		auto below = asked ? question_bar::height + 6 : 0;
+		auto bar_h = asked ? question_bar::height_of(*canvas->tree) : 0;
+		auto below = asked ? bar_h + 6 : 0;
 		canvas->base_data.size = xy_pair{ int16_t(page_x - 12 - 10), int16_t(inner_h - below) };
 		question->set_visible(state, asked);
-		question->base_data.position = xy_pair{ canvas_place.x, int16_t(canvas_place.y + inner_h - question_bar::height) };
-		question->base_data.size = xy_pair{ int16_t(page_x - 12 - 10), int16_t(question_bar::height) };
+		question->base_data.position = xy_pair{ canvas_place.x, int16_t(canvas_place.y + inner_h - bar_h) };
+		question->base_data.size = xy_pair{ int16_t(page_x - 12 - 10), int16_t(bar_h) };
 		canvas->keep_in_sight();
 		page->base_data.position = xy_pair{ int16_t(page_x), 44 };
 		page->base_data.size = xy_pair{ int16_t(page_w), int16_t(inner_h) };
@@ -1287,6 +1432,8 @@ struct watcher {
 	std::vector<focus_tree::status> states;
 	std::vector<int32_t> days;
 	std::vector<int32_t> anger;
+	std::vector<int32_t> council;
+	std::vector<bool> tied;
 
 	// the news bears the name of the project; a message keeps only a pointer to its title, so the names stay here
 	void tell(sys::state& state, focus_tree::box const& b, std::function<void(sys::state&, text::layout_base&)>&& body) {
@@ -1345,6 +1492,35 @@ struct watcher {
 					describe_meter(st, contents, m, now);
 				});
 			}
+			bool told = false; // the news of a project says itself what it did to the factions
+			for(size_t i = 0; i < states.size(); ++i)
+				told = told || (states[i] != focus_tree::status::done && s.states[i] == focus_tree::status::done);
+			std::vector<std::string> causes;
+			for(size_t i = 0; i < t.ties.size() && i < tied.size(); ++i) {
+				if(!tied[i] && t.ties[i].flag && state.world.nation_get_flag_variables(state.local_player_nation, t.ties[i].flag) && state.key_is_localized(t.ties[i].line))
+					causes.push_back(text::produce_simple_string(state, t.ties[i].line));
+			}
+			auto house = shares(state, t);
+			bool moved = false;
+			for(size_t i = 0; i < house.size() && i < council.size(); ++i)
+				moved = moved || (!t.factions[i].outside && std::abs(house[i] - council[i]) >= 1);
+			if(house.size() == council.size() && (!causes.empty() || (moved && !told))) {
+				auto before = council;
+				auto factions = t.factions;
+				bool new_year = state.current_date.to_ymd(state.start_date).year != day.to_ymd(state.start_date).year;
+				tell(state, std::string(state.to_string_view(t.council_name)), [causes, before, house, factions, new_year](sys::state& st, text::layout_base& contents) {
+					for(size_t i = 0; i < factions.size(); ++i) {
+						if(factions[i].outside)
+							continue;
+						auto by = house[i] - before[i];
+						write_line(st, contents, text::produce_simple_string(st, factions[i].name) + ": " + std::to_string(house[i]) + "%" + (by ? " (" + signed_number(by) + ")" : std::string()), by > 0 ? text::text_color::green : by < 0 ? text::text_color::red : text::text_color::white);
+					}
+					if(new_year && causes.empty())
+						write_line(st, contents, words(st, "alice_focus_yearly_count"), text::text_color::light_grey);
+					for(auto& c : causes)
+						write_line(st, contents, c);
+				});
+			}
 			for(auto i : s.due()) {
 				auto before = days[i];
 				auto now = s.times[i].days;
@@ -1374,6 +1550,10 @@ struct watcher {
 		anger.clear();
 		for(auto& m : t.meters)
 			anger.push_back(focus_tree::value_of(state, state.local_player_nation, m));
+		council = shares(state, t);
+		tied.clear();
+		for(auto& i : t.ties)
+			tied.push_back(i.flag && state.world.nation_get_flag_variables(state.local_player_nation, i.flag));
 		days.resize(s.times.size());
 		for(size_t i = 0; i < days.size(); ++i)
 			days[i] = s.times[i].days;
@@ -1429,6 +1609,8 @@ public:
 class question_panel : public element_base {
 	std::vector<short_text> names, levels;
 	std::vector<int32_t> values;
+	std::vector<int32_t> share;
+	std::vector<short_text> seats;
 	focus_tree::tree const* tree = nullptr;
 
 public:
@@ -1445,7 +1627,11 @@ public:
 			names[i].write(state, text::produce_simple_string(state, m.name), "Arial12");
 			levels[i].write(state, std::to_string(values[i]), "Arial12");
 		}
-		base_data.size.y = int16_t(6 + 17 * int32_t(t->meters.size()));
+		base_data.size.y = int16_t(6 + 17 * int32_t(t->meters.size()) + (t->factions.empty() ? 0 : 19));
+		share = shares(state, *t);
+		seats.resize(t->factions.size());
+		for(size_t i = 0; i < seats.size(); ++i)
+			seats[i].write(state, std::to_string(share[i]), "Arial12");
 	}
 	bool shown() const { return tree != nullptr; }
 	void render(sys::state& state, int32_t x, int32_t y) noexcept override {
@@ -1458,6 +1644,22 @@ public:
 			names[i].draw(state, float(x) + 7.0f, at, ogl::color3f{ 0.93f, 0.89f, 0.78f });
 			levels[i].draw(state, float(x + base_data.size.x) - 8.0f - levels[i].width, at, ogl::color3f{ 0.93f, 0.89f, 0.78f });
 			draw_meter(state, tree->meters[i], values[i], float(x) + 64.0f, at + 4.0f, float(base_data.size.x) - 64.0f - 28.0f, 9.0f);
+		}
+		if(tree->factions.empty())
+			return;
+		auto at = float(y) + 4.0f + 17.0f * float(tree->meters.size()); // the council: a bar with the percentages in it
+		auto from = float(x) + 7.0f, w = float(base_data.size.x) - 14.0f;
+		draw_seats(state, *tree, share, from, at, w, 15.0f);
+		float total = 0.0f;
+		for(size_t i = 0; i < share.size(); ++i)
+			total += tree->factions[i].outside ? 0.0f : float(share[i]);
+		for(size_t i = 0; i < share.size() && total > 0.0f; ++i) {
+			if(tree->factions[i].outside)
+				continue;
+			auto part = w * float(share[i]) / total;
+			if(part > seats[i].width + 4.0f)
+				seats[i].draw(state, from + (part - seats[i].width) / 2.0f, at + (15.0f - seats[i].height(state)) / 2.0f, ogl::color3f{ 0.06f, 0.06f, 0.05f });
+			from += part;
 		}
 	}
 	message_result test_mouse(sys::state& state, int32_t x, int32_t y, mouse_probe_type type) noexcept override {
@@ -1477,6 +1679,14 @@ public:
 		for(size_t i = 0; i < tree->meters.size(); ++i) {
 			describe_meter(state, contents, tree->meters[i], values[i]);
 			text::add_line_break_to_layout(state, contents);
+		}
+		if(tree->factions.empty())
+			return;
+		write_line(state, contents, text::produce_simple_string(state, tree->council_name), text::text_color::gold);
+		for(size_t i = 0; i < tree->factions.size(); ++i) {
+			auto& f = tree->factions[i];
+			auto l = lasting_of(state, f);
+			write_line(state, contents, text::produce_simple_string(state, f.name) + ": " + std::to_string(share[i]) + "%" + (l ? " (" + signed_number(l) + ")" : std::string()), faction_text(f));
 		}
 	}
 };

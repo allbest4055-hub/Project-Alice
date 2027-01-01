@@ -1,4 +1,5 @@
 #include "focus_tree.hpp"
+#include "demographics.hpp"
 #include "simple_fs.hpp"
 #include "system_state.hpp"
 #include "triggers.hpp"
@@ -38,6 +39,13 @@ static void read_layout(sys::state& state, std::string_view content, tree& t) {
 		}
 		return -1;
 	};
+	auto ideology = [&](std::string_view name) {
+		for(auto i : state.world.in_ideology) {
+			if(state.to_string_view(i.get_name()) == name)
+				return i.id;
+		}
+		return dcon::ideology_id{};
+	};
 	struct link { size_t box; int32_t kind; std::vector<std::string> names; };
 	std::vector<link> found;
 	size_t pos = 0;
@@ -75,7 +83,29 @@ static void read_layout(sys::state& state, std::string_view content, tree& t) {
 		} else if(w[0] == "action" && w.size() > 1) {
 			action a;
 			a.key = std::string(w[1]);
+			a.ideology = w.size() > 2 ? ideology(w[2]) : dcon::ideology_id{};
 			t.actions.push_back(std::move(a));
+		} else if(w[0] == "council" && w.size() > 1) {
+			t.council_name = state.lookup_key(w[1]);
+			t.council_about = state.lookup_key(std::string(w[1]) + "_tt");
+		} else if(w[0] == "faction" && w.size() > 3) { // key, ideology, color, outside
+			faction f;
+			f.key = std::string(w[1]);
+			f.ideology = ideology(w[2]);
+			f.color = w[3][0];
+			f.outside = w.size() > 4;
+			if(f.ideology)
+				t.factions.push_back(std::move(f));
+		} else if(w[0] == "tie" && w.size() > 1) { // key, then the decisions that show its line
+			tie i;
+			i.key = std::string(w[1]);
+			for(size_t k = 2; k < w.size(); ++k) {
+				state.world.for_each_decision([&](dcon::decision_id d) {
+					if(state.to_string_view(state.world.decision_get_name(d)) == std::string(w[k]) + "_title")
+						i.decisions.push_back(d);
+				});
+			}
+			t.ties.push_back(std::move(i));
 		} else if(w[0] == "focus" && w.size() > 3) {
 			box b;
 			b.key = std::string(w[1]);
@@ -209,6 +239,19 @@ void load(sys::state& state) {
 				m.words[i] = state.lookup_key(m.key + "_" + std::to_string(i));
 		}
 		std::erase_if(t.meters, [](meter const& m) { return !m.variable; }); // an old scenario does not know it
+		for(auto& f : t.factions) {
+			for(size_t i = 0; i < state.national_definitions.variable_names.size(); ++i) {
+				dcon::national_variable_id v{ dcon::national_variable_id::value_base_t(i) };
+				if(state.to_string_view(state.national_definitions.variable_names[v]) == "foc_seats_" + std::string(state.to_string_view(state.world.ideology_get_name(f.ideology))))
+					f.lasting = v;
+			}
+			f.name = state.lookup_key(f.key);
+			f.about = state.lookup_key(f.key + "_tt");
+		}
+		for(auto& i : t.ties) {
+			i.flag = flag(i.key);
+			i.line = state.lookup_key(i.key + "_tt");
+		}
 		for(auto& a : t.actions) {
 			a.decision = decision(a.key);
 			a.name = state.lookup_key(a.key + "_title");
@@ -266,6 +309,33 @@ static bool allowed(sys::state& state, dcon::nation_id n, dcon::decision_id d) {
 
 int32_t value_of(sys::state& state, dcon::nation_id n, meter const& m) {
 	return std::clamp(int32_t(std::lround(state.world.nation_get_variables(n, m.variable))) + m.start, 0, m.breaks);
+}
+float share_of(sys::state& state, dcon::nation_id n, faction const& f) {
+	if(!f.outside)
+		return state.world.nation_get_upper_house(n, f.ideology);
+	return 100.0f * state.world.nation_get_demographics(n, demographics::to_key(state, f.ideology)) / std::max(1.0f, state.world.nation_get_demographics(n, demographics::total));
+}
+static tree const* council_of(sys::state& state, dcon::nation_id n) {
+	auto t = tree_of(state, n);
+	return t && !t->factions.empty() ? t : nullptr;
+}
+faction const* faction_of(sys::state& state, dcon::nation_id n, dcon::ideology_id i) {
+	if(auto t = council_of(state, n); t) {
+		for(auto& f : t->factions) {
+			if(f.ideology == i && !f.outside)
+				return &f;
+		}
+	}
+	return nullptr;
+}
+tie const* tie_of(sys::state& state, dcon::nation_id n, dcon::decision_id d) {
+	if(auto t = council_of(state, n); t) {
+		for(auto& i : t->ties) {
+			if(std::find(i.decisions.begin(), i.decisions.end(), d) != i.decisions.end())
+				return &i;
+		}
+	}
+	return nullptr;
 }
 int32_t level_of(meter const& m, int32_t value) {
 	return value >= m.breaks ? 5 : std::clamp(value * 5 / m.breaks, 0, 4);

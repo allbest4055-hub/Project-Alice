@@ -54,7 +54,7 @@ KINDS = ('trouble', 'setback', 'lasting')
 class Focus: pass
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('tree'); ap.add_argument('out'); ap.add_argument('--texts'); ap.add_argument('--story')
+    ap = argparse.ArgumentParser(); ap.add_argument('tree'); ap.add_argument('out'); ap.add_argument('--texts'); ap.add_argument('--story', nargs='+', default=[])
     a = ap.parse_args()
     root, _ = parse(tokens(open(a.tree, encoding='utf-8').read())); tree = get(root, 'tree')
     if tree is None: raise SystemExit('no tree = { } in the file')
@@ -93,7 +93,17 @@ def main():
     if question and a.texts:
         for s in ('', '_tt'):
             if f'foc_{tid}_question{s}' not in texts: errors.append(f'text foc_{tid}_question{s} is missing')
-    told = stories.load(a.story, parse, tokens, errors) if a.story else []
+    # the council: every faction is an ideology of the game, and its seats are the seats of the upper house
+    factions = {}
+    for b in every(question or [], 'faction'):
+        c = Focus(); c.id, c.ideology, c.color = get(b, 'id'), get(b, 'ideology'), get(b, 'color'); c.outside = get(b, 'outside') == 'yes'; c.name = f'foc_{tid}_f_{c.id}'; factions[c.id] = c
+        for s in ('', '_tt'):
+            if a.texts and c.name + s not in texts: errors.append(f'faction {c.id}: text {c.name}{s} is missing')
+    if factions and a.texts:
+        for s in (f'foc_{tid}_council', f'foc_{tid}_council_tt', 'foc_council_word', 'foc_cities_word', 'foc_fulfils_word', 'foc_already_word'):
+            if s not in texts: errors.append(f'text {s} is missing')
+    told = [e for s in a.story for e in stories.load(s, parse, tokens, errors)]
+    for i in {e.id for e in told if sum(o.id == e.id for o in told) > 1}: errors.append(f'event {i} is there twice')
     scenes = {}
     for e in told: scenes.setdefault(e.name, []).append(e)
     def at(m, v): return ('check_variable', [('which', m.name), ('value', str(int(v) - m.start))]) # the variable begins at 0, the meter at its start
@@ -105,6 +115,34 @@ def main():
             if v > 0: r.append(('if', [('limit', [at(m, m.breaks)]), ('set_variable', [('which', m.name), ('value', str(m.breaks - m.start))])]))
             if v < 0: r.append(('if', [('limit', [('NOT', [at(m, 0)])]), ('set_variable', [('which', m.name), ('value', str(-m.start))])]))
         return r
+    def seat(b): # {faction: seats}
+        r = {}
+        for k, v in b:
+            if k not in factions: errors.append(f'no faction "{k}"')
+            else: r[k] = int(v)
+        if sum(v for k, v in r.items() if not factions[k].outside): errors.append(f'seats {r}: what one faction gains another must lose')
+        return r
+    def sit(b): # the seats of today, and what the yearly count adds again. The gains first, as the engine then makes the others smaller
+        r, now = [], []
+        for k, v in sorted(seat(b).items(), key=lambda x: -x[1]):
+            f = factions[k]
+            if not v: continue
+            if f.outside: now.append(('any_pop', [('limit', [('OR', [('type', t) for t in ('clerks', 'clergymen', 'craftsmen')])]), ('ideology', [('value', f.ideology), ('factor', '%g' % (0.03 * v))])])); continue
+            r.append(('change_variable', [('which', 'foc_seats_' + f.ideology), ('value', str(v))]))
+            now.append(('upper_house', [('ideology', f.ideology), ('value', '%g' % (v / 100))]))
+        return r + ([('hidden_tooltip', now)] if now else [])
+    def seats(b): # {faction: change}, for the words
+        r = {}
+        for k, v in b or []:
+            for i, c in (seat(v) if k == 'seats' else seats(get(RAW.get(v, []), 'result')) if k == 'complete' else {}).items(): r[i] = r.get(i, 0) + c
+        return r
+    def house(b):
+        s = seats(b); n = lambda c: ('\u00a7G+' if c > 0 else '\u00a7R') + f'{c}\u00a7!'; t = lambda i: f'\u00a7{factions[i].color}{texts.get(factions[i].name, i)}\u00a7!'
+        r = ', '.join(f'{t(i)} {n(c)}' for i, c in s.items() if c and not factions[i].outside)
+        r = [texts.get('foc_council_word', '') + ' ' + r] if r else []
+        for i, c in s.items():
+            if c and factions[i].outside: r.append(f'{texts.get("foc_cities_word", "")} {t(i)} {n(c)}')
+        return '\\n'.join(r)
     def moves(b): # {meter: change}, for the words
         r = {}
         for k, v in b or []:
@@ -114,6 +152,8 @@ def main():
                 for i, c in moves(get(RAW.get(v, []), 'result')).items(): r[i] = r.get(i, 0) + c
         return r
     def spoken(b):
+        return '\\n'.join(x for x in [angers(b), house(b)] if x)
+    def angers(b):
         return '\\n'.join(f'{texts.get(meters[i].name, i)}: {texts.get("foc_meter_word", "anger")} ' + ('\u00a7R+' if c > 0 else '\u00a7G') + f'{c}\u00a7!' for i, c in moves(b).items() if c and i in meters)
     RAW = {}; called = set()
     def expand(b, depth=0):
@@ -121,6 +161,7 @@ def main():
         if depth > 12: errors.append('effects that call each other in a circle'); return r
         for k, v in b or []:
             if k == 'meter': r += move(v)
+            elif k == 'seats': r += sit(v)
             elif k == 'meter_at': r += [at(meters[i], c) for i, c in v if i in meters]
             elif k == 'story':
                 w = words(v); called.add(w[0]); days = w[1] if len(w) > 1 else '1'
@@ -346,7 +387,7 @@ def main():
         evs.append([('id', str(first + 980 + n)), ('title', f'"foc_{tid}_{k}_ends"'), ('trigger', owner + [('has_country_modifier', f'foc_{tid}_{k}')] + cond), ('mean_time_to_happen', [('days', '1')]),
             ('immediate', [('remove_country_modifier', f'foc_{tid}_{k}')])])
     # the story
-    st_ev, st_text = [], {}
+    st_ev, st_text, ties = [], {}, []
     def opening(e, i): # what makes it come by itself
         if not e.when: return [('is_triggered_only', 'yes')]
         once = f'foc_{tid}_s_{e.name}'
@@ -354,10 +395,20 @@ def main():
             try: first_m, last_m = month(e.when[1]), month(e.when[3], True)
             except (ValueError, IndexError): errors.append(f'{e.name}: when date Y.M to Y.M'); return []
             return [('trigger', owner + since(first_m) + NOT(since(following(last_m))) + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')])]
+        if e.when[0] == 'council':
+            if len(e.when) != 3 or e.when[1] not in factions: errors.append(f'{e.name}: when council FACTION PERCENT'); return []
+            f = factions[e.when[1]]
+            return [('trigger', owner + [('year', str(y0 + 1)), ('NOT', [('year', str(y1))]), ('upper_house', [('ideology', f.ideology), ('value', '%g' % (int(e.when[2]) / 100))]), ('NOT', [('ruling_party_ideology', f.ideology)]), ('NOT', [('has_country_modifier', f'foc_{tid}_council_asked')])] + expand(e.cond)), ('mean_time_to_happen', [('days', '60')])]
         if e.when[1] not in meters: errors.append(f'{e.name}: no meter "{e.when[1]}"'); return []
         return [('trigger', owner + [at(meters[e.when[1]], meters[e.when[1]].breaks)] + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')])]
     for e in told:
         once = f'foc_{tid}_s_{e.name}'
+        if e.silent and e.when == ['once']:
+            st_ev.append([('id', str(e.id)), ('title', f'"foc_{tid}_st_{e.name}"'), ('trigger', owner + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')]), ('immediate', [('set_country_flag', once)] + expand(e.do))])
+            if e.title:
+                done = [texts.get('foc_fulfils_word', '') + f' \u00a7Y{texts.get(F[v].name + "_title", v)}\u00a7!' for k, v in e.do if k == 'complete' and v in F]
+                st_text[once + '_tt'] = '\\n'.join([f'\u00a7Y{e.title}\u00a7!'] + [x for x in [spoken(e.do)] if x] + done); ties.append((once, e.of))
+            continue
         if e.silent:
             y, step = int(e.when[1]), float(e.when[2]); i2 = free; free += 1
             again = [('if', [('limit', NOT([('year', str(y1))]) + expand(e.cond))] + expand(e.do) + [('country_event', [('id', str(i2)), ('days', str(round(365 * step)))])])]
@@ -369,13 +420,14 @@ def main():
             if e.when and c: errors.append(f'{e.name}: a scene that comes by itself cannot have versions'); break
             T = f'FOC{i}'
             ev = [('id', str(i)), ('title', f'"{T}_T"'), ('desc', f'"{T}_D"'), ('picture', e.picture if e.picture[0] == '"' else f'"cna_rus_{e.picture}"')] + opening(e, i)
-            if e.when or e.now: ev.append(('immediate', ([('set_country_flag', once)] if e.when else []) + expand(e.now)))
+            by_council = e.when and e.when[0] == 'council'
+            if e.when or e.now: ev.append(('immediate', ([('add_country_modifier', [('name', f'foc_{tid}_council_asked'), ('duration', '1825')])] if by_council else [('set_country_flag', once)] if e.when else []) + expand(e.now)))
             st_text[T + '_T'] = e.title; st_text[T + '_D'] = text
             for n, o in enumerate(e.options):
                 name = f'{T}_{"ABCDE"[n]}'
                 ev.append(('option', [('name', f'"{name}"')] + (expand(o.do) or [('prestige', '0')]) + ([('clr_country_flag', once)] if e.when and e.when[0] == 'meter' else [])))
                 st_text[name] = o.words
-                words_of = [w for w in (o.say, spoken(o.do)) if w]
+                before_it = spoken(e.now); words_of = [w for w in (o.say, spoken(o.do), texts.get('foc_already_word', '') + '\\n' + before_it if before_it else '') if w]
                 if words_of: st_text[name + '_tt'] = '\\n'.join(words_of)
             st_ev.append(ev)
     for c in acts: # between the projects; one a year
@@ -420,7 +472,10 @@ def main():
     if question:
         lay += f'question foc_{tid}_question\n'
         for m in meters.values(): lay += f'meter {m.name} {m.start} {m.breaks}\n'
-        for c in acts: lay += f'action {c.name}\n'
+        for c in acts: lay += f'action {c.name}' + (f' {factions[get(c.b, "faction")].ideology}' if get(c.b, 'faction') else '') + '\n'
+        if factions: lay += f'council foc_{tid}_council\n'
+        for c in factions.values(): lay += f'faction {c.name} {c.ideology} {c.color}' + (' outside' if c.outside else '') + '\n'
+        for k, d in ties: lay += ' '.join(['tie', k] + d) + '\n'
     for f in order:
         lay += f'focus {f.name} {f.x} {f.y} icon {f.icon} days {f.days}\n'
         if f.after: lay += '\tafter ' + ' '.join(F[o].name for o in f.after) + '\n'
@@ -437,14 +492,16 @@ def main():
     if a.texts:
         t = dict(texts)
         for f in order:
-            if moves(get(RAW[f.id], 'result')): t[f.name + '_result'] += '\\n' + spoken(get(RAW[f.id], 'result'))
+            if spoken(get(RAW[f.id], 'result')): t[f.name + '_result'] += '\\n' + spoken(get(RAW[f.id], 'result'))
+            elif factions: warnings.append(f'{f.id}: no faction gains or loses')
+            if f.due and f.leads and house(get(RAW[f.id], 'missed')): t[f.name + '_penalty'] += '\\n' + house(get(RAW[f.id], 'missed'))
             n = texts[f.name + '_title']; t[f.name + '_done'] = n; t[f.name + '_run'] = n + ' (under way)'; t[f.name + '_upkeep'] = n
             if f.due:
                 t[f.name + '_missed'] = n + ' (missed)'; t[f.name + '_late'] = n + ' (late)'; t[f.name + '_void'] = n + ' (no longer needed)'
                 t.setdefault(f.name + '_missed_title', n)
         t[busy] = 'Another project is under way'; t.update(st_text)
         for c in acts:
-            if moves(get(c.b, 'effect')): t[c.name + '_desc'] += '\\n' + spoken(get(c.b, 'effect'))
+            if spoken(get(c.b, 'effect')): t[c.name + '_desc'] += '\\n' + spoken(get(c.b, 'effect'))
         if acts: t[f'foc_{tid}_act_rest'] = texts.get(f'foc_{tid}_act_rest', 'The court has had its say for this year')
         t.setdefault('foc_stopped_ok', 'So be it.'); t.setdefault('foc_missed_ok', 'We shall answer for it.')
         open(f'{a.out}/localisation/00_foc_{tid}.csv', 'wb').write(('CODE;ENGLISH;X\r\n' + ''.join(f'{k};{v};X\r\n' for k, v in t.items())).encode('cp1252', 'replace'))

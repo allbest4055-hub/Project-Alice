@@ -1,3 +1,4 @@
+#include "focus_tree.hpp"
 #include "gui_effect_tooltips.hpp"
 #include "dcon_generated_ids.hpp"
 #include "gui_event.hpp"
@@ -5750,7 +5751,8 @@ uint32_t ef_upper_house(EFFECT_DISPLAY_PARAMS) {
 	{
 		auto box = text::open_layout_box(layout, indentation);
 		text::substitution_map m;
-		text::add_to_substitution_map(m, text::variable_type::text, ws.world.ideology_get_name(trigger::payload(tval[1]).ideo_id));
+		auto f = focus_tree::faction_of(ws, ws.local_player_nation, trigger::payload(tval[1]).ideo_id);
+		text::add_to_substitution_map(m, text::variable_type::text, f ? f->name : ws.world.ideology_get_name(trigger::payload(tval[1]).ideo_id));
 		text::localised_format_box(ws, layout, box, "uh_support_for_blank", m);
 		text::add_space_to_layout_box(ws, layout, box);
 		display_value(text::fp_percentage{ trigger::read_float_from_payload(tval + 2) }, true, ws, layout, box);

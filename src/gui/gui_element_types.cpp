@@ -593,6 +593,8 @@ static ogl::color3f get_classic_text_color(sys::state& state, text::text_color t
 		return ogl::color3f{0.2f, 0.2f, 0.8f};
 	case text::text_color::orange:
 		return ogl::color3f{1.f, 0.7f, 0.1f};
+	case text::text_color::sea_green:
+		return ogl::color3f{0.42f, 0.80f, 0.68f};
 	case text::text_color::lilac:
 		return ogl::color3f{0.8f, 0.7f, 0.3f};
 	case text::text_color::light_grey:

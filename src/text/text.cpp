@@ -31,6 +31,8 @@ text_color char_to_color(char in) {
 		return text_color::light_blue;
 	case 'g':
 		return text_color::dark_blue;
+	case 'S':
+		return text_color::sea_green;
 	case 'L':
 		return text_color::lilac;
 	case 'O':

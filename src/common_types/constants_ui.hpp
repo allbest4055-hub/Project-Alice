@@ -17,7 +17,8 @@ enum class text_color : uint8_t {
 	dark_green,
 	gold,
 	reset,
-	brown
+	brown,
+	sea_green
 };
 enum class alignment : uint8_t {
 	left, right, center
