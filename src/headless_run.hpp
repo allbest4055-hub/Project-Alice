@@ -860,8 +860,15 @@ inline int run_focus_clock_test(sys::state& state, std::string const& tag, std::
 	};
 	auto flag = [&](dcon::national_flag_id f) { return f && state.world.nation_get_flag_variables(us, f); };
 	auto end = [&]() { return t->eras.back().until + 40; };
+	std::string governed;
 	auto report = [&]() { // once a year: how the question of the tree stands
 		auto d = state.current_date.to_ymd(state.start_date);
+		auto now = text::produce_simple_string(state, state.world.ideology_get_name(state.world.political_party_get_ideology(state.world.nation_get_ruling_party(us)))) + ", " + text::produce_simple_string(state, state.world.government_type_get_name(state.world.nation_get_government_type(us)));
+		for(auto i : state.culture_definitions.political_issues)
+			now += ", " + text::produce_simple_string(state, state.world.issue_option_get_name(state.world.nation_get_issues(us, i)));
+		if(now != governed)
+			printf("  %d.%d.%d government: %s\n", d.year, d.month, d.day, now.c_str());
+		governed = now;
 		if(d.month != 1 || d.day != 1 || t->meters.empty())
 			return;
 		printf("  %d", d.year);
