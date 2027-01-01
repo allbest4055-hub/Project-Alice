@@ -405,8 +405,8 @@ def main():
         return [('trigger', owner + [at(meters[e.when[1]], meters[e.when[1]].breaks)] + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')])]
     for e in told:
         once = f'foc_{tid}_s_{e.name}'
-        if e.silent and e.when == ['once']:
-            st_ev.append([('id', str(e.id)), ('title', f'"foc_{tid}_st_{e.name}"'), ('trigger', owner + NOT(FLAG(once)) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')]), ('immediate', [('set_country_flag', once)] + expand(e.do))])
+        if e.silent and e.when in (['once'], ['whenever']):
+            st_ev.append([('id', str(e.id)), ('title', f'"foc_{tid}_st_{e.name}"'), ('trigger', owner + (NOT(FLAG(once)) if e.when == ['once'] else NOT([('year', str(y1))])) + expand(e.cond)), ('mean_time_to_happen', [('days', '1')]), ('immediate', [('set_country_flag', once)] + expand(e.do))])
             if e.title:
                 done = [texts.get('foc_fulfils_word', '') + f' \u00a7Y{texts.get(F[v].name + "_title", v)}\u00a7!' for k, v in e.do if k == 'complete' and v in F]
                 short = [x for x in [e.say, spoken(e.do)] if x] + done

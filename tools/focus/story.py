@@ -11,6 +11,7 @@ option WORDS / " do EFFECTS" / " say WORDS"      the first option is taken after
 when council FACTION PERCENT                      a faction that holds so many seats and does not govern; not more often than every five years
 silent ID NAME / when tick YEAR STEP / if / do   something that happens every STEP years
 silent ID NAME / when once / if / do             once, as soon as the condition holds. With a title it is told in the news, with the
+silent ID NAME / when whenever ...               the same, every time the condition holds again while the tree lasts. Only the first is told
 of DECISION ...                                  factions it moves; these decisions show the same line before they are taken"""
 import re
 
